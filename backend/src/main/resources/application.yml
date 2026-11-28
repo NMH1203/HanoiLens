@@ -49,3 +49,11 @@ hanoilens:
     nearby-threshold-meters: 100
     max-clock-skew: 2m
     check-ttl: 10m
+  s3:
+    endpoint: ${S3_ENDPOINT:http://localhost:9000}
+    public-presign-endpoint: ${S3_PUBLIC_PRESIGN_ENDPOINT:http://10.0.2.2:9000}
+    region: ${S3_REGION:ap-southeast-1}
+    bucket: ${S3_BUCKET_NAME:hanoilens-media}
+    access-key: ${S3_ACCESS_KEY:minioadmin}
+    secret-key: ${S3_SECRET_KEY:minioadmin}
+    presigned-expiry-minutes: ${S3_PRESIGNED_PUT_EXPIRY_MINUTES:10}
