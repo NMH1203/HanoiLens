@@ -319,7 +319,7 @@ Event ingestion rules:
 | Entity | Important fields | Ownership |
 | --- | --- | --- |
 | User | id, email, status, createdAt | Identity |
-| Profile | userId, locale, defaultLocationPrecision | Profiles and privacy |
+| Profile | userId, locale, defaultLocationPrecision, autoJourneyAlbum | Profiles and privacy |
 | Destination | id, slug, name, summary, district, boundary, status | Destinations |
 | Landmark | id, destinationId, name, position, content | Destinations |
 | CulturalEvent | id, venueId, title, startsAt, endsAt, sourceUrl, status | Events |

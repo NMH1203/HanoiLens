@@ -42,13 +42,15 @@ class TokenService {
     TokenResponse issue(User user, UUID family) {
         Instant now = Instant.now();
 
+        Instant expiresAt = now.plus(props.accessTtl());
+
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(props.issuer())
                 .audience(List.of(props.audience()))
                 .subject(user.getId().toString())     // no email, coordinates or object keys in claims
                 .claim("role", user.getRole())
                 .issuedAt(now)
-                .expiresAt(now.plus(props.accessTtl()))
+                .expiresAt(expiresAt)
                 .build();
         String access = encoder.encode(
                 JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
@@ -59,7 +61,7 @@ class TokenService {
         refreshTokens.save(new RefreshToken(Ids.newId(), user.getId(), family, sha256Hex(refresh), now,
                 now.plus(props.refreshTtl())));
 
-        return new TokenResponse("Bearer", access, refresh, props.accessTtl().toSeconds());
+        return new TokenResponse(access, expiresAt, refresh);
     }
 
     static String sha256Hex(String value) {

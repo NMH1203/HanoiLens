@@ -24,9 +24,10 @@ class MeController {
 
     /** Allowlisted PATCH body (TM-1.1): no role, status, email or id can be supplied. */
     record PatchMeRequest(
-            @Size(min = 1, max = 120) String displayName,
+            @Size(min = 1, max = 80) String displayName,
             @Pattern(regexp = "^[a-z]{2}(-[A-Z]{2})?$", message = "Must look like vi or vi-VN.") String locale,
-            LocationPrecision defaultLocationPrecision) {
+            LocationPrecision defaultLocationPrecision,
+            Boolean autoJourneyAlbum) {
     }
 
     private final IdentityApi identity;
@@ -44,6 +45,6 @@ class MeController {
     @PatchMapping
     ApiResponse<UserView> update(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody PatchMeRequest body) {
         return ApiResponse.of(identity.updateProfile(Principals.userId(jwt),
-                new ProfileUpdate(body.displayName(), body.locale(), body.defaultLocationPrecision())));
+                new ProfileUpdate(body.displayName(), body.locale(), body.defaultLocationPrecision(), body.autoJourneyAlbum())));
     }
 }
