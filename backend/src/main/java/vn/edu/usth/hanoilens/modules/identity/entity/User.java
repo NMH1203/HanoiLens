@@ -38,7 +38,9 @@ public class User {
     @Column(name = "default_location_display", nullable = false, length = 16)
     private String defaultLocationDisplay;
 
-    @Column(name = "auto_journey_album", nullable = false)
+    // The public API calls this preference autoJourneyAlbum, but the database domain
+    // deliberately uses visit/recap terminology (ADR 011) and contains no "journey" names.
+    @Column(name = "auto_recap", nullable = false)
     private boolean autoJourneyAlbum = true;
 
     @Column(name = "created_at", nullable = false, updatable = false)

@@ -42,6 +42,8 @@ class AuthFlowTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.data.expiresAt").isNotEmpty())
                 .andExpect(jsonPath("$.data.refreshToken").isNotEmpty())
+                .andExpect(jsonPath("$.data.tokenType").doesNotExist())
+                .andExpect(jsonPath("$.data.expiresIn").doesNotExist())
                 .andReturn().getResponse().getContentAsString();
         return json.readTree(body).get("data");
     }
@@ -81,6 +83,16 @@ class AuthFlowTest extends IntegrationTestBase {
                                 + "\",\"password\":\"correct-horse-battery\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("EMAIL_ALREADY_REGISTERED"));
+    }
+
+    @Test
+    void displayNameLengthMatchesOpenApiContract() throws Exception {
+        String tooLong = "x".repeat(81);
+        mvc.perform(post("/v1/auth/register").with(freshClient()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"" + tooLong + "\",\"email\":\"" + email()
+                                + "\",\"password\":\"correct-horse-battery\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
     }
 
     @Test

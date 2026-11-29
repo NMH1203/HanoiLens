@@ -161,15 +161,14 @@ Validates credentials and returns an access token, its expiry, and a refresh tok
 ```json
 {
   "data": {
-    "tokenType": "Bearer",
     "accessToken": "<short-lived-access-token>",
-    "refreshToken": "<rotating-refresh-token>",
-    "expiresIn": 900
+    "expiresAt": "2026-10-10T08:45:00Z",
+    "refreshToken": "<rotating-refresh-token>"
   }
 }
 ```
 
-`expiresIn` is the access-token lifetime in seconds.
+`expiresAt` is the absolute UTC expiry instant of the access token.
 
 ### `POST /auth/refresh`
 

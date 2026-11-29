@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 
 /** Allowlisted registration DTO: role and status can never be supplied by the client (TM-1.1). */
 public record RegisterRequest(
-        @NotBlank @Size(max = 120) String displayName,
+        @NotBlank @Size(max = 80) String displayName,
         @NotBlank @Email @Size(max = 254) String email,
         @NotBlank @Size(min = 10, max = 128) String password) {
 }

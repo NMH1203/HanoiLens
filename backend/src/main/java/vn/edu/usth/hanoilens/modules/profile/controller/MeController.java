@@ -24,7 +24,7 @@ class MeController {
 
     /** Allowlisted PATCH body (TM-1.1): no role, status, email or id can be supplied. */
     record PatchMeRequest(
-            @Size(min = 1, max = 120) String displayName,
+            @Size(min = 1, max = 80) String displayName,
             @Pattern(regexp = "^[a-z]{2}(-[A-Z]{2})?$", message = "Must look like vi or vi-VN.") String locale,
             LocationPrecision defaultLocationPrecision,
             Boolean autoJourneyAlbum) {

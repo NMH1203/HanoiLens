@@ -73,6 +73,13 @@ class SchemaMappingTest extends IntegrationTestBase {
     }
 
     @Test
+    void automaticJourneyAlbumPreferenceUsesRecapTerminologyInTheSchema() {
+        List<String> columns = jdbc.queryForList(
+                "SELECT column_name FROM information_schema.columns WHERE table_name = 'users'", String.class);
+        assertThat(columns).contains("auto_recap").doesNotContain("auto_journey_album");
+    }
+
+    @Test
     void oneOpenVisitPerUserIsEnforcedByTheDatabase() {
         assertThat(jdbc.queryForList(
                 "SELECT indexname FROM pg_indexes WHERE tablename = 'visits'", String.class))

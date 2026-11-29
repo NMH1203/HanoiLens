@@ -12,12 +12,6 @@ public class AuthResponseDto {
     @SerializedName("expiresAt")
     private String expiresAt;
 
-    @SerializedName("tokenType")
-    private String tokenType;
-
-    @SerializedName("expiresIn")
-    private long expiresIn;
-
     public String getAccessToken() {
         return accessToken;
     }
@@ -28,13 +22,5 @@ public class AuthResponseDto {
 
     public String getExpiresAt() {
         return expiresAt;
-    }
-
-    public String getTokenType() {
-        return tokenType;
-    }
-
-    public long getExpiresIn() {
-        return expiresIn;
     }
 }

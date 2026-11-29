@@ -1680,7 +1680,6 @@ components:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, format: password, minLength: 10, maxLength: 128 }
         displayName: { type: string, minLength: 1, maxLength: 80 }
-        locale: { type: string, example: vi-VN }
     LoginRequest:
       type: object
       required: [email, password]
@@ -1728,7 +1727,11 @@ components:
       minProperties: 1
       properties:
         displayName: { type: string, minLength: 1, maxLength: 80 }
-        locale: { type: string }
+        locale:
+          type: string
+          maxLength: 16
+          pattern: '^[a-z]{2}(-[A-Z]{2})?$'
+          example: vi-VN
         defaultLocationPrecision: { $ref: '#/components/schemas/LocationPrecision' }
         autoJourneyAlbum: { type: boolean }
 
