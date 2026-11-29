@@ -674,6 +674,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UploadSessionEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -708,6 +709,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PhotoEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -2081,7 +2083,7 @@ components:
         fileName: { type: string, maxLength: 255, description: Metadata only; never a storage path. }
         contentType: { type: string, enum: [image/jpeg, image/png] }
         sizeBytes: { type: integer, minimum: 1, maximum: 26214400, description: Default maximum 25 MB. }
-        sha256: { type: string, description: Base64-encoded SHA-256 of the file. }
+        sha256: { type: string, minLength: 44, maxLength: 44, pattern: '^[A-Za-z0-9+/]{43}=$', description: Base64-encoded 32-byte SHA-256 digest of the file. }
         capturedAt: { type: string, format: date-time }
         locationPrecision: { $ref: '#/components/schemas/LocationPrecision' }
     UploadSession:
@@ -2089,7 +2091,7 @@ components:
       required: [uploadId, uploadUrl, method, requiredHeaders, expiresAt]
       properties:
         uploadId: { type: string, example: upl_01 }
-        uploadUrl: { type: string, format: uri, description: 'Presigned, single-key, single PUT; expires within 5-10 minutes. Never logged.' }
+        uploadUrl: { type: string, format: uri, description: 'Presigned PUT bound to one server-generated object key and checksum; expires within 5-10 minutes. Never logged.' }
         method: { type: string, enum: [PUT] }
         requiredHeaders:
           type: object
