@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -73,6 +74,7 @@ public class S3StorageAdapter {
             HeadObjectResponse response = s3Client.headObject(HeadObjectRequest.builder()
                     .bucket(properties.getBucket())
                     .key(objectKey)
+                    .checksumMode(ChecksumMode.ENABLED)
                     .build());
             return Optional.of(response);
         } catch (NoSuchKeyException e) {

@@ -3,11 +3,14 @@ package vn.edu.usth.hanoilens.modules.media.service;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import vn.edu.usth.hanoilens.modules.media.PhotoUploaded;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
@@ -72,6 +75,8 @@ public class MediaService {
                         ? LocationPrecision.valueOf(visit.locationPrecision())
                         : LocationPrecision.DESTINATION);
 
+        validateSha256(request.sha256());
+
         Instant expiresAt = now.plus(properties.getPresignedExpiryDuration());
 
         String presignedUrl = storageAdapter.generatePresignedPutUrl(
@@ -132,10 +137,18 @@ public class MediaService {
             throw ApiException.badRequest("UPLOAD_EXPIRED", "Upload session has expired.");
         }
 
-        // Verify that binary exists in S3 storage
-        if (!storageAdapter.doesObjectExist(session.getObjectKey())) {
+        // Verify the exact server-generated key and the metadata bound to this upload session.
+        var uploadedObject = storageAdapter.headObject(session.getObjectKey());
+        if (uploadedObject.isEmpty()) {
             throw ApiException.badRequest("OBJECT_NOT_FOUND",
                     "Uploaded object was not found in storage. Ensure PUT upload completed successfully.");
+        }
+        HeadObjectResponse metadata = uploadedObject.get();
+        if (!Objects.equals(metadata.contentLength(), session.getSizeBytes())
+                || !session.getContentType().equalsIgnoreCase(metadata.contentType())
+                || !session.getSha256Base64().equals(metadata.checksumSHA256())) {
+            throw ApiException.badRequest("UPLOAD_METADATA_MISMATCH",
+                    "Uploaded object does not match the declared size, content type, or SHA-256 checksum.");
         }
 
         VisitRef visit = visitApi.findOwnedVisit(userId, session.getVisitId())
@@ -196,5 +209,15 @@ public class MediaService {
                 photo.getThumbnailAssetUrl(),
                 photo.getPreviewAssetUrl()
         );
+    }
+
+    private static void validateSha256(String sha256Base64) {
+        try {
+            if (Base64.getDecoder().decode(sha256Base64).length != 32) {
+                throw new IllegalArgumentException("SHA-256 must decode to 32 bytes.");
+            }
+        } catch (IllegalArgumentException exception) {
+            throw ApiException.badRequest("INVALID_SHA256", "sha256 must be a Base64-encoded SHA-256 digest.");
+        }
     }
 }

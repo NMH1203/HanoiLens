@@ -100,6 +100,10 @@ public class UploadSession {
         return STATUS_COMPLETED.equals(status);
     }
 
+    public boolean isExpired() {
+        return STATUS_EXPIRED.equals(status);
+    }
+
     public UUID getId() {
         return id;
     }

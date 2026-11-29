@@ -18,7 +18,7 @@ Java 17 + Spring Boot 3.x **modular monolith** (Spring Modulith): one JVM proces
 - [docs/PROJECT_STRUCTURE_AND_NAMING.md](../docs/PROJECT_STRUCTURE_AND_NAMING.md) — package layout and naming
 - [docs/GIT_WORKFLOW.md](../docs/GIT_WORKFLOW.md) — branches, commits, pull requests
 
-The project skeleton (build files, packages) is not created yet; the folder owner sets it up.
+The backend implementation includes the identity, destination, event, visit, and media upload flows. Albums, photo processing/exports, recognition, and historical RAG remain under development.
 
 ## Local database
 
@@ -56,14 +56,23 @@ A merged file is never edited — changes go into a new `V6__…` file. When the
 
 ```bash
 cd backend
-docker compose up -d db                 # PostgreSQL 16 + PostGIS + pgvector
+cp .env.example .env                    # local-only credentials and S3 config
+docker compose up -d db minio createbuckets # PostgreSQL, MinIO, and the upload bucket
 mvn spring-boot:run                     # Flyway migrates, Hibernate only validates (ddl-auto=validate)
 mvn test                                # needs Docker: Testcontainers uses image hanoilens/postgres-postgis-pgvector:16-3.4
                                         # (run `docker compose build db` once), or set HANOILENS_TEST_DB_URL
                                         # (+ _USER / _PASSWORD) to use an existing empty database
 ```
 
-Configuration comes from environment variables (`DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET` — at least 32 bytes and **must** be overridden outside local development).
+To run the live MinIO integration tests against local MinIO storage:
+```bash
+docker compose up -d minio createbuckets
+mvn "-Dhanoilens.minio.required=true" "-Dtest=MinioLiveIntegrationTest" test
+```
+
+The live MinIO tests are skipped by the general test suite when MinIO is unavailable. The command above makes MinIO mandatory so the test cannot silently pass without exercising a real presigned PUT.
+
+Configuration comes from environment variables (`DB_URL`, `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, `S3_ENDPOINT`, `S3_BUCKET_NAME` — `JWT_SECRET` must be at least 32 bytes and **must** be overridden outside local development).
 
 ## Implemented API (`/v1`)
 
@@ -75,7 +84,8 @@ Configuration comes from environment variables (`DB_URL`, `DB_USER`, `DB_PASSWOR
 | event | `GET /events`, `GET /events/{id}` (APPROVED only) |
 | visit | `POST /visits`, `GET /visits`, `/visits/active`, `/visits/{id}`, `POST /visits/{id}/pause\|resume\|end\|cancel`, `PUT /visits/{id}/landmarks/{landmarkId}` (Idempotency-Key, stamps and rewards computed server-side) |
 | recap | creates the `PENDING` recap when a visit ends (event-driven) |
+| media | `POST /media/uploads`, `POST /media/uploads/{id}/complete`, `GET /photos/{id}` (T22: presigned single-PUT upload, 5–10m expiry, server-generated unguessable S3 keys, idempotent completion, BOLA scoping) |
 
-Not implemented yet (tables exist, no code): media/photos/uploads/exports, recap generation and albums, recognition, historical RAG (`knowledge_chunks`, `qa_*`), `/events/nearby`, and the `/admin/**` routes with audit logging.
+Not implemented yet (tables exist, no code): photo variants and exports processing (T23/T24), recap generation and albums, recognition, historical RAG (`knowledge_chunks`, `qa_*`), `/events/nearby`, and the `/admin/**` routes with audit logging.
 
-The project skeleton is owned by the folder owner; this layout follows `docs/PROJECT_STRUCTURE_AND_NAMING.md`.
+The module layout follows `docs/PROJECT_STRUCTURE_AND_NAMING.md`.

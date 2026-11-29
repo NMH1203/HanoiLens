@@ -20,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import vn.edu.usth.hanoilens.modules.media.PhotoUploaded;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
@@ -38,6 +39,8 @@ import vn.edu.usth.hanoilens.shared.LocationPrecision;
 
 @ExtendWith(MockitoExtension.class)
 class MediaServiceTest {
+
+    private static final String SHA256_BASE64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
     @Mock
     private VisitApi visitApi;
@@ -74,7 +77,7 @@ class MediaServiceTest {
     void createUpload_success() {
         VisitRef visit = new VisitRef(visitId, userId, destinationId, "ACTIVE", "DESTINATION");
         when(visitApi.findOwnedVisit(userId, visitId)).thenReturn(Optional.of(visit));
-        when(storageAdapter.generatePresignedPutUrl(any(), eq("image/jpeg"), eq("sha256Base64"), any(Duration.class)))
+        when(storageAdapter.generatePresignedPutUrl(any(), eq("image/jpeg"), eq(SHA256_BASE64), any(Duration.class)))
                 .thenReturn("http://10.0.2.2:9000/presigned-put-url");
 
         CreateUploadRequest request = new CreateUploadRequest(
@@ -82,7 +85,7 @@ class MediaServiceTest {
                 "my_hanoi_photo.jpg",
                 "image/jpeg",
                 1024L * 1024L,
-                "sha256Base64",
+                SHA256_BASE64,
                 Instant.now(),
                 LocationPrecision.DESTINATION
         );
@@ -94,7 +97,7 @@ class MediaServiceTest {
         assertThat(response.uploadUrl()).isEqualTo("http://10.0.2.2:9000/presigned-put-url");
         assertThat(response.method()).isEqualTo("PUT");
         assertThat(response.requiredHeaders()).containsEntry("Content-Type", "image/jpeg");
-        assertThat(response.requiredHeaders()).containsEntry("x-amz-checksum-sha256", "sha256Base64");
+        assertThat(response.requiredHeaders()).containsEntry("x-amz-checksum-sha256", SHA256_BASE64);
 
         ArgumentCaptor<UploadSession> sessionCaptor = ArgumentCaptor.forClass(UploadSession.class);
         verify(uploadSessions).save(sessionCaptor.capture());
@@ -118,7 +121,7 @@ class MediaServiceTest {
                 "photo.jpg",
                 "image/jpeg",
                 1024L,
-                "sha256Base64",
+                SHA256_BASE64,
                 Instant.now(),
                 LocationPrecision.DESTINATION
         );
@@ -144,7 +147,7 @@ class MediaServiceTest {
                 "photo.jpg",
                 "image/jpeg",
                 1024L,
-                "sha256Base64",
+                SHA256_BASE64,
                 Instant.now(),
                 LocationPrecision.DESTINATION
         );
@@ -169,7 +172,7 @@ class MediaServiceTest {
                 "photo.jpg",
                 "image/jpeg",
                 1024L,
-                "sha256Base64",
+                SHA256_BASE64,
                 Instant.now().plus(Duration.ofHours(1)),
                 LocationPrecision.DESTINATION
         );
@@ -184,18 +187,38 @@ class MediaServiceTest {
     }
 
     @Test
+    @DisplayName("Create upload rejects a SHA-256 value that is not a Base64-encoded 32-byte digest")
+    void createUpload_rejectsMalformedSha256() {
+        when(visitApi.findOwnedVisit(userId, visitId))
+                .thenReturn(Optional.of(new VisitRef(visitId, userId, destinationId, "ACTIVE", "DESTINATION")));
+        CreateUploadRequest request = new CreateUploadRequest(
+                visitId, "photo.jpg", "image/jpeg", 1024L, "not-a-sha256", Instant.now(),
+                LocationPrecision.DESTINATION);
+
+        assertThatThrownBy(() -> mediaService.createUpload(userId, request))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> {
+                    ApiException ae = (ApiException) e;
+                    assertThat(ae.status().value()).isEqualTo(400);
+                    assertThat(ae.code()).isEqualTo("INVALID_SHA256");
+                });
+        verify(uploadSessions, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Complete upload transitions session to COMPLETED and creates Photo with PROCESSING status")
     void completeUpload_success() {
         UUID uploadId = UUID.randomUUID();
         String objectKey = "photos/" + userId + "/2026/11/uuid.jpg";
         UploadSession session = new UploadSession(
                 uploadId, userId, visitId, objectKey, "test.jpg", "image/jpeg",
-                1024L, "sha256", Instant.now(), "DESTINATION",
+                1024L, SHA256_BASE64, Instant.now(), "DESTINATION",
                 Instant.now().plus(Duration.ofMinutes(10)), Instant.now()
         );
 
         when(uploadSessions.findByIdAndUserId(uploadId, userId)).thenReturn(Optional.of(session));
-        when(storageAdapter.doesObjectExist(objectKey)).thenReturn(true);
+        when(storageAdapter.headObject(objectKey)).thenReturn(Optional.of(HeadObjectResponse.builder()
+                .contentLength(1024L).contentType("image/jpeg").checksumSHA256(SHA256_BASE64).build()));
         when(storageAdapter.getStorageUri(objectKey)).thenReturn("s3://hanoilens-media/" + objectKey);
         when(visitApi.findOwnedVisit(userId, visitId)).thenReturn(Optional.of(new VisitRef(visitId, userId, destinationId, "ACTIVE", "DESTINATION")));
 
@@ -220,7 +243,7 @@ class MediaServiceTest {
         UUID photoId = UUID.randomUUID();
         UploadSession session = new UploadSession(
                 uploadId, userId, visitId, "key", "test.jpg", "image/jpeg",
-                1024L, "sha256", Instant.now(), "DESTINATION",
+                1024L, SHA256_BASE64, Instant.now(), "DESTINATION",
                 Instant.now().plus(Duration.ofMinutes(10)), Instant.now()
         );
         session.complete(photoId, Instant.now());
@@ -261,12 +284,12 @@ class MediaServiceTest {
         String objectKey = "photos/" + userId + "/missing.jpg";
         UploadSession session = new UploadSession(
                 uploadId, userId, visitId, objectKey, "test.jpg", "image/jpeg",
-                1024L, "sha256", Instant.now(), "DESTINATION",
+                1024L, SHA256_BASE64, Instant.now(), "DESTINATION",
                 Instant.now().plus(Duration.ofMinutes(10)), Instant.now()
         );
 
         when(uploadSessions.findByIdAndUserId(uploadId, userId)).thenReturn(Optional.of(session));
-        when(storageAdapter.doesObjectExist(objectKey)).thenReturn(false);
+        when(storageAdapter.headObject(objectKey)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> mediaService.completeUpload(userId, uploadId, new CompleteUploadRequest(null)))
                 .isInstanceOf(ApiException.class)
@@ -275,6 +298,35 @@ class MediaServiceTest {
                     assertThat(ae.status().value()).isEqualTo(400);
                     assertThat(ae.code()).isEqualTo("OBJECT_NOT_FOUND");
                 });
+    }
+
+    @Test
+    @DisplayName("Complete upload rejects object whose stored checksum does not match the session")
+    void completeUpload_rejectsMetadataMismatch() {
+        UUID uploadId = UUID.randomUUID();
+        String objectKey = "photos/" + userId + "/mismatch.jpg";
+        UploadSession session = new UploadSession(
+                uploadId, userId, visitId, objectKey, "test.jpg", "image/jpeg",
+                1024L, SHA256_BASE64, Instant.now(), "DESTINATION",
+                Instant.now().plus(Duration.ofMinutes(10)), Instant.now()
+        );
+        when(uploadSessions.findByIdAndUserId(uploadId, userId)).thenReturn(Optional.of(session));
+        when(storageAdapter.headObject(objectKey)).thenReturn(Optional.of(HeadObjectResponse.builder()
+                .contentLength(1024L)
+                .contentType("image/jpeg")
+                .checksumSHA256("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=")
+                .build()));
+
+        assertThatThrownBy(() -> mediaService.completeUpload(userId, uploadId, new CompleteUploadRequest(null)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> {
+                    ApiException ae = (ApiException) e;
+                    assertThat(ae.status().value()).isEqualTo(400);
+                    assertThat(ae.code()).isEqualTo("UPLOAD_METADATA_MISMATCH");
+                });
+
+        verify(photos, never()).save(any());
+        verify(events, never()).publishEvent(any());
     }
 
     @Test
@@ -303,5 +355,97 @@ class MediaServiceTest {
         assertThatThrownBy(() -> mediaService.getPhoto(userId, photoId))
                 .isInstanceOf(ApiException.class)
                 .satisfies(e -> assertThat(((ApiException) e).status().value()).isEqualTo(404));
+    }
+
+    @Test
+    @DisplayName("Complete upload rejects expired session with 400 UPLOAD_EXPIRED and saves expired status")
+    void completeUpload_rejectsWhenSessionExpired() {
+        UUID uploadId = UUID.randomUUID();
+        String objectKey = "photos/" + userId + "/expired.jpg";
+        UploadSession session = new UploadSession(
+                uploadId, userId, visitId, objectKey, "test.jpg", "image/jpeg",
+                1024L, SHA256_BASE64, Instant.now().minus(Duration.ofMinutes(20)), "DESTINATION",
+                Instant.now().minus(Duration.ofMinutes(5)), Instant.now().minus(Duration.ofMinutes(20))
+        );
+
+        when(uploadSessions.findByIdAndUserId(uploadId, userId)).thenReturn(Optional.of(session));
+
+        assertThatThrownBy(() -> mediaService.completeUpload(userId, uploadId, new CompleteUploadRequest(null)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> {
+                    ApiException ae = (ApiException) e;
+                    assertThat(ae.status().value()).isEqualTo(400);
+                    assertThat(ae.code()).isEqualTo("UPLOAD_EXPIRED");
+                });
+
+        assertThat(session.isExpired()).isTrue();
+        verify(uploadSessions).save(session);
+        verify(photos, never()).save(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("Complete upload verifies exact object key; fails with 400 if wrong key was uploaded")
+    void completeUpload_failsWhenUploadedToWrongKey() {
+        UUID uploadId = UUID.randomUUID();
+        String sessionObjectKey = "photos/" + userId + "/2026/11/correct-uuid.jpg";
+        String wrongObjectKey = "photos/" + userId + "/2026/11/wrong-uuid.jpg";
+
+        UploadSession session = new UploadSession(
+                uploadId, userId, visitId, sessionObjectKey, "test.jpg", "image/jpeg",
+                1024L, SHA256_BASE64, Instant.now(), "DESTINATION",
+                Instant.now().plus(Duration.ofMinutes(10)), Instant.now()
+        );
+
+        when(uploadSessions.findByIdAndUserId(uploadId, userId)).thenReturn(Optional.of(session));
+        when(storageAdapter.headObject(sessionObjectKey)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> mediaService.completeUpload(userId, uploadId, new CompleteUploadRequest(null)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> {
+                    ApiException ae = (ApiException) e;
+                    assertThat(ae.status().value()).isEqualTo(400);
+                    assertThat(ae.code()).isEqualTo("OBJECT_NOT_FOUND");
+                });
+
+        verify(photos, never()).save(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("TM-3.1: Foreign user cannot complete session even if object exists in storage (404 BOLA)")
+    void completeUpload_foreignUserCannotCompleteEvenIfObjectExists() {
+        UUID uploadId = UUID.randomUUID();
+        UUID attackerId = UUID.randomUUID();
+
+        when(uploadSessions.findByIdAndUserId(uploadId, attackerId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> mediaService.completeUpload(attackerId, uploadId, new CompleteUploadRequest(null)))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> {
+                    ApiException ae = (ApiException) e;
+                    assertThat(ae.status().value()).isEqualTo(404);
+                });
+
+        verify(photos, never()).save(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("S3Properties clamps presigned expiry duration strictly between 5 and 10 minutes")
+    void s3Properties_clampsExpiryMinutesBetween5And10() {
+        S3Properties props = new S3Properties();
+
+        props.setPresignedExpiryMinutes(2);
+        assertThat(props.getPresignedExpiryMinutes()).isEqualTo(5);
+        assertThat(props.getPresignedExpiryDuration()).isEqualTo(Duration.ofMinutes(5));
+
+        props.setPresignedExpiryMinutes(15);
+        assertThat(props.getPresignedExpiryMinutes()).isEqualTo(10);
+        assertThat(props.getPresignedExpiryDuration()).isEqualTo(Duration.ofMinutes(10));
+
+        props.setPresignedExpiryMinutes(7);
+        assertThat(props.getPresignedExpiryMinutes()).isEqualTo(7);
+        assertThat(props.getPresignedExpiryDuration()).isEqualTo(Duration.ofMinutes(7));
     }
 }

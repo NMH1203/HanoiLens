@@ -7,7 +7,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 public class S3Properties {
 
     private String endpoint = "http://localhost:9000";
-    private String publicPresignEndpoint = "http://10.0.2.2:9000";
+    private String publicPresignEndpoint = "";
     private String region = "ap-southeast-1";
     private String bucket = "hanoilens-media";
     private String accessKey = "minioadmin";
@@ -73,10 +73,17 @@ public class S3Properties {
     }
 
     public void setPresignedExpiryMinutes(int presignedExpiryMinutes) {
-        this.presignedExpiryMinutes = presignedExpiryMinutes;
+        if (presignedExpiryMinutes < 5) {
+            this.presignedExpiryMinutes = 5;
+        } else if (presignedExpiryMinutes > 10) {
+            this.presignedExpiryMinutes = 10;
+        } else {
+            this.presignedExpiryMinutes = presignedExpiryMinutes;
+        }
     }
 
     public Duration getPresignedExpiryDuration() {
-        return Duration.ofMinutes(presignedExpiryMinutes);
+        int bounded = Math.max(5, Math.min(10, presignedExpiryMinutes));
+        return Duration.ofMinutes(bounded);
     }
 }

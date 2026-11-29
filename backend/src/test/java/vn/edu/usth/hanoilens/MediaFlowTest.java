@@ -13,6 +13,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -22,6 +23,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 
 /**
@@ -29,6 +31,8 @@ import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
  * Verifies server key generation, presigned PUT URL, idempotency, and BOLA rejection.
  */
 class MediaFlowTest extends IntegrationTestBase {
+
+    private static final String SHA256_BASE64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -52,7 +56,8 @@ class MediaFlowTest extends IntegrationTestBase {
                 .thenReturn("http://10.0.2.2:9000/presigned-put-url");
         when(storageAdapter.getStorageUri(any()))
                 .thenAnswer(inv -> "s3://hanoilens-media/" + inv.getArgument(0));
-        when(storageAdapter.doesObjectExist(any())).thenReturn(true);
+        when(storageAdapter.headObject(any())).thenReturn(Optional.of(HeadObjectResponse.builder()
+                .contentLength(4096L).contentType("image/jpeg").checksumSHA256(SHA256_BASE64).build()));
     }
 
     private String newUserToken() throws Exception {
@@ -102,7 +107,7 @@ class MediaFlowTest extends IntegrationTestBase {
                                   "fileName": "photo.jpg",
                                   "contentType": "image/jpeg",
                                   "sizeBytes": 2048,
-                                  "sha256": "base64sha256",
+                                  "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
                                   "capturedAt": "2026-11-25T10:00:00Z",
                                   "locationPrecision": "DESTINATION"
                                 }
@@ -117,7 +122,7 @@ class MediaFlowTest extends IntegrationTestBase {
                   "fileName": "my_camera_shot.jpg",
                   "contentType": "image/jpeg",
                   "sizeBytes": 4096,
-                  "sha256": "base64sha256==",
+                  "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
                   "capturedAt": "2026-11-25T10:00:00Z",
                   "locationPrecision": "DESTINATION"
                 }
@@ -133,7 +138,7 @@ class MediaFlowTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.uploadUrl").value("http://10.0.2.2:9000/presigned-put-url"))
                 .andExpect(jsonPath("$.data.method").value("PUT"))
                 .andExpect(jsonPath("$.data.requiredHeaders.Content-Type").value("image/jpeg"))
-                .andExpect(jsonPath("$.data.requiredHeaders.x-amz-checksum-sha256").value("base64sha256=="))
+                .andExpect(jsonPath("$.data.requiredHeaders.x-amz-checksum-sha256").value(SHA256_BASE64))
                 .andReturn().getResponse().getContentAsString();
 
         JsonNode uploadData = json.readTree(createResp).get("data");
@@ -193,5 +198,87 @@ class MediaFlowTest extends IntegrationTestBase {
         mvc.perform(get("/v1/photos/" + photoId)
                         .header("Authorization", "Bearer " + tokenUserB))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("Idempotency: Reusing Idempotency-Key with different payload is rejected")
+    void idempotencyKey_conflictOnDifferingPayload() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisit(token);
+        String key = "idem-conflict-" + UUID.randomUUID();
+
+        String payload1 = """
+                {
+                  "visitId": "%s",
+                  "fileName": "pic1.jpg",
+                  "contentType": "image/jpeg",
+                  "sizeBytes": 1024,
+                  "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                  "locationPrecision": "DESTINATION"
+                }
+                """.formatted(visitId);
+
+        mvc.perform(post("/v1/media/uploads")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload1))
+                .andExpect(status().isCreated());
+
+        String payload2 = """
+                {
+                  "visitId": "%s",
+                  "fileName": "pic2_different.jpg",
+                  "contentType": "image/jpeg",
+                  "sizeBytes": 2048,
+                  "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                  "locationPrecision": "DESTINATION"
+                }
+                """.formatted(visitId);
+
+        mvc.perform(post("/v1/media/uploads")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", key)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload2))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("IDEMPOTENCY_KEY_REUSED"));
+    }
+
+    @Test
+    @DisplayName("Complete upload rejects with 400 OBJECT_NOT_FOUND when S3 binary does not exist")
+    void completeUpload_missingObjectRejected() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisit(token);
+
+        String createResp = mvc.perform(post("/v1/media/uploads")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", "upl-missing-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "visitId": "%s",
+                                  "fileName": "missing.jpg",
+                                  "contentType": "image/jpeg",
+                                  "sizeBytes": 1024,
+                                  "sha256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+                                  "locationPrecision": "DESTINATION"
+                                }
+                                """.formatted(visitId)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        String uploadId = json.readTree(createResp).at("/data/uploadId").asText();
+
+        // Simulate S3 object missing
+        when(storageAdapter.headObject(any())).thenReturn(Optional.empty());
+
+        mvc.perform(post("/v1/media/uploads/" + uploadId + "/complete")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", "comp-missing-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("OBJECT_NOT_FOUND"));
     }
 }

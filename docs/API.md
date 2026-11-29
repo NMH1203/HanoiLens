@@ -535,6 +535,8 @@ Every photo the user captures during a visit (or on an event memory page) is upl
 - The server creates the object key. Client filenames are metadata and never become storage paths.
 - A presigned upload URL accepts one `PUT` to one object key and expires within 5–10 minutes.
 - Creating and completing an upload requires ownership of the target visit/upload session.
+- `sha256` must be the Base64 encoding of the file's 32-byte SHA-256 digest. The presigned request binds this checksum and the declared content type.
+- Completion verifies the stored object's exact server-generated key, byte length, content type, and SHA-256 checksum before creating a photo.
 
 ### `POST /media/uploads`
 
@@ -548,7 +550,7 @@ Creates an upload session. Requires `Idempotency-Key`.
   "fileName": "IMG_1042.JPG",
   "contentType": "image/jpeg",
   "sizeBytes": 4839201,
-  "sha256": "base64-encoded-sha256",
+  "sha256": "<44-character Base64-encoded 32-byte SHA-256 digest>",
   "capturedAt": "2026-10-10T09:12:00Z",
   "locationPrecision": "DESTINATION"
 }
@@ -564,7 +566,7 @@ Creates an upload session. Requires `Idempotency-Key`.
     "method": "PUT",
     "requiredHeaders": {
       "Content-Type": "image/jpeg",
-      "x-amz-checksum-sha256": "base64-encoded-sha256"
+      "x-amz-checksum-sha256": "<same SHA-256 digest as the request>"
     },
     "expiresAt": "2026-10-10T09:22:00Z"
   }
