@@ -53,7 +53,7 @@ public class AuthService {
         // Role and status are fixed here; they are not part of RegisterRequest (TM-1.1).
         User user = new User(Ids.newId(), email, passwordEncoder.encode(request.password()),
                 request.displayName().trim(), User.ROLE_USER, User.STATUS_ACTIVE, "vi",
-                LocationPrecision.DESTINATION.name(), Instant.now());
+                LocationPrecision.DESTINATION.name(), true, Instant.now());
         users.save(user);
         return IdentityService.toView(user);
     }

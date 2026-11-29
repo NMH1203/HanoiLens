@@ -70,7 +70,7 @@ class ApiContractTest extends IntegrationTestBase {
         String email = "contract-" + UUID.randomUUID() + "@hanoilens.test";
         String password = "StrongPassword123!";
 
-        // Tạo tài khoản & lấy token (chưa assert MATCHES_SPEC ở đây do UserView & TokenResponse đang chờ T09/T11)
+        // Tạo tài khoản & lấy token
         String registerBody = objectMapper.writeValueAsString(Map.of(
                 "email", email,
                 "password", password,
@@ -78,7 +78,8 @@ class ApiContractTest extends IntegrationTestBase {
         mvc.perform(post("/v1/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerBody))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andExpect(MATCHES_SPEC);
 
         String loginBody = objectMapper.writeValueAsString(Map.of(
                 "email", email,
@@ -87,6 +88,7 @@ class ApiContractTest extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginBody))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_SPEC)
                 .andReturn();
 
         JsonNode loginJson = objectMapper.readTree(loginResult.getResponse().getContentAsString());
@@ -106,7 +108,6 @@ class ApiContractTest extends IntegrationTestBase {
     }
 
     @Test
-    @Disabled("Blocked by T09/T11: UserView trả thừa 'role', thiếu 'autoJourneyAlbum'; TokenResponse trả thừa 'expiresIn','tokenType', thiếu 'expiresAt' so với backend/openapi.yaml")
     void authAndProfileLifecycleMatchSpec() throws Exception {
         String email = "contract-profile-" + UUID.randomUUID() + "@hanoilens.test";
         String password = "StrongPassword123!";
@@ -139,7 +140,7 @@ class ApiContractTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(MATCHES_SPEC);
 
-        String patchBody = "{\"displayName\":\"Contract Updated\",\"defaultLocationPrecision\":\"DISTRICT\"}";
+        String patchBody = "{\"displayName\":\"Contract Updated\",\"defaultLocationPrecision\":\"DISTRICT\",\"autoJourneyAlbum\":false}";
         mvc.perform(patch("/v1/me")
                         .header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)

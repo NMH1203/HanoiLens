@@ -38,6 +38,9 @@ public class User {
     @Column(name = "default_location_display", nullable = false, length = 16)
     private String defaultLocationDisplay;
 
+    @Column(name = "auto_journey_album", nullable = false)
+    private boolean autoJourneyAlbum = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -46,6 +49,11 @@ public class User {
 
     public User(UUID id, String email, String passwordHash, String displayName, String role, String status,
             String locale, String defaultLocationDisplay, Instant createdAt) {
+        this(id, email, passwordHash, displayName, role, status, locale, defaultLocationDisplay, true, createdAt);
+    }
+
+    public User(UUID id, String email, String passwordHash, String displayName, String role, String status,
+            String locale, String defaultLocationDisplay, boolean autoJourneyAlbum, Instant createdAt) {
         this.id = id;
         this.email = email;
         this.passwordHash = passwordHash;
@@ -54,6 +62,7 @@ public class User {
         this.status = status;
         this.locale = locale;
         this.defaultLocationDisplay = defaultLocationDisplay;
+        this.autoJourneyAlbum = autoJourneyAlbum;
         this.createdAt = createdAt;
     }
 
@@ -65,6 +74,7 @@ public class User {
     public String getStatus() { return status; }
     public String getLocale() { return locale; }
     public String getDefaultLocationDisplay() { return defaultLocationDisplay; }
+    public boolean isAutoJourneyAlbum() { return autoJourneyAlbum; }
     public Instant getCreatedAt() { return createdAt; }
 
     public boolean isActive() { return STATUS_ACTIVE.equals(status); }
@@ -72,4 +82,5 @@ public class User {
     public void setDisplayName(String displayName) { this.displayName = displayName; }
     public void setLocale(String locale) { this.locale = locale; }
     public void setDefaultLocationDisplay(String value) { this.defaultLocationDisplay = value; }
+    public void setAutoJourneyAlbum(boolean autoJourneyAlbum) { this.autoJourneyAlbum = autoJourneyAlbum; }
 }

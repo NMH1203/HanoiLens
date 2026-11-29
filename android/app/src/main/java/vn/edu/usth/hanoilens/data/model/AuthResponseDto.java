@@ -9,6 +9,9 @@ public class AuthResponseDto {
     @SerializedName("refreshToken")
     private String refreshToken;
 
+    @SerializedName("expiresAt")
+    private String expiresAt;
+
     @SerializedName("tokenType")
     private String tokenType;
 
@@ -21,6 +24,10 @@ public class AuthResponseDto {
 
     public String getRefreshToken() {
         return refreshToken;
+    }
+
+    public String getExpiresAt() {
+        return expiresAt;
     }
 
     public String getTokenType() {

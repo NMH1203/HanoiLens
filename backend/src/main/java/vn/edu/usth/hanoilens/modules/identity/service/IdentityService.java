@@ -44,11 +44,14 @@ class IdentityService implements IdentityApi {
         if (update.defaultLocationPrecision() != null) {
             user.setDefaultLocationDisplay(update.defaultLocationPrecision().name());
         }
+        if (update.autoJourneyAlbum() != null) {
+            user.setAutoJourneyAlbum(update.autoJourneyAlbum());
+        }
         return toView(user);          // managed entity: flushed on commit
     }
 
     static UserView toView(User u) {
-        return new UserView(u.getId(), u.getEmail(), u.getDisplayName(), u.getRole(), u.getLocale(),
-                LocationPrecision.valueOf(u.getDefaultLocationDisplay()), u.getCreatedAt());
+        return new UserView(u.getId(), u.getDisplayName(), u.getEmail(), u.getLocale(),
+                LocationPrecision.valueOf(u.getDefaultLocationDisplay()), u.isAutoJourneyAlbum(), u.getCreatedAt());
     }
 }
