@@ -37,7 +37,6 @@ class ApiContractTest extends IntegrationTestBase {
     // ---- 1. Nearby Destinations & Public Events ----------------------------------------------------
 
     @Test
-    @Disabled("Contract drift: Destination area, bestTime, and estimatedMinutes are null but required by openapi.yaml")
     void nearbyDestinationsMatchesSpec() throws Exception {
         mvc.perform(get("/v1/destinations/nearby")
                         .param("latitude", "21.0279")
