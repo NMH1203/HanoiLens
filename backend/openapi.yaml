@@ -1647,6 +1647,7 @@ components:
     DestinationArea:
       type: string
       enum: [CENTRAL, WEST, NORTH, OUTSKIRTS]
+      nullable: true
     AlbumKind:
       type: string
       enum: [DESTINATION, JOURNEY]
@@ -1747,8 +1748,8 @@ components:
         district: { type: string }
         summary: { type: string }
         coverImageUrl: { type: string, format: uri, nullable: true, description: Short-lived signed URL. }
-        bestTime: { type: string, example: EARLY_MORNING }
-        estimatedMinutes: { type: integer }
+        bestTime: { type: string, example: EARLY_MORNING, nullable: true }
+        estimatedMinutes: { type: integer, nullable: true }
         landmarkCount: { type: integer }
         distanceMeters: { type: integer, nullable: true, description: Present on nearby queries only. }
         isFeatured: { type: boolean }
@@ -1783,8 +1784,8 @@ components:
         architecture: { type: string, nullable: true }
         significance: { type: string, nullable: true }
         coverImageUrl: { type: string, format: uri, nullable: true, description: Short-lived signed URL. }
-        bestTime: { type: string, example: EARLY_MORNING }
-        estimatedMinutes: { type: integer }
+        bestTime: { type: string, example: EARLY_MORNING, nullable: true }
+        estimatedMinutes: { type: integer, nullable: true }
         landmarkCount: { type: integer }
         geofence: { $ref: '#/components/schemas/Geofence' }
         openingHours: { type: object, nullable: true, additionalProperties: true, description: Free-form JSON object; null when not surveyed. }
