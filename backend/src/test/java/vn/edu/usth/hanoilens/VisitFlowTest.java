@@ -1,6 +1,7 @@
 package vn.edu.usth.hanoilens;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -10,16 +11,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** Destination catalogue, geofence arrival, and the whole visit lifecycle against real PostGIS. */
+/** Destination catalogue, geofence arrival, and the visit lifecycle (T19) against real PostGIS. */
 class VisitFlowTest extends IntegrationTestBase {
 
     // Văn Miếu - Quốc Tử Giám (circle geofence, 250 m)
@@ -33,14 +36,12 @@ class VisitFlowTest extends IntegrationTestBase {
     UUID destinationId;
     UUID checkpointId;
     UUID extraLandmarkId;
-    UUID stampId;
 
     @BeforeEach
     void seed() {
         destinationId = UUID.randomUUID();
         checkpointId = UUID.randomUUID();
         extraLandmarkId = UUID.randomUUID();
-        stampId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
                                           status, summary, area, is_featured, best_time, estimated_minutes)
@@ -51,7 +52,6 @@ class VisitFlowTest extends IntegrationTestBase {
                 checkpointId, destinationId);
         jdbc.update("INSERT INTO landmarks (id, destination_id, name, is_checkpoint) VALUES (?, ?, 'Giếng Thiên Quang', false)",
                 extraLandmarkId, destinationId);
-        jdbc.update("INSERT INTO stamps (id, destination_id, title) VALUES (?, ?, 'Tem Văn Miếu')", stampId, destinationId);
     }
 
     // ---- helpers -----------------------------------------------------------------------------------
@@ -190,7 +190,7 @@ class VisitFlowTest extends IntegrationTestBase {
         String visitId = json.readTree(startVisit(owner, "k-" + UUID.randomUUID(), check.get("id").asText())
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString())
                 .at("/data/id").asText();
-        command(owner, visitId, "cancel").andExpect(status().isOk());
+        command(owner, visitId, "end").andExpect(status().isAccepted());
         startVisit(owner, "k-" + UUID.randomUUID(), check.get("id").asText())      // proof already consumed
                 .andExpect(status().isUnprocessableEntity());
     }
@@ -230,56 +230,106 @@ class VisitFlowTest extends IntegrationTestBase {
     }
 
     @Test
-    void pauseResumeAndIllegalTransitions() throws Exception {
+    void legalAndIllegalTransitionsFollowTheStateMachine() throws Exception {
         String token = newUserToken();
         String visitId = startVisitOk(token);
-        command(token, visitId, "resume").andExpect(status().isConflict());        // ACTIVE cannot resume
+
+        command(token, visitId, "resume").andExpect(status().isConflict())              // ACTIVE cannot resume
+                .andExpect(jsonPath("$.error.code").value("INVALID_VISIT_STATE"));
         command(token, visitId, "pause").andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.status").value("PAUSED"));
-        command(token, visitId, "pause").andExpect(status().isConflict());
+                .andExpect(jsonPath("$.data.status").value("PAUSED"))
+                .andExpect(jsonPath("$.data.pausedAt").isNotEmpty());
+        command(token, visitId, "pause").andExpect(status().isConflict())               // PAUSED cannot pause
+                .andExpect(jsonPath("$.error.code").value("INVALID_VISIT_STATE"));
         command(token, visitId, "resume").andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.status").value("ACTIVE"))
                 .andExpect(jsonPath("$.data.pausedAt").isEmpty());
     }
 
     @Test
-    void completingAllCheckpointsAwardsStampAndCreatesRecap() throws Exception {
+    void endedVisitIsTerminalAndFreesTheSingleOpenSlot() throws Exception {
         String token = newUserToken();
         String visitId = startVisitOk(token);
-
-        mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + checkpointId)
-                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isCreated());
-        mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + checkpointId)       // repeat => 200, same record
-                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isOk());
-
-        String ended = command(token, visitId, "end").andExpect(status().isAccepted())
+        command(token, visitId, "end").andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.visit.status").value("ENDED"))
-                .andExpect(jsonPath("$.data.recap.status").value("PENDING"))
-                .andReturn().getResponse().getContentAsString();
-        UUID recapId = UUID.fromString(json.readTree(ended).at("/data/recap/id").asText());
+                .andExpect(jsonPath("$.data.recap.status").value("PENDING"));
 
-        UUID userId = jdbc.queryForObject("SELECT user_id FROM visits WHERE id = ?::uuid", UUID.class, visitId);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_stamps WHERE user_id = ? AND stamp_id = ?",
-                Integer.class, userId, stampId)).isEqualTo(1);
-        assertThat(jdbc.queryForObject("SELECT status FROM recaps WHERE id = ?", String.class, recapId))
-                .isEqualTo("PENDING");
-
-        command(token, visitId, "end").andExpect(status().isConflict());               // terminal state
+        for (String action : List.of("pause", "resume", "end")) {
+            command(token, visitId, action).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_VISIT_STATE"));
+        }
+        mvc.perform(get("/v1/visits/active").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+        startVisitOk(token);                                                             // the slot is free again
     }
 
     @Test
-    void endingWithoutAllCheckpointsGivesNoStamp() throws Exception {
+    void aPausedVisitCanBeEnded() throws Exception {
         String token = newUserToken();
         String visitId = startVisitOk(token);
-        mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + extraLandmarkId)       // non-checkpoint only
+        command(token, visitId, "pause").andExpect(status().isOk());
+        command(token, visitId, "end").andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.visit.status").value("ENDED"));
+        UUID recapId = jdbc.queryForObject("SELECT id FROM recaps WHERE visit_id = ?::uuid", UUID.class, visitId);
+        assertThat(recapId).isNotNull();
+    }
+
+    @Test
+    void endedAtMustLieBetweenStartAndNow() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisitOk(token);
+        mvc.perform(post("/v1/visits/" + visitId + "/end").header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", "end-" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"endedAt\":\"2020-01-01T00:00:00Z\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        mvc.perform(get("/v1/visits/active").header("Authorization", "Bearer " + token))   // still open
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"));
+    }
+
+    @Test
+    void databaseRefusesASecondOpenVisitEvenIfTheServiceCheckIsBypassed() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisitOk(token);
+        UUID userId = jdbc.queryForObject("SELECT user_id FROM visits WHERE id = ?::uuid", UUID.class, visitId);
+        assertThatThrownBy(() -> jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision)
+                VALUES (?, ?, ?, 'PAUSED', 'DESTINATION')
+                """, UUID.randomUUID(), userId, destinationId)).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void listFiltersByStatusAndRejectsUnknownStatuses() throws Exception {
+        String token = newUserToken();
+        String first = startVisitOk(token);
+        command(token, first, "end").andExpect(status().isAccepted());
+        String second = startVisitOk(token);
+
+        mvc.perform(get("/v1/visits").param("status", "ENDED").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].id").value(first));
+        mvc.perform(get("/v1/visits").param("status", "CANCELLED").header("Authorization", "Bearer " + token))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("INVALID_STATUS"));
+        mvc.perform(get("/v1/visits/active").header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.data.id").value(second));
+    }
+
+    @Test
+    void visitDetailMatchesTheOpenApiShape() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisitOk(token);
+        mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + checkpointId)
                         .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isCreated());
-        command(token, visitId, "end").andExpect(status().isAccepted());
-        UUID userId = jdbc.queryForObject("SELECT user_id FROM visits WHERE id = ?::uuid", UUID.class, visitId);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM user_stamps WHERE user_id = ?", Integer.class, userId))
-                .isZero();
+        mvc.perform(get("/v1/visits/" + visitId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(visitId))
+                .andExpect(jsonPath("$.data.destination.id").value(destinationId.toString()))
+                .andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.unlockedLandmarkCount").value(1))
+                .andExpect(jsonPath("$.data.createdAt").isNotEmpty())
+                .andExpect(jsonPath("$.data.landmarks[0].landmarkId").value(checkpointId.toString()))
+                .andExpect(jsonPath("$.data.landmarks[0].unlockedAt").isNotEmpty());
     }
 
     @Test
@@ -310,14 +360,29 @@ class VisitFlowTest extends IntegrationTestBase {
 
         mvc.perform(get("/v1/visits/" + visitId).header("Authorization", "Bearer " + intruder))
                 .andExpect(status().isNotFound());
-        command(intruder, visitId, "cancel").andExpect(status().isNotFound());
-        command(intruder, visitId, "end").andExpect(status().isNotFound());
+        for (String action : List.of("pause", "resume", "end")) {
+            command(intruder, visitId, action).andExpect(status().isNotFound());
+        }
         mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + checkpointId)
                         .header("Authorization", "Bearer " + intruder).contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/v1/visits").header("Authorization", "Bearer " + intruder))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+        mvc.perform(get("/v1/visits/active").header("Authorization", "Bearer " + intruder))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
+
+        // Nothing the intruder tried changed the owner's visit.
         mvc.perform(get("/v1/visits/" + visitId).header("Authorization", "Bearer " + owner))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.data.visit.destination.id").value(destinationId.toString()));
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.data.unlockedLandmarkCount").value(0))
+                .andExpect(jsonPath("$.data.destination.id").value(destinationId.toString()));
+    }
+
+    @Test
+    void visitEndpointsRequireAuthentication() throws Exception {
+        mvc.perform(get("/v1/visits/active")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/v1/visits")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/v1/visits/" + UUID.randomUUID() + "/pause").header("Idempotency-Key", "k-" + UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
     }
 }
