@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
@@ -85,12 +86,30 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    /** Screens reached from Explore keep the Explore tab highlighted. */
+    private int tabIdFor(@NonNull NavDestination destination) {
+        int id = destination.getId();
+        if (id == R.id.nav_search || id == R.id.nav_heritage_list
+                || id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat) {
+            return R.id.nav_explore;
+        }
+        return id;
+    }
+
+    /** Detail screens (heritage preview, AI chat) have their own bottom action bar instead of the tab pill. */
+    private boolean hidesBottomNav(@NonNull NavDestination destination) {
+        int id = destination.getId();
+        return id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat;
+    }
+
     private void updateSelectedDestination(@NonNull NavDestination destination) {
         if (navItems == null) return;
+        binding.cardBottomNav.setVisibility(hidesBottomNav(destination) ? View.GONE : View.VISIBLE);
+        int selectedTabId = tabIdFor(destination);
 
         for (int i = 0; i < navMenu.size(); i++) {
             MenuItem menuItem = navMenu.getItem(i);
-            boolean selected = destination.getId() == menuItem.getItemId();
+            boolean selected = selectedTabId == menuItem.getItemId();
             ItemBottomNavBinding item = navItems[i];
             item.layoutNavItemRoot.setSelected(selected);
             item.containerNavIconCircle.setBackground(circleBackground(selected));

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tv_list_end"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:gravity="center"
+    android:paddingTop="@dimen/space_3"
+    android:paddingBottom="@dimen/space_5"
+    android:text="@string/list_end"
+    android:textAppearance="?attr/textAppearanceBodySmall"
+    android:textColor="@color/on_surface_variant" />

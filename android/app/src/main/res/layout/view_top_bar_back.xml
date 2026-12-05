@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- UI_DESIGN "Top app bar" Type=Back: back arrow + title. Included by the sub-screens of Explore. -->
+<com.google.android.material.appbar.MaterialToolbar
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/toolbar_back"
+    android:layout_width="match_parent"
+    android:layout_height="@dimen/top_bar_height"
+    android:background="@color/surface"
+    app:navigationContentDescription="@string/action_back"
+    app:navigationIcon="@drawable/ic_arrow_back"
+    app:navigationIconTint="@color/on_surface"
+    app:titleTextAppearance="?attr/textAppearanceTitleLarge"
+    app:titleTextColor="@color/on_surface" />

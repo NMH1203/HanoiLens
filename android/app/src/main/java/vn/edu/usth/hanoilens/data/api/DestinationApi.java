@@ -7,7 +7,9 @@ import retrofit2.http.POST;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
 import vn.edu.usth.hanoilens.data.model.ApiResponse;
+import vn.edu.usth.hanoilens.data.model.DestinationDetailDto;
 import vn.edu.usth.hanoilens.data.model.DestinationDto;
+import vn.edu.usth.hanoilens.data.model.LandmarkDto;
 import com.google.gson.JsonObject;
 import java.util.List;
 
@@ -25,12 +27,12 @@ public interface DestinationApi {
     );
 
     @GET("destinations/{destinationId}")
-    Call<ApiResponse<DestinationDto>> getDestinationDetail(
+    Call<ApiResponse<DestinationDetailDto>> getDestinationDetail(
             @Path("destinationId") String destinationId
     );
 
     @GET("destinations/{destinationId}/landmarks")
-    Call<ApiResponse<List<JsonObject>>> getLandmarks(
+    Call<ApiResponse<List<LandmarkDto>>> getLandmarks(
             @Path("destinationId") String destinationId,
             @Query("cursor") String cursor,
             @Query("limit") Integer limit
