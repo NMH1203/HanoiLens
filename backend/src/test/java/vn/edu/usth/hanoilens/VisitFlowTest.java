@@ -25,9 +25,9 @@ import org.springframework.test.web.servlet.ResultActions;
 /** Destination catalogue, geofence arrival, and the visit lifecycle (T19) against real PostGIS. */
 class VisitFlowTest extends IntegrationTestBase {
 
-    // Văn Miếu - Quốc Tử Giám (circle geofence, 250 m)
-    private static final double LAT = 21.028511;
-    private static final double LNG = 105.835536;
+    // A point with no seeded destinations nearby, so other test classes cannot crowd the nearby results (circle geofence, 250 m)
+    private static final double LAT = 21.450000;
+    private static final double LNG = 105.400000;
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
