@@ -162,10 +162,10 @@ class ArrivalCheckTest extends IntegrationTestBase {
                 UUID.class, UUID.fromString(id))).isEqualTo(UUID.fromString(visitId));
 
         // Free the "one open visit" slot so the ONLY reason for refusal is the used proof.
-        mvc.perform(post("/v1/visits/" + visitId + "/cancel").header("Authorization", "Bearer " + token)
+        mvc.perform(post("/v1/visits/" + visitId + "/end").header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "c-" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isAccepted());
 
         startVisit(token, id).andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("ARRIVAL_REQUIRED"));

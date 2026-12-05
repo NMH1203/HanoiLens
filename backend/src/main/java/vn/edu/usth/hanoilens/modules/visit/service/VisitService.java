@@ -2,12 +2,10 @@ package vn.edu.usth.hanoilens.modules.visit.service;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
@@ -38,8 +36,9 @@ import vn.edu.usth.hanoilens.shared.LocationPrecision;
 import vn.edu.usth.hanoilens.shared.PagedResponse;
 
 /**
- * Visit lifecycle: ACTIVE <-> PAUSED, then ENDED or CANCELLED (terminal). Every method takes the authenticated
- * {@code userId} and scopes by it, so another user's visit is indistinguishable from a missing one (404).
+ * Visit lifecycle (docs/API.md §7, ADR 011): ACTIVE <-> PAUSED, then ENDED (terminal; there is no cancelled state).
+ * Every method takes the authenticated {@code userId} and scopes by it, so another user's visit is
+ * indistinguishable from a missing one (404).
  */
 @Service
 @Transactional
@@ -90,9 +89,8 @@ public class VisitService {
     public PagedResponse<VisitView> list(UUID userId, String status, UUID destinationId, Instant startedAfter,
             Instant startedBefore, String cursor, Integer requestedLimit) {
         int limit = Cursors.limit(requestedLimit);
-        if (status != null && !List.of(Visit.ACTIVE, Visit.PAUSED, Visit.ENDED, Visit.CANCELLED)
-                .contains(status)) {
-            throw ApiException.badRequest("INVALID_STATUS", "status must be ACTIVE, PAUSED, ENDED or CANCELLED.");
+        if (status != null && !List.of(Visit.ACTIVE, Visit.PAUSED, Visit.ENDED).contains(status)) {
+            throw ApiException.badRequest("INVALID_STATUS", "status must be ACTIVE, PAUSED or ENDED.");
         }
         List<Visit> rows = queries.findForUser(userId, new VisitQueryRepository.Filter(status, destinationId,
                 startedAfter, startedBefore, Cursors.decodeKeyset(cursor)), limit);
@@ -110,13 +108,11 @@ public class VisitService {
     @Transactional(readOnly = true)
     public VisitDetail detail(UUID userId, UUID visitId) {
         Visit j = owned(userId, visitId);
-        Set<UUID> visited = jdbc.findVisitedLandmarkIds(j.getId());
-        List<VisitedLandmark> landmarks = visited.stream()
-                .map(id -> new VisitedLandmark(id, jdbc.findLandmarkVisitedAt(j.getId(), id).orElse(null)))
-                .sorted(Comparator.comparing(VisitedLandmark::visitedAt,
-                        Comparator.nullsLast(Comparator.naturalOrder())))
-                .toList();
-        return new VisitDetail(view(j, visited.size(), lookupDestinations(List.of(j))), landmarks);
+        List<VisitedLandmark> landmarks = jdbc.findLandmarkVisits(j.getId()).stream()
+                .map(v -> new VisitedLandmark(v.landmarkId(), v.visitedAt())).toList();
+        VisitView v = view(j, landmarks.size(), lookupDestinations(List.of(j)));
+        return new VisitDetail(v.id(), v.destination(), v.status(), v.startedAt(), v.pausedAt(), v.endedAt(),
+                v.unlockedLandmarkCount(), v.locationPrecision(), v.createdAt(), v.updatedAt(), landmarks);
     }
 
     // ---- transitions -------------------------------------------------------------------------------
@@ -134,13 +130,6 @@ public class VisitService {
         return toView(owned(userId, visitId));
     }
 
-    public VisitView cancel(UUID userId, UUID visitId) {
-        Visit j = owned(userId, visitId);
-        Instant now = Instant.now();
-        move(j, OPEN, Visit.CANCELLED, j.getPausedAt(), now, null, now);
-        return toView(owned(userId, visitId));
-    }
-
     public EndVisitResponse end(UUID userId, UUID visitId, EndVisitRequest request) {
         Visit j = owned(userId, visitId);
         Instant now = Instant.now();
@@ -150,14 +139,8 @@ public class VisitService {
         }
         move(j, OPEN, Visit.ENDED, j.getPausedAt(), endedAt, request.note(), now);
 
-        // Server-side completion: every checkpoint landmark must have been checked in (SECURITY TM-4.2).
-        Set<UUID> visited = jdbc.findVisitedLandmarkIds(j.getId());
-        boolean complete = destinations.findCheckpoints(j.getDestinationId()).stream()
-                .map(LandmarkRef::id).allMatch(visited::contains);
-        if (complete) {
-            jdbc.awardStamp(userId, j.getDestinationId(), j.getId());     // stamps only: rewards are gone (ADR 011)
-        }
-
+        // Stamps are collected on arrival / unlock (T38), not when the visit ends; no rewards (ADR 011).
+        // TODO(T11): create the recap only when profile.autoJourneyAlbum is true, otherwise return recap = null.
         UUID recapId = Ids.newId();
         events.publishEvent(new VisitEnded(userId, j.getId(), recapId, endedAt));
         return new EndVisitResponse(new EndedVisit(j.getId(), Visit.ENDED, endedAt),
@@ -221,6 +204,6 @@ public class VisitService {
         DestinationRef ref = refs.get(j.getDestinationId());
         return new VisitView(j.getId(), new DestinationBrief(j.getDestinationId(), ref == null ? null : ref.name()),
                 j.getStatus(), j.getStartedAt(), j.getPausedAt(), j.getEndedAt(), visitedLandmarkCount,
-                LocationPrecision.valueOf(j.getLocationPrecision()), j.getUpdatedAt());
+                LocationPrecision.valueOf(j.getLocationPrecision()), j.getStartedAt(), j.getUpdatedAt());
     }
 }

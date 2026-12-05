@@ -17,7 +17,7 @@ public final class VisitDtos {
             @NotNull LocationPrecision locationPrecision) {
     }
 
-    public record EndVisitRequest(Instant endedAt, @Size(max = 1000) String note) {
+    public record EndVisitRequest(Instant endedAt, @Size(max = 500) String note) {
     }
 
     public record MarkLandmarkRequest(Instant visitedAt) {
@@ -26,14 +26,19 @@ public final class VisitDtos {
     public record DestinationBrief(UUID id, String name) {
     }
 
+    /** The {@code Visit} schema of openapi.yaml (landmarkCount / photoCount arrive with the media and destination counts). */
     public record VisitView(UUID id, DestinationBrief destination, String status, Instant startedAt, Instant pausedAt,
-            Instant endedAt, int visitedLandmarkCount, LocationPrecision locationPrecision, Instant updatedAt) {
+            Instant endedAt, int unlockedLandmarkCount, LocationPrecision locationPrecision, Instant createdAt,
+            Instant updatedAt) {
     }
 
-    public record VisitedLandmark(UUID landmarkId, Instant visitedAt) {
+    public record VisitedLandmark(UUID landmarkId, Instant unlockedAt) {
     }
 
-    public record VisitDetail(VisitView visit, List<VisitedLandmark> visitedLandmarks) {
+    /** The {@code VisitDetail} schema is the Visit fields plus {@code landmarks}, flat (openapi allOf). */
+    public record VisitDetail(UUID id, DestinationBrief destination, String status, Instant startedAt,
+            Instant pausedAt, Instant endedAt, int unlockedLandmarkCount, LocationPrecision locationPrecision,
+            Instant createdAt, Instant updatedAt, List<VisitedLandmark> landmarks) {
     }
 
     public record EndedVisit(UUID id, String status, Instant endedAt) {

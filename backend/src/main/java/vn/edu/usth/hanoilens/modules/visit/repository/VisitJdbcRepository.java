@@ -12,8 +12,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * Set-based SQL for the join tables (visit_landmarks, user_stamps). Every
- * statement is idempotent ({@code ON CONFLICT DO NOTHING}), so retries and races cannot double-award.
+ * Set-based SQL for the check-in join table (visit_landmarks). Writes are idempotent
+ * ({@code ON CONFLICT DO NOTHING}), so retries and races cannot create duplicates. Stamps arrive with T38.
  */
 @Repository
 public class VisitJdbcRepository {
@@ -30,6 +30,18 @@ public class VisitJdbcRepository {
                 INSERT INTO visit_landmarks (visit_id, landmark_id, visited_at) VALUES (?, ?, ?)
                 ON CONFLICT (visit_id, landmark_id) DO NOTHING
                 """, visitId, landmarkId, Timestamp.from(visitedAt)) == 1;
+    }
+
+    public record LandmarkVisit(UUID landmarkId, Instant visitedAt) {
+    }
+
+    /** Every landmark checked in on one visit, oldest first (single query, no N+1). */
+    public List<LandmarkVisit> findLandmarkVisits(UUID visitId) {
+        return jdbc.query("""
+                SELECT landmark_id, visited_at FROM visit_landmarks
+                 WHERE visit_id = ? ORDER BY visited_at, landmark_id
+                """, (rs, i) -> new LandmarkVisit(rs.getObject("landmark_id", UUID.class),
+                rs.getTimestamp("visited_at").toInstant()), visitId);
     }
 
     public Optional<Instant> findLandmarkVisitedAt(UUID visitId, UUID landmarkId) {
@@ -55,14 +67,5 @@ public class VisitJdbcRepository {
                     counts.put(rs.getObject("visit_id", UUID.class), rs.getInt("n"));
                 }, visitIds.toArray());
         return counts;
-    }
-
-    /** Awards the destination's active stamp once per user. */
-    public void awardStamp(UUID userId, UUID destinationId, UUID visitId) {
-        jdbc.update("""
-                INSERT INTO user_stamps (user_id, stamp_id, visit_id, awarded_at)
-                SELECT ?, s.id, ?, now() FROM stamps s WHERE s.destination_id = ? AND s.is_active
-                ON CONFLICT (user_id, stamp_id) DO NOTHING
-                """, userId, visitId, destinationId);
     }
 }
