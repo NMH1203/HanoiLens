@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <include
+        android:id="@+id/include_chat_top_bar"
+        layout="@layout/view_top_bar_back" />
+
+    <!-- Scope header of P11. The chat itself (composer, sources, "Do AI tạo") belongs to the RAG task. -->
+    <TextView
+        android:id="@+id/tv_chat_scope"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/screen_margin"
+        android:layout_marginTop="@dimen/space_5"
+        android:layout_marginEnd="@dimen/screen_margin"
+        android:background="@color/info_container"
+        android:padding="@dimen/space_4"
+        android:textAppearance="?attr/textAppearanceTitleSmall"
+        android:textColor="@color/on_info_container" />
+
+    <TextView
+        android:id="@+id/tv_chat_placeholder"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="@dimen/screen_margin"
+        android:layout_marginTop="@dimen/space_5"
+        android:layout_marginEnd="@dimen/screen_margin"
+        android:text="@string/chat_placeholder"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="@color/on_surface_variant" />
+</LinearLayout>

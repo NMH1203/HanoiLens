@@ -7,7 +7,64 @@
     <fragment
         android:id="@+id/nav_explore"
         android:name="vn.edu.usth.hanoilens.ui.explore.ExploreHomeFragment"
-        android:label="@string/nav_explore" />
+        android:label="@string/nav_explore">
+        <action
+            android:id="@+id/action_explore_to_search"
+            app:destination="@id/nav_search" />
+        <action
+            android:id="@+id/action_explore_to_heritage_list"
+            app:destination="@id/nav_heritage_list" />
+        <action
+            android:id="@+id/action_explore_to_heritage_preview"
+            app:destination="@id/nav_heritage_preview" />
+    </fragment>
+
+    <!-- P07 Search -->
+    <fragment
+        android:id="@+id/nav_search"
+        android:name="vn.edu.usth.hanoilens.ui.explore.SearchFragment"
+        android:label="@string/explore_search_hint">
+        <action
+            android:id="@+id/action_search_to_heritage_preview"
+            app:destination="@id/nav_heritage_preview" />
+    </fragment>
+
+    <!-- P08 Heritage list -->
+    <fragment
+        android:id="@+id/nav_heritage_list"
+        android:name="vn.edu.usth.hanoilens.ui.explore.HeritageListFragment"
+        android:label="@string/list_title">
+        <action
+            android:id="@+id/action_heritage_list_to_heritage_preview"
+            app:destination="@id/nav_heritage_preview" />
+    </fragment>
+
+    <!-- P10 Heritage preview -->
+    <fragment
+        android:id="@+id/nav_heritage_preview"
+        android:name="vn.edu.usth.hanoilens.ui.explore.HeritagePreviewFragment"
+        android:label="@string/nav_explore">
+        <argument
+            android:name="destinationId"
+            app:argType="string" />
+        <action
+            android:id="@+id/action_heritage_preview_to_ai_chat"
+            app:destination="@id/nav_ai_chat" />
+    </fragment>
+
+    <!-- P11 AI chat, heritage scope (entry point only; the chat belongs to the RAG task) -->
+    <fragment
+        android:id="@+id/nav_ai_chat"
+        android:name="vn.edu.usth.hanoilens.ui.ai.HistoricalRagChatFragment"
+        android:label="@string/chat_title">
+        <argument
+            android:name="destinationId"
+            app:argType="string" />
+        <argument
+            android:name="destinationName"
+            android:defaultValue=""
+            app:argType="string" />
+    </fragment>
 
     <fragment
         android:id="@+id/nav_map"
