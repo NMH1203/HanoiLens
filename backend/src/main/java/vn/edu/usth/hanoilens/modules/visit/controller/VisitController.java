@@ -84,15 +84,6 @@ class VisitController {
                 () -> new Result(202, ApiResponse.of(visits.end(userId, id, request))));
     }
 
-    @PostMapping("/{visitId}/cancel")
-    ResponseEntity<JsonNode> cancel(@AuthenticationPrincipal Jwt jwt,
-            @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key, @PathVariable String visitId,
-            HttpServletRequest http) {
-        UUID userId = Principals.userId(jwt);
-        UUID id = Ids.parseOrNotFound(visitId);
-        return run(userId, key, http, null, () -> new Result(200, ApiResponse.of(visits.cancel(userId, id))));
-    }
-
     // ---- reads -------------------------------------------------------------------------------------
 
     @GetMapping("/active")

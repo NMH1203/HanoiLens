@@ -15,7 +15,6 @@ public class Visit {
     public static final String ACTIVE = "ACTIVE";
     public static final String PAUSED = "PAUSED";
     public static final String ENDED = "ENDED";
-    public static final String CANCELLED = "CANCELLED";
 
     @Id
     private UUID id;
