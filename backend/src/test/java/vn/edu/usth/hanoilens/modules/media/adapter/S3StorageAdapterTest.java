@@ -1,0 +1,108 @@
+package vn.edu.usth.hanoilens.modules.media.adapter;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.when;
+
+import java.io.ByteArrayInputStream;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.http.AbortableInputStream;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
+import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
+import vn.edu.usth.hanoilens.modules.media.service.ImageValidationException;
+
+@ExtendWith(MockitoExtension.class)
+class S3StorageAdapterTest {
+
+    @Mock
+    private S3Client s3Client;
+
+    @Mock
+    private S3Presigner s3Presigner;
+
+    private S3StorageAdapter adapter;
+
+    @BeforeEach
+    void setUp() {
+        S3Properties props = new S3Properties();
+        props.setBucket("hanoilens-media");
+        adapter = new S3StorageAdapter(s3Client, s3Presigner, props);
+    }
+
+    @Test
+    @DisplayName("getObjectBytes returns object bytes when within maxBytes limit")
+    void getObjectBytes_withinLimit() {
+        byte[] payload = "hello-media".getBytes();
+        GetObjectResponse meta = GetObjectResponse.builder().contentLength((long) payload.length).build();
+        ResponseInputStream<GetObjectResponse> stream = new ResponseInputStream<>(
+                meta, AbortableInputStream.create(new ByteArrayInputStream(payload)));
+        when(s3Client.getObject(any(GetObjectRequest.class))).thenReturn(stream);
+
+        Optional<byte[]> result = adapter.getObjectBytes("photos/u/2026/12/sample.jpg", 1024);
+
+        assertThat(result).isPresent();
+        assertThat(result.get()).isEqualTo(payload);
+    }
+
+    @Test
+    @DisplayName("getObjectBytes rejects immediately with TOO_LARGE when Content-Length exceeds maxBytes")
+    void getObjectBytes_rejectsWhenContentLengthExceedsMax() {
+        byte[] payload = new byte[10];
+        GetObjectResponse meta = GetObjectResponse.builder().contentLength(5000L).build();
+        ResponseInputStream<GetObjectResponse> stream = new ResponseInputStream<>(
+                meta, AbortableInputStream.create(new ByteArrayInputStream(payload)));
+        when(s3Client.getObject(any(GetObjectRequest.class))).thenReturn(stream);
+
+        assertThatThrownBy(() -> adapter.getObjectBytes("photos/u/2026/12/big.jpg", 1024))
+                .isInstanceOf(ImageValidationException.class)
+                .satisfies(ex -> assertThat(((ImageValidationException) ex).getErrorCode())
+                        .isEqualTo(ImageValidationException.CODE_TOO_LARGE));
+    }
+
+    @Test
+    @DisplayName("getObjectBytes stops reading and throws TOO_LARGE when stream exceeds maxBytes despite missing/spoofed metadata")
+    void getObjectBytes_rejectsWhenStreamExceedsMax() {
+        byte[] payload = new byte[2048];
+        GetObjectResponse meta = GetObjectResponse.builder().contentLength(512L).build();
+        ResponseInputStream<GetObjectResponse> stream = new ResponseInputStream<>(
+                meta, AbortableInputStream.create(new ByteArrayInputStream(payload)));
+        when(s3Client.getObject(any(GetObjectRequest.class))).thenReturn(stream);
+
+        assertThatThrownBy(() -> adapter.getObjectBytes("photos/u/2026/12/spoofed.jpg", 1024))
+                .isInstanceOf(ImageValidationException.class)
+                .satisfies(ex -> assertThat(((ImageValidationException) ex).getErrorCode())
+                        .isEqualTo(ImageValidationException.CODE_TOO_LARGE));
+    }
+
+    @Test
+    @DisplayName("getObjectBytes returns Optional.empty() when object does not exist (NoSuchKey or 404)")
+    void getObjectBytes_returnsEmptyOnNotFound() {
+        when(s3Client.getObject(any(GetObjectRequest.class)))
+                .thenThrow(NoSuchKeyException.builder().message("not found").build());
+        assertThat(adapter.getObjectBytes("photos/u/missing.jpg", 1024)).isEmpty();
+
+        when(s3Client.getObject(any(GetObjectRequest.class)))
+                .thenThrow(S3Exception.builder().statusCode(404).message("Not Found").build());
+        assertThat(adapter.getObjectBytes("photos/u/missing404.jpg", 1024)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("getObjectBytes rejects non-positive maxBytes")
+    void getObjectBytes_rejectsNonPositiveLimit() {
+        assertThatThrownBy(() -> adapter.getObjectBytes("photos/u/a.jpg", 0))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+}
