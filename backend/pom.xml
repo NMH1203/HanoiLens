@@ -21,8 +21,10 @@
         <spring-modulith.version>1.2.5</spring-modulith.version>
         <bouncycastle.version>1.78.1</bouncycastle.version>
         <uuid-creator.version>5.3.7</uuid-creator.version>
+        <swagger-request-validator.version>2.40.0</swagger-request-validator.version>
         <!-- Docker Engine 29+ rejects the old API version used by Testcontainers < 1.21.4 -->
         <testcontainers.version>1.21.4</testcontainers.version>
+        <aws.sdk.version>2.27.21</aws.sdk.version>
     </properties>
 
     <dependencyManagement>
@@ -31,6 +33,13 @@
                 <groupId>org.springframework.modulith</groupId>
                 <artifactId>spring-modulith-bom</artifactId>
                 <version>${spring-modulith.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${aws.sdk.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -95,6 +104,12 @@
             <version>${uuid-creator.version}</version>
         </dependency>
 
+        <!-- AWS SDK S3 for MinIO / S3 Presigned URLs & Object Storage -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+        </dependency>
+
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>
@@ -123,6 +138,13 @@
         <dependency>
             <groupId>org.testcontainers</groupId>
             <artifactId>postgresql</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <!-- Contract tests: validate real MockMvc responses against backend/openapi.yaml -->
+        <dependency>
+            <groupId>com.atlassian.oai</groupId>
+            <artifactId>swagger-request-validator-mockmvc</artifactId>
+            <version>${swagger-request-validator.version}</version>
             <scope>test</scope>
         </dependency>
     </dependencies>

@@ -292,6 +292,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/LandmarkPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -673,6 +674,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/UploadSessionEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -707,6 +709,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PhotoEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
@@ -1320,11 +1323,38 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
+  /admin/events:
+    get:
+      tags: [Admin]
+      operationId: adminListEvents
+      summary: Review queue of imported events
+      description: Events with the given reviewStatus ordered by start time. Defaults to PENDING_REVIEW. Reads are not audit-logged; every change is.
+      x-required-role: ADMIN
+      x-rate-limit-group: ADMINISTRATION
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema: { type: string, enum: [PENDING_REVIEW, APPROVED, REJECTED, EXPIRED], default: PENDING_REVIEW }
+        - { $ref: '#/components/parameters/Cursor' }
+        - { $ref: '#/components/parameters/Limit' }
+      responses:
+        '200':
+          description: One page.
+          headers: { X-Request-Id: { $ref: '#/components/headers/XRequestId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminEventPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/InternalError' }
   /admin/events/{id}:
     patch:
       tags: [Admin]
       operationId: adminUpdateEvent
       summary: Correct normalized event data
+      description: Only a PENDING_REVIEW or APPROVED event can be corrected (409 INVALID_EVENT_STATE otherwise). Only the fields present change; destinationId null clears the link. Unknown fields are 422. A change that makes the title, start time and venue equal to another event is 409 DUPLICATE_EVENT.
       x-required-role: ADMIN
       x-rate-limit-group: ADMINISTRATION
       parameters:
@@ -1340,10 +1370,11 @@ paths:
           headers: { X-Request-Id: { $ref: '#/components/headers/XRequestId' } }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/EventEnvelope' }
+              schema: { $ref: '#/components/schemas/AdminEventEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '500': { $ref: '#/components/responses/InternalError' }
   /admin/events/{id}/publish:
@@ -1351,6 +1382,7 @@ paths:
       tags: [Admin]
       operationId: adminPublishEvent
       summary: Publish a reviewed event
+      description: Only a PENDING_REVIEW event that has not ended can be published (409 INVALID_EVENT_STATE or EVENT_ENDED).
       x-required-role: ADMIN
       x-rate-limit-group: ADMINISTRATION
       parameters:
@@ -1361,11 +1393,43 @@ paths:
           headers: { X-Request-Id: { $ref: '#/components/headers/XRequestId' } }
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/EventEnvelope' }
+              schema: { $ref: '#/components/schemas/AdminEventEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /admin/events/{id}/reject:
+    post:
+      tags: [Admin]
+      operationId: adminRejectEvent
+      summary: Reject an imported event
+      description: Only a PENDING_REVIEW event can be rejected (409 INVALID_EVENT_STATE). The optional reason is kept in the audit log only.
+      x-required-role: ADMIN
+      x-rate-limit-group: ADMINISTRATION
+      parameters:
+        - { $ref: '#/components/parameters/AdminId' }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 500 }
+      responses:
+        '200':
+          description: Rejected.
+          headers: { X-Request-Id: { $ref: '#/components/headers/XRequestId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminEventEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
         '500': { $ref: '#/components/responses/InternalError' }
 
 components:
@@ -1583,6 +1647,7 @@ components:
     DestinationArea:
       type: string
       enum: [CENTRAL, WEST, NORTH, OUTSKIRTS]
+      nullable: true
     AlbumKind:
       type: string
       enum: [DESTINATION, JOURNEY]
@@ -1598,6 +1663,14 @@ components:
       properties:
         id: { type: string }
         name: { type: string }
+    DestinationRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        name: { type: string }
+        district: { type: string }
 
     # ---- auth / profile ----
     RegisterRequest:
@@ -1608,7 +1681,6 @@ components:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, format: password, minLength: 10, maxLength: 128 }
         displayName: { type: string, minLength: 1, maxLength: 80 }
-        locale: { type: string, example: vi-VN }
     LoginRequest:
       type: object
       required: [email, password]
@@ -1656,7 +1728,11 @@ components:
       minProperties: 1
       properties:
         displayName: { type: string, minLength: 1, maxLength: 80 }
-        locale: { type: string }
+        locale:
+          type: string
+          maxLength: 16
+          pattern: '^[a-z]{2}(-[A-Z]{2})?$'
+          example: vi-VN
         defaultLocationPrecision: { $ref: '#/components/schemas/LocationPrecision' }
         autoJourneyAlbum: { type: boolean }
 
@@ -1672,8 +1748,8 @@ components:
         district: { type: string }
         summary: { type: string }
         coverImageUrl: { type: string, format: uri, nullable: true, description: Short-lived signed URL. }
-        bestTime: { type: string, example: EARLY_MORNING }
-        estimatedMinutes: { type: integer }
+        bestTime: { type: string, example: EARLY_MORNING, nullable: true }
+        estimatedMinutes: { type: integer, nullable: true }
         landmarkCount: { type: integer }
         distanceMeters: { type: integer, nullable: true, description: Present on nearby queries only. }
         isFeatured: { type: boolean }
@@ -1692,18 +1768,33 @@ components:
         type: { type: string, enum: [CIRCLE] }
         center: { $ref: '#/components/schemas/GeoPoint' }
         radiusMeters: { type: integer, minimum: 1 }
+    # Flat on purpose: the contract validator rejects unknown properties, and `allOf` would make each
+    # branch reject the other branch's properties. Keep in sync with DestinationDtos.DestinationDetail.
     DestinationDetail:
-      allOf:
-        - $ref: '#/components/schemas/DestinationSummary'
-        - type: object
+      type: object
+      required: [id, slug, name, area, district, summary]
+      properties:
+        id: { type: string, example: dst_van_mieu }
+        slug: { type: string }
+        name: { type: string }
+        area: { $ref: '#/components/schemas/DestinationArea' }
+        district: { type: string }
+        summary: { type: string }
+        description: { type: string, nullable: true }
+        architecture: { type: string, nullable: true }
+        significance: { type: string, nullable: true }
+        coverImageUrl: { type: string, format: uri, nullable: true, description: Short-lived signed URL. }
+        bestTime: { type: string, example: EARLY_MORNING, nullable: true }
+        estimatedMinutes: { type: integer, nullable: true }
+        landmarkCount: { type: integer }
+        geofence: { $ref: '#/components/schemas/Geofence' }
+        openingHours: { type: object, nullable: true, additionalProperties: true, description: Free-form JSON object; null when not surveyed. }
+        visitingWindows: { type: object, nullable: true, additionalProperties: true, description: Free-form JSON object; null when not surveyed. }
+        aiFeatures:
+          type: object
           properties:
-            description: { type: string }
-            geofence: { $ref: '#/components/schemas/Geofence' }
-            aiFeatures:
-              type: object
-              properties:
-                historicalRagAvailable: { type: boolean }
-                landmarkRecognitionAvailable: { type: boolean }
+            historicalRagAvailable: { type: boolean }
+            landmarkRecognitionAvailable: { type: boolean }
     DestinationDetailEnvelope:
       type: object
       required: [data]
@@ -1718,9 +1809,10 @@ components:
         name: { type: string }
         summary: { type: string }
         description: { type: string }
+        isCheckpoint: { type: boolean }
         imageUrl: { type: string, format: uri, nullable: true }
         position: { $ref: '#/components/schemas/GeoPoint' }
-        destination: { $ref: '#/components/schemas/NamedRef' }
+        destination: { $ref: '#/components/schemas/DestinationRef' }
     LandmarkPage:
       type: object
       required: [data, pagination]
@@ -1787,6 +1879,29 @@ components:
       required: [data]
       properties:
         data: { $ref: '#/components/schemas/Event' }
+    AdminEvent:
+      description: An Event plus its review state. `status` stays the time phase (SCHEDULED, ONGOING, ENDED).
+      allOf:
+        - $ref: '#/components/schemas/Event'
+        - type: object
+          required: [reviewStatus]
+          properties:
+            reviewStatus: { type: string, enum: [PENDING_REVIEW, APPROVED, REJECTED, EXPIRED] }
+            reviewedAt: { type: string, format: date-time, nullable: true }
+            publishedAt: { type: string, format: date-time, nullable: true }
+    AdminEventEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/AdminEvent' }
+    AdminEventPage:
+      type: object
+      required: [data, pagination]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/AdminEvent' }
+        pagination: { $ref: '#/components/schemas/Pagination' }
     EventPage:
       type: object
       required: [data, pagination]
@@ -1972,7 +2087,7 @@ components:
         fileName: { type: string, maxLength: 255, description: Metadata only; never a storage path. }
         contentType: { type: string, enum: [image/jpeg, image/png] }
         sizeBytes: { type: integer, minimum: 1, maximum: 26214400, description: Default maximum 25 MB. }
-        sha256: { type: string, description: Base64-encoded SHA-256 of the file. }
+        sha256: { type: string, minLength: 44, maxLength: 44, pattern: '^[A-Za-z0-9+/]{43}=$', description: Base64-encoded 32-byte SHA-256 digest of the file. }
         capturedAt: { type: string, format: date-time }
         locationPrecision: { $ref: '#/components/schemas/LocationPrecision' }
     UploadSession:
@@ -1980,7 +2095,7 @@ components:
       required: [uploadId, uploadUrl, method, requiredHeaders, expiresAt]
       properties:
         uploadId: { type: string, example: upl_01 }
-        uploadUrl: { type: string, format: uri, description: 'Presigned, single-key, single PUT; expires within 5-10 minutes. Never logged.' }
+        uploadUrl: { type: string, format: uri, description: 'Presigned PUT bound to one server-generated object key and checksum; expires within 5-10 minutes. Never logged.' }
         method: { type: string, enum: [PUT] }
         requiredHeaders:
           type: object

@@ -161,15 +161,14 @@ Validates credentials and returns an access token, its expiry, and a refresh tok
 ```json
 {
   "data": {
-    "tokenType": "Bearer",
     "accessToken": "<short-lived-access-token>",
-    "refreshToken": "<rotating-refresh-token>",
-    "expiresIn": 900
+    "expiresAt": "2026-10-10T08:45:00Z",
+    "refreshToken": "<rotating-refresh-token>"
   }
 }
 ```
 
-`expiresIn` is the access-token lifetime in seconds.
+`expiresAt` is the absolute UTC expiry instant of the access token.
 
 ### `POST /auth/refresh`
 
@@ -304,7 +303,7 @@ Returns full destination details, including cultural content, public geofence pr
 
 ### `GET /destinations/{destinationId}/landmarks`
 
-Lists published landmarks in the destination. Ordering is editorial, not a required route.
+Lists published landmarks in the destination, cursor-paginated (`cursor`, `limit`, default 20, max 50; `data` + `pagination` as in §2). Ordering is editorial, not a required route.
 
 ### `GET /landmarks/{landmarkId}`
 
@@ -535,6 +534,8 @@ Every photo the user captures during a visit (or on an event memory page) is upl
 - The server creates the object key. Client filenames are metadata and never become storage paths.
 - A presigned upload URL accepts one `PUT` to one object key and expires within 5–10 minutes.
 - Creating and completing an upload requires ownership of the target visit/upload session.
+- `sha256` must be the Base64 encoding of the file's 32-byte SHA-256 digest. The presigned request binds this checksum and the declared content type.
+- Completion verifies the stored object's exact server-generated key, byte length, content type, and SHA-256 checksum before creating a photo.
 
 ### `POST /media/uploads`
 
@@ -548,7 +549,7 @@ Creates an upload session. Requires `Idempotency-Key`.
   "fileName": "IMG_1042.JPG",
   "contentType": "image/jpeg",
   "sizeBytes": 4839201,
-  "sha256": "base64-encoded-sha256",
+  "sha256": "<44-character Base64-encoded 32-byte SHA-256 digest>",
   "capturedAt": "2026-10-10T09:12:00Z",
   "locationPrecision": "DESTINATION"
 }
@@ -564,7 +565,7 @@ Creates an upload session. Requires `Idempotency-Key`.
     "method": "PUT",
     "requiredHeaders": {
       "Content-Type": "image/jpeg",
-      "x-amz-checksum-sha256": "base64-encoded-sha256"
+      "x-amz-checksum-sha256": "<same SHA-256 digest as the request>"
     },
     "expiresAt": "2026-10-10T09:22:00Z"
   }
@@ -875,8 +876,10 @@ Administrative routes require a separate role and audit logging.
 | `POST` | `/admin/event-sources` | Register an approved source |
 | `POST` | `/admin/event-sources/{id}/imports` | Start an ingestion job |
 | `GET` | `/admin/event-imports/{id}` | Inspect job status and validation errors |
-| `PATCH` | `/admin/events/{id}` | Correct normalized event data |
-| `POST` | `/admin/events/{id}/publish` | Publish a reviewed event |
+| `GET` | `/admin/events?status=PENDING_REVIEW` | Review queue (`PENDING_REVIEW` default, `APPROVED`, `REJECTED`, `EXPIRED`); cursor pagination |
+| `PATCH` | `/admin/events/{id}` | Correct normalized event data (pending or published events only) |
+| `POST` | `/admin/events/{id}/publish` | Publish a reviewed event (`409` if not pending or already ended) |
+| `POST` | `/admin/events/{id}/reject` | Reject a pending event; optional `{ "reason" }` goes to the audit log |
 
 Imported content remains `PENDING_REVIEW` until a privileged administrator validates and publishes it. Event imports use deterministic source-specific parsers, not an NLP model.
 

@@ -14,6 +14,67 @@
     <string name="explore_load_error">Không thể làm mới danh sách địa điểm.</string>
 
     <!-- [Hoàng] -->
+    <!-- Explore Hanoi (P06), Search (P07), Heritage list (P08), Heritage preview (P10) -->
+    <string name="explore_home_title">Khám phá Hà Nội</string>
+    <string name="explore_home_subtitle">Chọn một di sản để xem lịch sử và đường đi.</string>
+    <string name="explore_search_hint">Tìm di sản</string>
+    <string name="explore_section_heritage">Di sản nổi bật</string>
+    <string name="explore_view_all">Xem tất cả</string>
+    <string name="explore_empty">Chưa có di sản nào để hiển thị.</string>
+    <string name="action_retry">Thử lại</string>
+    <string name="action_back">Quay lại</string>
+    <string name="state_offline_cached">Bạn đang ngoại tuyến. Đang xem nội dung đã lưu.</string>
+    <string name="state_server_error_title">Không kết nối được máy chủ</string>
+    <string name="state_server_error_body">Hệ thống có thể đang bận. Thử lại sau ít phút.</string>
+
+    <string name="heritage_area_central">Trung tâm</string>
+    <string name="heritage_area_west">Phía Tây</string>
+    <string name="heritage_area_north">Phía Bắc</string>
+    <string name="heritage_area_outskirts">Ngoại thành</string>
+    <string name="heritage_best_time_early_morning">Sáng sớm</string>
+    <string name="heritage_best_time_morning">Buổi sáng</string>
+    <string name="heritage_best_time_afternoon">Buổi chiều</string>
+    <string name="heritage_best_time_evening">Buổi tối</string>
+    <string name="heritage_meta_format">%1$s · %2$s</string>
+    <string name="heritage_minutes_format">Tham quan khoảng %1$d phút</string>
+    <string name="heritage_best_time_format">Nên đi: %1$s</string>
+    <string name="heritage_facts_separator"> · </string>
+
+    <string name="search_field_hint">Tên di sản</string>
+    <string name="search_loading">Đang tìm…</string>
+    <string name="search_idle_title">Tìm di sản ở Hà Nội</string>
+    <string name="search_idle_body">Nhập tên hoặc một phần mô tả, ví dụ "Văn Miếu".</string>
+    <string name="search_empty_title">Không tìm thấy "%1$s"</string>
+    <string name="search_empty_body">Thử tên khác.</string>
+    <string name="search_error_title">Không thể tìm kiếm lúc này</string>
+    <string name="search_error_body">Kiểm tra kết nối rồi thử lại.</string>
+
+    <string name="list_title">Danh sách di sản</string>
+    <string name="list_filter_all">Tất cả</string>
+    <string name="list_empty_title">Không có di sản phù hợp</string>
+    <string name="list_empty_body">Thử chọn khu vực khác.</string>
+    <string name="list_clear_filter">Xóa bộ lọc</string>
+    <string name="list_error_title">Không tải được danh sách</string>
+    <string name="list_error_body">Kiểm tra kết nối rồi thử lại.</string>
+    <string name="list_end">Bạn đã xem hết</string>
+    <string name="list_load_more_error">Không tải thêm được.</string>
+
+    <string name="preview_ask_ai">Hỏi AI về di sản này</string>
+    <string name="preview_directions">Chỉ đường</string>
+    <string name="preview_directions_unavailable">Không mở được ứng dụng bản đồ.</string>
+    <string name="preview_section_history">Lịch sử</string>
+    <string name="preview_section_architecture">Kiến trúc</string>
+    <string name="preview_section_significance">Ý nghĩa</string>
+    <string name="preview_section_landmarks">Công trình trong di sản</string>
+    <string name="preview_landmarks_empty">Chưa có công trình nào được giới thiệu ở đây</string>
+    <string name="preview_landmarks_error">Không tải được công trình.</string>
+    <string name="preview_not_found_title">Di sản này không còn nữa</string>
+    <string name="preview_not_found_body">Có thể di sản đã được gỡ khỏi danh sách.</string>
+    <string name="preview_back_to_explore">Về Khám phá</string>
+
+    <string name="chat_scope_format">Hỏi về %1$s</string>
+    <string name="chat_title">Hỏi AI</string>
+    <string name="chat_placeholder">Trợ lý hỏi đáp lịch sử sẽ có ở bản cập nhật sau. Bạn vẫn có thể đọc lịch sử ở trang di sản.</string>
 
     <!-- [Ninh] -->
 

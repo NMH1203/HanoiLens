@@ -61,7 +61,7 @@ The Historical RAG entry point stays visible on the heritage preview (`system-fl
 * **Endpoints:** `POST /v1/auth/register`, `POST /v1/auth/login`, `POST /v1/auth/refresh`, `POST /v1/auth/logout`, `GET /v1/me`, `PATCH /v1/me`.
 * **Tables:** `users` (`USERS`), `refresh_tokens`, `profiles`.
 * **Scenario TM-1.1 (Privilege Escalation via Registration/Profile Mass Assignment):** Attacker injects `"role": "ADMIN"` or `"status": "ACTIVE"` into `POST /auth/register` or `PATCH /me`.
-  * *Control:* Bind strictly to allowlisted request DTOs (`displayName`, `locale`, `defaultLocationPrecision` for `PATCH /me`). New registrations always initialize with role `USER`.
+  * *Control:* Bind strictly to allowlisted request DTOs (`displayName`, `locale`, `defaultLocationPrecision`, `autoJourneyAlbum` for `PATCH /me`). New registrations always initialize with role `USER`.
 * **Scenario TM-1.2 (Credential Stuffing & Account Enumeration):** Attacker brute-forces `POST /auth/login` and compares error messages or response times to enumerate registered emails.
   * *Control:* Hash passwords with `Argon2id` (fallback `bcrypt` cost $\ge 12$), return a single generic `401` message on any credential failure, and enforce strict IP + account rate limits (`429`).
 * **Scenario TM-1.3 (Refresh Token Replay & Theft — `T10`):** Attacker steals an opaque refresh token $R_1$ and calls `POST /auth/refresh` after the legitimate client has already rotated $R_1 \rightarrow R_2$.
