@@ -1,6 +1,7 @@
 package vn.edu.usth.hanoilens;
 
 import android.graphics.Typeface;
+import android.content.Intent;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.LayoutInflater;
@@ -20,6 +21,11 @@ import androidx.navigation.NavController;
 import androidx.navigation.NavDestination;
 import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import vn.edu.usth.hanoilens.location.ArrivalEvents;
+import vn.edu.usth.hanoilens.location.ArrivalProcessor;
+import vn.edu.usth.hanoilens.location.GeofenceManager;
+import vn.edu.usth.hanoilens.location.UnlockResult;
 import vn.edu.usth.hanoilens.databinding.ActivityMainBinding;
 import vn.edu.usth.hanoilens.databinding.ItemBottomNavBinding;
 
@@ -28,6 +34,9 @@ public class MainActivity extends AppCompatActivity {
     private ActivityMainBinding binding;
     private ItemBottomNavBinding[] navItems;
     private Menu navMenu;
+    private NavController navController;
+    /** The unlock already shown, so a notification tap and the in-app event never open P17 twice. */
+    private String lastShownVisitId;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -48,11 +57,68 @@ public class MainActivity extends AppCompatActivity {
         NavHostFragment navHostFragment = (NavHostFragment) getSupportFragmentManager()
                 .findFragmentById(R.id.nav_host_fragment);
         if (navHostFragment != null) {
-            NavController navController = navHostFragment.getNavController();
+            navController = navHostFragment.getNavController();
             createBottomNavigation(navController);
             navController.addOnDestinationChangedListener((controller, destination, arguments) ->
                     updateSelectedDestination(destination));
+            observeArrivalEvents();
+            handleUnlockIntent(getIntent());
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleUnlockIntent(intent);
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        // "Kiểm tra khu vực khi app mở": covers users who allowed location only while using the app, and retries
+        // an unlock that could not finish earlier (offline). Reads one fix, uses it in memory, keeps nothing.
+        if (GeofenceManager.getInstance(this).getActive() != null) {
+            ArrivalProcessor.getInstance(this).processFromDevice(this, null);
+        }
+    }
+
+    /** P17 opens by itself when the arrival pipeline unlocks a heritage; B1 asks when another visit is running. */
+    private void observeArrivalEvents() {
+        ArrivalEvents.get().getUnlocked().observe(this, result -> {
+            if (result != null) {
+                showUnlocked(result);
+            }
+        });
+        ArrivalEvents.get().getActiveVisitConflict().observe(this, destinationName -> {
+            if (destinationName == null) {
+                return;
+            }
+            ArrivalEvents.get().consumeActiveVisitConflict();
+            new MaterialAlertDialogBuilder(this)
+                    .setTitle(R.string.arrival_active_visit_title)
+                    .setMessage(getString(R.string.arrival_active_visit_body, destinationName))
+                    .setPositiveButton(R.string.action_ok, null)
+                    .show();
+        });
+    }
+
+    /** Opened from the "Đã mở khóa" notification (the process may have been recreated since the unlock). */
+    private void handleUnlockIntent(Intent intent) {
+        UnlockResult result = UnlockResult.fromIntent(intent);
+        if (result != null) {
+            showUnlocked(result);
+            intent.removeExtra(UnlockResult.ARG_VISIT_ID);
+        }
+    }
+
+    private void showUnlocked(@NonNull UnlockResult result) {
+        ArrivalEvents.get().consumeUnlocked(result.getVisitId());
+        if (navController == null || result.getVisitId().equals(lastShownVisitId)) {
+            return;
+        }
+        lastShownVisitId = result.getVisitId();
+        navController.navigate(R.id.action_global_unlocked, result.toBundle());
     }
 
     private void createBottomNavigation(@NonNull NavController navController) {
@@ -90,16 +156,16 @@ public class MainActivity extends AppCompatActivity {
     private int tabIdFor(@NonNull NavDestination destination) {
         int id = destination.getId();
         if (id == R.id.nav_search || id == R.id.nav_heritage_list
-                || id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat) {
+                || id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked) {
             return R.id.nav_explore;
         }
         return id;
     }
 
-    /** Detail screens (heritage preview, AI chat) have their own bottom action bar instead of the tab pill. */
+    /** Detail screens (heritage preview, AI chat, unlocked heritage) have their own bottom action bar instead of the tab pill. */
     private boolean hidesBottomNav(@NonNull NavDestination destination) {
         int id = destination.getId();
-        return id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat;
+        return id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked;
     }
 
     private void updateSelectedDestination(@NonNull NavDestination destination) {

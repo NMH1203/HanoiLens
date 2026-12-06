@@ -11,11 +11,12 @@ import retrofit2.http.PUT;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
 import vn.edu.usth.hanoilens.data.model.ApiResponse;
+import vn.edu.usth.hanoilens.data.model.StartedVisitDto;
 
 public interface VisitApi {
 
     @POST("visits")
-    Call<ApiResponse<JsonObject>> createVisit(
+    Call<ApiResponse<StartedVisitDto>> createVisit(
             @Body JsonObject request,
             @Header("Idempotency-Key") String idempotencyKey
     );

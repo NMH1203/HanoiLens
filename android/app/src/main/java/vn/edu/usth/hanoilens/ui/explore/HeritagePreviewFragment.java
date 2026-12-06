@@ -11,7 +11,6 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import com.bumptech.glide.Glide;
-import com.google.android.material.snackbar.Snackbar;
 import java.util.List;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.DestinationDetailDto;
@@ -21,7 +20,7 @@ import vn.edu.usth.hanoilens.databinding.FragmentHeritagePreviewBinding;
 import vn.edu.usth.hanoilens.ui.ai.HistoricalRagChatFragment;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.util.HeritageLabels;
-import vn.edu.usth.hanoilens.util.MapIntents;
+import vn.edu.usth.hanoilens.location.TrackingTarget;
 import vn.edu.usth.hanoilens.viewmodel.HeritagePreviewViewModel;
 
 /**
@@ -32,6 +31,7 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
 
     public static final String ARG_DESTINATION_ID = "destinationId";
 
+    private final DirectionsFlow directionsFlow = new DirectionsFlow(this);
     private HeritagePreviewViewModel viewModel;
     private LandmarkAdapter landmarkAdapter;
 
@@ -58,6 +58,8 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
         getBinding().rvPreviewLandmarks.setLayoutManager(new LinearLayoutManager(requireContext()));
         getBinding().rvPreviewLandmarks.setAdapter(landmarkAdapter);
         getBinding().btnPreviewLandmarksRetry.setOnClickListener(v -> viewModel.retryLandmarks());
+
+        TrackingBannerController.bind(this, getBinding().includePreviewTracking, destinationId);
 
         setupObservers();
         viewModel.init(destinationId);
@@ -125,17 +127,16 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
             NavHostFragment.findNavController(this).navigate(R.id.action_heritage_preview_to_ai_chat, args);
         });
 
-        // "Chỉ đường": public centre of the geofence only; the user's own position stays in the map app.
+        // "Chỉ đường" (ADR 013): arm one on-device geofence for this heritage, then open the external map app.
+        // Only the heritage's public centre is used here; the user's position is never read by this screen.
         final GeoPointDto center = detail.getGeofence() == null ? null : detail.getGeofence().getCenter();
+        final Integer radius = detail.getGeofence() == null ? null : detail.getGeofence().getRadiusMeters();
         getBinding().btnPreviewDirections.setEnabled(center != null);
         getBinding().btnPreviewDirections.setOnClickListener(v -> {
             if (center == null) return;
-            boolean opened = MapIntents.openDirections(
-                    requireContext(), center.getLatitude(), center.getLongitude(), detail.getName());
-            if (!opened) {
-                Snackbar.make(getBinding().getRoot(), R.string.preview_directions_unavailable,
-                        Snackbar.LENGTH_LONG).show();
-            }
+            directionsFlow.start(new DirectionsFlow.Request(detail.getId(), detail.getName(),
+                    center.getLatitude(), center.getLongitude(),
+                    radius == null ? TrackingTarget.FALLBACK_RADIUS_METERS : radius));
         });
     }
 
