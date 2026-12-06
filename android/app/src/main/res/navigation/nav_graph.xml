@@ -52,6 +52,47 @@
             app:destination="@id/nav_ai_chat" />
     </fragment>
 
+    <!-- P17 Đã mở khóa di sản: opened automatically after an arrival check returns INSIDE -->
+    <action
+        android:id="@+id/action_global_unlocked"
+        app:destination="@id/nav_unlocked"
+        app:launchSingleTop="true" />
+
+    <fragment
+        android:id="@+id/nav_unlocked"
+        android:name="vn.edu.usth.hanoilens.ui.visit.UnlockedHeritageFragment"
+        android:label="@string/unlocked_explore">
+        <argument
+            android:name="visitId"
+            android:defaultValue=""
+            app:argType="string" />
+        <argument
+            android:name="destinationId"
+            app:argType="string" />
+        <argument
+            android:name="destinationName"
+            android:defaultValue=""
+            app:argType="string" />
+        <argument
+            android:name="newStamp"
+            android:defaultValue="false"
+            app:argType="boolean" />
+        <argument
+            android:name="stampArtworkUrl"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="landmarkCount"
+            android:defaultValue="0"
+            app:argType="integer" />
+        <action
+            android:id="@+id/action_unlocked_to_heritage_preview"
+            app:destination="@id/nav_heritage_preview"
+            app:popUpTo="@id/nav_unlocked"
+            app:popUpToInclusive="true" />
+    </fragment>
+
     <!-- P11 AI chat, heritage scope (entry point only; the chat belongs to the RAG task) -->
     <fragment
         android:id="@+id/nav_ai_chat"

@@ -7,6 +7,7 @@ import retrofit2.http.POST;
 import retrofit2.http.Path;
 import retrofit2.http.Query;
 import vn.edu.usth.hanoilens.data.model.ApiResponse;
+import vn.edu.usth.hanoilens.data.model.ArrivalCheckDto;
 import vn.edu.usth.hanoilens.data.model.DestinationDetailDto;
 import vn.edu.usth.hanoilens.data.model.DestinationDto;
 import vn.edu.usth.hanoilens.data.model.LandmarkDto;
@@ -39,7 +40,7 @@ public interface DestinationApi {
     );
 
     @POST("destinations/{destinationId}/arrival-checks")
-    Call<ApiResponse<JsonObject>> checkArrival(
+    Call<ApiResponse<ArrivalCheckDto>> checkArrival(
             @Path("destinationId") String destinationId,
             @Body JsonObject request
     );

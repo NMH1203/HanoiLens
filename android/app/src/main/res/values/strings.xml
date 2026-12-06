@@ -76,6 +76,36 @@
     <string name="chat_title">Hỏi AI</string>
     <string name="chat_placeholder">Trợ lý hỏi đáp lịch sử sẽ có ở bản cập nhật sau. Bạn vẫn có thể đọc lịch sử ở trang di sản.</string>
 
+    <!-- Chỉ đường + tự mở khóa (P16/P44/P44b), Đã mở khóa di sản (P17) -->
+    <string name="tracking_banner_message">Đang theo dõi để tự mở khóa khi bạn tới %1$s</string>
+    <string name="tracking_stop">Dừng theo dõi</string>
+    <string name="tracking_simulate">Giả lập đi tới nơi (debug)</string>
+    <string name="permission_location_title">Cho phép dùng vị trí</string>
+    <string name="permission_location_body">Hanoi Lens dùng vị trí để tự mở khóa di sản khi bạn tới nơi. Lộ trình của bạn không được lưu.</string>
+    <string name="permission_allow">Cho phép</string>
+    <string name="permission_later">Để sau</string>
+    <string name="permission_open_settings">Mở cài đặt</string>
+    <string name="permission_background_title">Vị trí khi không mở app</string>
+    <string name="permission_background_body">Cho phép vị trí cả khi không mở app — để Hanoi Lens tự mở khóa khi bạn tới nơi, kể cả lúc bạn đang dùng Google Maps. App chỉ canh một vùng quanh di sản trong 3 giờ, không lưu lộ trình của bạn.</string>
+    <string name="permission_background_allow_always">Cho phép mọi lúc</string>
+    <string name="permission_background_while_in_use">Chỉ khi dùng app</string>
+    <string name="directions_permission_denied">Cho phép vị trí để app tự mở khóa khi bạn tới nơi.</string>
+    <string name="directions_gps_off">Bật GPS để app tự mở khóa khi bạn tới nơi.</string>
+    <string name="directions_tracking_failed">Không bật được theo dõi tự động. Bạn vẫn có thể chỉ đường bình thường.</string>
+    <string name="arrival_channel_name">Mở khóa di sản</string>
+    <string name="arrival_notification_title">Đã mở khóa %1$s</string>
+    <string name="arrival_notification_text">Mở Hanoi Lens để xem tem và các công trình.</string>
+    <string name="arrival_active_visit_title">Bạn đang có một chuyến đi khác</string>
+    <string name="arrival_active_visit_body">Kết thúc chuyến đó trước khi mở khóa %1$s.</string>
+    <string name="action_ok">Đã hiểu</string>
+    <string name="unlocked_title_format">Đã mở khóa %1$s</string>
+    <string name="unlocked_new_stamp">Tem di sản mới</string>
+    <string name="unlocked_landmarks_format">%1$d công trình có thể sưu tầm tem</string>
+    <string name="unlocked_privacy_banner">Vị trí chính xác đã bị xóa sau khi kiểm tra</string>
+    <string name="unlocked_explore">Khám phá di sản</string>
+    <string name="unlocked_later">Để sau</string>
+    <string name="unlocked_stamp_description">Tem di sản</string>
+
     <!-- [Ninh] -->
 
     <!-- [Hiền Anh] -->
