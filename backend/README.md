@@ -84,8 +84,10 @@ Configuration comes from environment variables (`DB_URL`, `DB_USER`, `DB_PASSWOR
 | event | `GET /events`, `GET /events/{id}` (APPROVED only) |
 | visit | `POST /visits`, `GET /visits`, `/visits/active`, `/visits/{id}`, `POST /visits/{id}/pause\|resume\|end\|cancel`, `PUT /visits/{id}/landmarks/{landmarkId}` (Idempotency-Key, stamps and rewards computed server-side) |
 | recap | creates the `PENDING` recap when a visit ends (event-driven) |
-| media | `POST /media/uploads`, `POST /media/uploads/{id}/complete`, `GET /photos/{id}` (T22: presigned single-PUT upload, 5–10m expiry, server-generated unguessable S3 keys, idempotent completion, BOLA scoping) |
+| media | `POST /media/uploads`, `POST /media/uploads/{id}/complete`, `GET /photos/{id}` (T22/T23: presigned single-PUT upload, 5–10m expiry, server-generated unguessable S3 keys, idempotent completion, BOLA scoping, and post-commit bounded-read validation of JPEG/PNG magic bytes, dimensions/pixels, and full decode before downstream processing) |
 
-Not implemented yet (tables exist, no code): photo variants and exports processing (T23/T24), recap generation and albums, recognition, historical RAG (`knowledge_chunks`, `qa_*`), `/events/nearby`, and the `/admin/**` routes with audit logging.
+Media validation acceptance criteria (`T23`): validate uploaded files as JPEG or PNG using magic bytes, fully decode each image, enforce byte/dimension/pixel limits (`25 MB`, `10000x10000`, `40 MP`) before processing, and reject malformed, truncated, polyglot, or decompression-bomb files. Invalid uploads transition to `FAILED` with a safe machine `errorCode` (`TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `IMAGE_DIMENSIONS_EXCEEDED`, `INVALID_IMAGE`, `OBJECT_NOT_FOUND`, `STORAGE_READ_FAILED`, `PROCESSING_FAILED`) and are never forwarded to downstream variant/EXIF processing (`PhotoValidated`).
+
+Not implemented yet (tables exist, no code): photo thumbnail/preview/EXIF-stripping variants and exports processing (T24/T40), recap generation and albums, recognition, historical RAG (`knowledge_chunks`, `qa_*`), `/events/nearby`, and the `/admin/**` routes with audit logging.
 
 The module layout follows `docs/PROJECT_STRUCTURE_AND_NAMING.md`.

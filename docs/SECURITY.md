@@ -159,7 +159,8 @@ For each private resource endpoint, the reusable test template (`T13`) must veri
 - The backend generates an unguessable object key; client filenames are metadata only and never become storage paths (`T22`).
 - Allowed formats are explicitly configured. The MVP initially supports JPEG (`image/jpeg`) and PNG (`image/png`) up to 25 MB; additional formats require decoder and metadata-stripping tests (`T23`).
 - Maximum byte size, decoded dimensions, and pixel count are configurable and enforced before expensive processing to prevent decompression bombs (`T23`).
-- The requested content type is advisory. Processing validates magic bytes and successfully decodes the image before marking it safe (`T23`).
+- The requested content type is advisory. Immediately after upload completion commits (`PhotoUploaded`), the processing consumer reads the stored object with a bounded byte ceiling and validates uploaded files as JPEG or PNG using magic bytes, fully decodes each image, enforces byte/dimension/pixel limits before processing, and rejects malformed, truncated, polyglot, or decompression-bomb files (`T23`).
+- Rejected uploads transition the photo to `FAILED` with a short machine-readable `processing_error_code` (`TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `IMAGE_DIMENSIONS_EXCEEDED`, `INVALID_IMAGE`, `OBJECT_NOT_FOUND`, `STORAGE_READ_FAILED`, `PROCESSING_FAILED`), never transition to `READY`, and never emit `PhotoValidated` to downstream thumbnail/EXIF workers (`T23`).
 - Upload state transitions are server controlled: `PENDING_UPLOAD → UPLOADED → PROCESSING → READY` or `FAILED`.
 
 ### Presigned URL rules (`T22`, `T26`)

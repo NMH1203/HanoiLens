@@ -536,6 +536,8 @@ Every photo the user captures during a visit (or on an event memory page) is upl
 - Creating and completing an upload requires ownership of the target visit/upload session.
 - `sha256` must be the Base64 encoding of the file's 32-byte SHA-256 digest. The presigned request binds this checksum and the declared content type.
 - Completion verifies the stored object's exact server-generated key, byte length, content type, and SHA-256 checksum before creating a photo.
+- Immediately after completion commits, the upload processing consumer (`PhotoUploaded`) reads the object from storage using a strict byte ceiling (`25 MB`) and runs server-side image validation: validate uploaded files as JPEG or PNG using magic bytes, fully decode each image, enforce byte/dimension/pixel limits (`10000×10000`, `40 MP`) before processing, and reject malformed, truncated, polyglot, or decompression-bomb files.
+- Valid uploads emit `PhotoValidated` for downstream variant generation while remaining `PROCESSING` until thumbnails/previews are produced. Invalid uploads transition to `FAILED` with a short machine-readable `errorCode` (`TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `IMAGE_DIMENSIONS_EXCEEDED`, `INVALID_IMAGE`, `OBJECT_NOT_FOUND`, `STORAGE_READ_FAILED`, or `PROCESSING_FAILED`) and are never forwarded to downstream processing.
 
 ### `POST /media/uploads`
 
@@ -584,11 +586,11 @@ Confirms that the client uploaded the file. Requires `Idempotency-Key`, ownershi
 }
 ```
 
-**Response `202`:** returns a photo with status `PROCESSING`.
+**Response `202`:** returns a photo with status `PROCESSING`. Post-commit validation then inspects the stored object bytes before downstream processing; polling `GET /photos/{photoId}` returns `FAILED` with a safe machine `errorCode` if validation rejects the file.
 
 ### `GET /photos/{photoId}`
 
-Returns photo metadata, processing status, privacy-safe location, and short-lived URLs for available variants after an ownership check. Private object keys are never returned.
+Returns photo metadata, processing status, optional machine `errorCode` (when `status = FAILED`), privacy-safe location, and short-lived URLs for available variants after an ownership check. Private object keys are never returned.
 
 ### `GET /visits/{visitId}/photos`
 

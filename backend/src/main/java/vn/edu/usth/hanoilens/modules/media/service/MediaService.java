@@ -202,6 +202,7 @@ public class MediaService {
                 photo.getDestinationId(),
                 photo.getLandmarkId(),
                 photo.getProcessingStatus(),
+                photo.getProcessingErrorCode(),
                 photo.getCaption(),
                 photo.getCapturedAt(),
                 LocationPrecision.valueOf(photo.getLocationPrecision()),

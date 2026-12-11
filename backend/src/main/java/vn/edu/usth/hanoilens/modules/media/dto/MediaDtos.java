@@ -49,6 +49,7 @@ public final class MediaDtos {
             UUID destinationId,
             UUID landmarkId,
             String status,
+            String errorCode,
             String caption,
             Instant capturedAt,
             LocationPrecision locationPrecision,

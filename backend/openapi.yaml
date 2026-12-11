@@ -2139,6 +2139,10 @@ components:
         id: { type: string }
         visitId: { type: string }
         status: { $ref: '#/components/schemas/ProcessingStatus' }
+        errorCode:
+          type: string
+          nullable: true
+          description: Short machine error code present when status is FAILED (e.g. INVALID_IMAGE, TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, IMAGE_DIMENSIONS_EXCEEDED).
         caption: { type: string, nullable: true }
         landmarkId: { type: string, nullable: true }
         capturedAt: { type: string, format: date-time }

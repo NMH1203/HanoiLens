@@ -8,42 +8,86 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import vn.edu.usth.hanoilens.modules.media.PhotoValidated;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 
 /**
- * Live integration test executing real presigned upload against running MinIO container.
+ * Live integration test executing real presigned uploads and post-upload image validation
+ * against a running MinIO container (Tasks T22 & T23).
  */
 @Tag("integration")
+@Import(MinioLiveIntegrationTest.LivePhotoValidatedCaptureConfig.class)
 class MinioLiveIntegrationTest extends IntegrationTestBase {
+
+    @TestConfiguration
+    static class LivePhotoValidatedCaptureConfig {
+        @Bean
+        LivePhotoValidatedRecorder livePhotoValidatedRecorder() {
+            return new LivePhotoValidatedRecorder();
+        }
+    }
+
+    static class LivePhotoValidatedRecorder {
+        private final List<PhotoValidated> events = new CopyOnWriteArrayList<>();
+
+        @EventListener
+        void onValidated(PhotoValidated event) {
+            events.add(event);
+        }
+
+        List<PhotoValidated> events() {
+            return List.copyOf(events);
+        }
+
+        void clear() {
+            events.clear();
+        }
+    }
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired S3StorageAdapter storageAdapter;
+    @Autowired LivePhotoValidatedRecorder validatedRecorder;
 
     private UUID destinationId;
 
     @BeforeEach
     void setUp() {
+        validatedRecorder.clear();
+
         boolean minioReachable = isMinioReachable();
         if (Boolean.getBoolean("hanoilens.minio.required")) {
             assertThat(minioReachable).as("MinIO must be running on localhost:9000 for the required live test").isTrue();
@@ -97,12 +141,12 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("End-to-End MinIO: Create upload -> HTTP PUT to real MinIO -> Complete -> Query photo")
+    @DisplayName("End-to-End MinIO: Valid JPEG PUT -> Complete -> Validator decodes from MinIO & emits PhotoValidated")
     void fullUploadCycleWithRealMinio() throws Exception {
         String token = newUserToken();
         String visitId = startVisit(token);
 
-        byte[] imageBytes = "SIMULATED_JPEG_IMAGE_CONTENT_FOR_HANOILENS_TEST".getBytes();
+        byte[] imageBytes = createSampleJpeg(100, 80);
         MessageDigest md = MessageDigest.getInstance("SHA-256");
         String sha256Base64 = Base64.getEncoder().encodeToString(md.digest(imageBytes));
 
@@ -151,7 +195,7 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
         HttpResponse<String> putResponse = client.send(putRequest, HttpResponse.BodyHandlers.ofString());
         assertThat(putResponse.statusCode()).isEqualTo(200);
 
-        // 3. Confirm completion via Spring Boot API
+        // 3. Confirm completion via Spring Boot API (triggers post-commit validation from real MinIO)
         String completeResp = mvc.perform(post("/v1/media/uploads/" + uploadId + "/complete")
                         .header("Authorization", "Bearer " + token)
                         .header("Idempotency-Key", "comp-minio-" + UUID.randomUUID())
@@ -164,12 +208,81 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
 
         String photoId = json.readTree(completeResp).at("/data/id").asText();
 
-        // 4. Verify photo retrieval
+        // 4. Verify photo stays PROCESSING without error and PhotoValidated was emitted
         mvc.perform(get("/v1/photos/" + photoId)
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(photoId))
-                .andExpect(jsonPath("$.data.status").value("PROCESSING"));
+                .andExpect(jsonPath("$.data.status").value("PROCESSING"))
+                .andExpect(jsonPath("$.data.errorCode").doesNotExist());
+
+        assertThat(validatedRecorder.events()).hasSize(1);
+        PhotoValidated validated = validatedRecorder.events().get(0);
+        assertThat(validated.photoId().toString()).isEqualTo(photoId);
+        assertThat(validated.detectedContentType()).isEqualTo("image/jpeg");
+        assertThat(validated.width()).isEqualTo(100);
+        assertThat(validated.height()).isEqualTo(80);
+    }
+
+    @Test
+    @DisplayName("End-to-End MinIO (T23): Disguised script PUT -> Complete -> Validator rejects as FAILED (UNSUPPORTED_MEDIA_TYPE)")
+    void maliciousUploadIsRejectedAsFailedOnRealMinio() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisit(token);
+
+        byte[] maliciousBytes = "#!/bin/sh\necho pwned\n".getBytes(StandardCharsets.UTF_8);
+        String sha256Base64 = Base64.getEncoder().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest(maliciousBytes));
+
+        String createResp = mvc.perform(post("/v1/media/uploads")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", "upl-minio-bad-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "visitId": "%s",
+                                  "fileName": "fake_photo.jpg",
+                                  "contentType": "image/jpeg",
+                                  "sizeBytes": %d,
+                                  "sha256": "%s",
+                                  "locationPrecision": "EXACT"
+                                }
+                                """.formatted(visitId, maliciousBytes.length, sha256Base64)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode data = json.readTree(createResp).get("data");
+        String uploadId = data.get("uploadId").asText();
+        String uploadUrl = data.get("uploadUrl").asText();
+
+        HttpResponse<String> putResponse = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI.create(uploadUrl))
+                        .header("Content-Type", "image/jpeg")
+                        .header("x-amz-checksum-sha256", sha256Base64)
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(maliciousBytes))
+                        .build(),
+                HttpResponse.BodyHandlers.ofString());
+        assertThat(putResponse.statusCode()).isEqualTo(200);
+
+        String completeResp = mvc.perform(post("/v1/media/uploads/" + uploadId + "/complete")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", "comp-minio-bad-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+
+        String photoId = json.readTree(completeResp).at("/data/id").asText();
+
+        mvc.perform(get("/v1/photos/" + photoId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.id").value(photoId))
+                .andExpect(jsonPath("$.data.status").value("FAILED"))
+                .andExpect(jsonPath("$.data.errorCode").value("UNSUPPORTED_MEDIA_TYPE"))
+                .andExpect(jsonPath("$.data.thumbnailAssetUrl").doesNotExist());
+
+        assertThat(validatedRecorder.events()).isEmpty();
     }
 
     @Test
@@ -212,7 +325,7 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
     void tamperedObjectKeyIsRejectedByMinio() throws Exception {
         String token = newUserToken();
         String visitId = startVisit(token);
-        byte[] bytes = "T22 wrong-key upload fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] bytes = "T22 wrong-key upload fixture".getBytes(StandardCharsets.UTF_8);
         String checksum = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(bytes));
 
         String response = mvc.perform(post("/v1/media/uploads")
@@ -250,5 +363,21 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
                         .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("OBJECT_NOT_FOUND"));
+    }
+
+    private static byte[] createSampleJpeg(int width, int height) throws IOException {
+        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        try {
+            g.setColor(new Color(30, 105, 170));
+            g.fillRect(0, 0, width, height);
+            g.setColor(new Color(240, 200, 60));
+            g.fillOval(12, 12, width - 24, height - 24);
+        } finally {
+            g.dispose();
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(image, "jpeg", out)).isTrue();
+        return out.toByteArray();
     }
 }
