@@ -34,20 +34,23 @@ class VisitFlowTest extends IntegrationTestBase {
     @Autowired JdbcTemplate jdbc;
 
     UUID destinationId;
+    /** Unique per test and never containing "Văn Miếu", so rows left in the shared DB cannot crowd the seeded heritage out of other tests' search results. */
+    String destinationName;
     UUID checkpointId;
     UUID extraLandmarkId;
 
     @BeforeEach
     void seed() {
         destinationId = UUID.randomUUID();
+        destinationName = "Visit test heritage " + destinationId;
         checkpointId = UUID.randomUUID();
         extraLandmarkId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
                                           status, summary, area, is_featured, best_time, estimated_minutes)
-                VALUES (?, ?, 'Văn Miếu - Quốc Tử Giám', 'Đống Đa', 'CIRCLE', ?, ?, 250, 'PUBLISHED',
+                VALUES (?, ?, ?, 'Đống Đa', 'CIRCLE', ?, ?, 250, 'PUBLISHED',
                         'A historic complex.', 'CENTRAL', true, 'MORNING', 60)
-                """, destinationId, "vm-" + destinationId, LAT, LNG);
+                """, destinationId, "vm-" + destinationId, destinationName, LAT, LNG);
         jdbc.update("INSERT INTO landmarks (id, destination_id, name, is_checkpoint) VALUES (?, ?, 'Khuê Văn Các', true)",
                 checkpointId, destinationId);
         jdbc.update("INSERT INTO landmarks (id, destination_id, name, is_checkpoint) VALUES (?, ?, 'Giếng Thiên Quang', false)",
@@ -106,7 +109,7 @@ class VisitFlowTest extends IntegrationTestBase {
                 VALUES (?, ?, 'Draft', 'Ba Đình', 'CIRCLE', 21.03, 105.83, 100)
                 """, draft, "draft-" + draft);
 
-        mvc.perform(get("/v1/destinations").param("search", "Văn Miếu").param("limit", "50"))
+        mvc.perform(get("/v1/destinations").param("search", destinationName).param("limit", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id=='" + destinationId + "')].landmarkCount").value(2))
                 .andExpect(jsonPath("$.data[?(@.id=='" + draft + "')]").isEmpty());
