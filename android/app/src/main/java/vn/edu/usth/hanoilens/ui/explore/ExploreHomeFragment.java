@@ -46,6 +46,8 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
                 NavHostFragment.findNavController(this).navigate(R.id.action_explore_to_heritage_list));
         getBinding().btnExploreRetry.setOnClickListener(v -> viewModel.refreshDestinations());
 
+        TrackingBannerController.bind(this, getBinding().includeExploreTracking, null);
+
         setupObservers();
 
         // Trigger initial refresh from network to populate local Room cache

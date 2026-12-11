@@ -66,6 +66,9 @@ dependencies {
     // Image loading (heritage cover photos)
     implementation 'com.github.bumptech.glide:glide:4.16.0'
 
+    // On-device geofence + one-shot location fix (ADR 013, ARCHITECTURE: Google Play Services Location)
+    implementation 'com.google.android.gms:play-services-location:21.3.0'
+
     // Local Storage (Room Database)
     implementation 'androidx.room:room-runtime:2.6.1'
     annotationProcessor 'androidx.room:room-compiler:2.6.1'

@@ -28,3 +28,14 @@ The Gradle project uses Java 17, XML layouts, Jetpack Navigation, ViewBinding, R
 `ExploreHomeFragment` (P06) → `SearchFragment` (P07) or `HeritageListFragment` (P08) → `HeritagePreviewFragment` (P10) → "Hỏi AI về di sản này" (`HistoricalRagChatFragment`, entry point only) or "Chỉ đường" (opens an installed map app at the heritage's public geofence centre via `util/MapIntents`; the app draws no route and never sends the user's position anywhere).
 
 All four screens read the public catalogue (`GET /destinations`, `/destinations/{id}`, `/destinations/{id}/landmarks`). Pages are cached in Room, so search and the list still answer from the cache when the network fails. There is no button to mark a heritage as visited: arriving at a heritage starts the visit and unlocks it automatically (ADR 011, docs/API.md §7).
+
+## Directions and automatic unlock (ADR 013)
+
+"Chỉ đường" on the heritage preview (`ui/explore/DirectionsFlow`) explains and requests location (P44, then P44b for background location), arms **one** on-device geofence around the heritage for 3 hours (`location/GeofenceManager`, Play Services geofencing), and opens the external map app (`util/MapIntents`). The "Đang theo dõi để tự mở khóa…" banner with **Dừng theo dõi** shows on Explore home and on that heritage's preview.
+
+When the geofence fires (`location/GeofenceBroadcastReceiver`), when the app opens, or when `LocationSimulator` plays a fake route, `location/ArrivalProcessor` runs `POST /destinations/{id}/arrival-checks` and, on `INSIDE`, `POST /visits` (with an `Idempotency-Key`). The geofence is then removed and "Đã mở khóa di sản" (P17, `ui/visit/UnlockedHeritageFragment`) opens, from a notification if the app was in the background. The geofence is also removed on **Dừng theo dõi** and on expiry.
+
+Location privacy: device coordinates exist only as method arguments for one arrival check. They are never stored (the only persisted values are the heritage's public centre, radius and expiry), never logged, and never put in events or notifications. `LocationPrivacyTest` fails CI if the arrival code gains a `Log` call or a SharedPreferences/Room write.
+
+Testing without walking: in a debug build, start tracking and tap **Giả lập đi tới nơi (debug)** on the banner. It plays a 12-step route that starts about 900 m south-west of the heritage and ends at its centre.
+

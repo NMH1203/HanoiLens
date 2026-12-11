@@ -101,9 +101,9 @@ class MediaFlowTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
                                           status, summary, area, is_featured)
-                VALUES (?, ?, 'Văn Miếu - Quốc Tử Giám', 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
+                VALUES (?, ?, ?, 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
                         'A historic complex.', 'CENTRAL', true)
-                """, destinationId, "vm-" + destinationId);
+                """, destinationId, "vm-" + destinationId, "Media test heritage " + destinationId);
 
         when(storageAdapter.generatePresignedPutUrl(any(), any(), any(), any(Duration.class)))
                 .thenReturn("http://10.0.2.2:9000/presigned-put-url");

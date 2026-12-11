@@ -25,6 +25,13 @@
         android:textAppearance="?attr/textAppearanceBodyMedium"
         android:textColor="@color/on_surface_variant" />
 
+    <include
+        android:id="@+id/include_explore_tracking"
+        layout="@layout/view_tracking_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_5" />
+
     <!-- Search bar (UI_DESIGN "Search bar", Idle): tapping it opens the search screen. -->
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/card_explore_search"
