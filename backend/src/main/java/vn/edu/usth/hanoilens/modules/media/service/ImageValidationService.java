@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -84,8 +85,12 @@ public class ImageValidationService {
 
             ImageReader reader = readers.next();
             try {
-                AtomicBoolean warningOccurred = new AtomicBoolean(false);
-                reader.addIIOReadWarningListener((source, warning) -> warningOccurred.set(true));
+                AtomicBoolean fatalWarning = new AtomicBoolean(false);
+                reader.addIIOReadWarningListener((source, warning) -> {
+                    if (isFatalDecodeWarning(warning)) {
+                        fatalWarning.set(true);
+                    }
+                });
                 reader.setInput(iis, true, true);
 
                 int width = reader.getWidth(0);
@@ -111,7 +116,7 @@ public class ImageValidationService {
                 }
 
                 BufferedImage decoded = reader.read(0);
-                if (decoded == null || warningOccurred.get()) {
+                if (decoded == null || fatalWarning.get()) {
                     throw ImageValidationException.invalidImage("Image could not be cleanly decoded.");
                 }
                 if (decoded.getWidth() != width || decoded.getHeight() != height) {
@@ -153,9 +158,30 @@ public class ImageValidationService {
     }
 
     private static boolean endsWithJpegEoi(byte[] bytes) {
-        return bytes.length >= 4
-                && bytes[bytes.length - 2] == (byte) 0xFF
-                && bytes[bytes.length - 1] == (byte) 0xD9;
+        // Tolerate benign trailing 0x00 padding emitted by some mobile camera JPEG encoders,
+        // while still rejecting truncated streams and non-zero trailing polyglot payloads.
+        int end = bytes.length;
+        while (end > 2 && bytes[end - 1] == 0x00) {
+            end--;
+        }
+        return end >= 4
+                && bytes[end - 2] == (byte) 0xFF
+                && bytes[end - 1] == (byte) 0xD9;
+    }
+
+    private static boolean isFatalDecodeWarning(String warning) {
+        if (warning == null) {
+            return true;
+        }
+        String lower = warning.toLowerCase(Locale.ROOT);
+        return lower.contains("premature")
+                || lower.contains("corrupt")
+                || lower.contains("truncat")
+                || lower.contains("unexpected")
+                || lower.contains("eof")
+                || lower.contains("invalid")
+                || lower.contains("bad ")
+                || lower.contains("extraneous");
     }
 
     private static boolean endsWithPngIend(byte[] bytes) {

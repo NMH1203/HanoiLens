@@ -1,7 +1,6 @@
 package vn.edu.usth.hanoilens.modules.media.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -21,7 +20,7 @@ public final class MediaDtos {
             @NotNull UUID visitId,
             @NotBlank @Size(max = 255) String fileName,
             @NotBlank @Pattern(regexp = "image/(jpeg|png)", message = "contentType must be image/jpeg or image/png") String contentType,
-            @NotNull @Min(1) @Max(26214400) Long sizeBytes,
+            @NotNull @Min(1) Long sizeBytes,
             @NotBlank @Pattern(regexp = "^[A-Za-z0-9+/]{43}=$", message = "sha256 must be a Base64-encoded SHA-256 digest") String sha256,
             Instant capturedAt,
             LocationPrecision locationPrecision

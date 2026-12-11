@@ -431,6 +431,30 @@ class MediaFlowTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("T23 Flow: Creating upload with sizeBytes > 25 MB returns consistent 413 TOO_LARGE")
+    void createUpload_oversizedSizeBytesReturns413TooLarge() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisit(token);
+
+        mvc.perform(post("/v1/media/uploads")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", "upl-oversize-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "visitId": "%s",
+                                  "fileName": "too_big.jpg",
+                                  "contentType": "image/jpeg",
+                                  "sizeBytes": 26214401,
+                                  "sha256": "%s",
+                                  "locationPrecision": "DESTINATION"
+                                }
+                                """.formatted(visitId, SHA256_BASE64)))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error.code").value("TOO_LARGE"));
+    }
+
+    @Test
     @DisplayName("Idempotency: Reusing Idempotency-Key with different payload is rejected")
     void idempotencyKey_conflictOnDifferingPayload() throws Exception {
         String token = newUserToken();

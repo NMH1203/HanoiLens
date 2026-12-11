@@ -24,8 +24,9 @@ public class MediaProperties {
     }
 
     public void setMaxFileBytes(long maxFileBytes) {
-        if (maxFileBytes <= 0) {
-            throw new IllegalArgumentException("maxFileBytes must be positive.");
+        if (maxFileBytes <= 0 || maxFileBytes > DEFAULT_MAX_FILE_BYTES) {
+            throw new IllegalArgumentException(
+                    "maxFileBytes must be between 1 and " + DEFAULT_MAX_FILE_BYTES + " bytes.");
         }
         this.maxFileBytes = maxFileBytes;
     }

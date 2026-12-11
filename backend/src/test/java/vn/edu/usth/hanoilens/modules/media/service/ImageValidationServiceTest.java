@@ -45,6 +45,29 @@ class ImageValidationServiceTest {
     }
 
     @Test
+    @DisplayName("Valid camera JPEG with EXIF APP1 segment and benign trailing 0x00 padding passes validation")
+    void validateAndDecode_acceptsCameraJpegWithExifAndTrailingZeroPadding() throws IOException {
+        byte[] baseJpeg = createSampleImageBytes("jpeg", 100, 80);
+        byte[] exifApp1 = {
+                (byte) 0xFF, (byte) 0xE1, 0x00, 0x10,
+                'E', 'x', 'i', 'f', 0x00, 0x00,
+                'M', 'M', 0x00, 0x2A, 0x00, 0x00, 0x00, 0x08
+        };
+        // Insert APP1 right after SOI (FF D8) and append 4 benign 0x00 padding bytes after EOI (FF D9)
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(baseJpeg, 0, 2);
+        out.write(exifApp1);
+        out.write(baseJpeg, 2, baseJpeg.length - 2);
+        out.write(new byte[] {0x00, 0x00, 0x00, 0x00});
+
+        ValidatedImage result = validationService.validateAndDecode(out.toByteArray(), "image/jpeg");
+
+        assertThat(result.detectedContentType()).isEqualTo("image/jpeg");
+        assertThat(result.width()).isEqualTo(100);
+        assertThat(result.height()).isEqualTo(80);
+    }
+
+    @Test
     @DisplayName("Valid PNG passes all 4 layers (including when declaredContentType is null)")
     void validateAndDecode_validPng() throws IOException {
         byte[] pngBytes = createSampleImageBytes("png", 100, 80);
