@@ -23,6 +23,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import vn.edu.usth.hanoilens.modules.media.PhotoUploaded;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
+import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CompleteUploadRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CreateUploadRequest;
@@ -58,6 +59,7 @@ class MediaServiceTest {
     private ApplicationEventPublisher events;
 
     private S3Properties properties;
+    private MediaProperties mediaProperties;
     private MediaService mediaService;
 
     private final UUID userId = UUID.randomUUID();
@@ -69,7 +71,8 @@ class MediaServiceTest {
         properties = new S3Properties();
         properties.setBucket("hanoilens-media");
         properties.setPresignedExpiryMinutes(10);
-        mediaService = new MediaService(visitApi, uploadSessions, photos, storageAdapter, properties, events);
+        mediaProperties = new MediaProperties();
+        mediaService = new MediaService(visitApi, uploadSessions, photos, storageAdapter, properties, mediaProperties, events);
     }
 
     @Test
@@ -447,5 +450,25 @@ class MediaServiceTest {
         props.setPresignedExpiryMinutes(7);
         assertThat(props.getPresignedExpiryMinutes()).isEqualTo(7);
         assertThat(props.getPresignedExpiryDuration()).isEqualTo(Duration.ofMinutes(7));
+    }
+
+    @Test
+    @DisplayName("T23: Create upload rejects sizeBytes exceeding configured MediaProperties.maxFileBytes with TOO_LARGE")
+    void createUpload_rejectsSizeExceedingConfiguredMaxFileBytes() {
+        mediaProperties.setMaxFileBytes(512L);
+        when(visitApi.findOwnedVisit(userId, visitId))
+                .thenReturn(Optional.of(new VisitRef(visitId, userId, destinationId, "ACTIVE", "DESTINATION")));
+
+        CreateUploadRequest request = new CreateUploadRequest(
+                visitId, "large.jpg", "image/jpeg", 1024L, SHA256_BASE64, Instant.now(),
+                LocationPrecision.DESTINATION);
+
+        assertThatThrownBy(() -> mediaService.createUpload(userId, request))
+                .isInstanceOf(ImageValidationException.class)
+                .satisfies(e -> assertThat(((ImageValidationException) e).getErrorCode())
+                        .isEqualTo(ImageValidationException.CODE_TOO_LARGE));
+
+        verify(uploadSessions, never()).save(any());
+        verify(storageAdapter, never()).generatePresignedPutUrl(any(), any(), any(), any());
     }
 }

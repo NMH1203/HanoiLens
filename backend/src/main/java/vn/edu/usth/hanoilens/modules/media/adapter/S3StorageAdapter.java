@@ -71,7 +71,8 @@ public class S3StorageAdapter {
             if (e.statusCode() == 404) {
                 return false;
             }
-            log.warn("S3 error checking existence of key {}: status {}", objectKey, e.statusCode(), e);
+            log.warn("S3 error checking object existence: status={} exception={}",
+                    e.statusCode(), e.getClass().getSimpleName());
             throw e;
         }
     }
@@ -130,7 +131,8 @@ public class S3StorageAdapter {
             if (e.statusCode() == 404) {
                 return Optional.empty();
             }
-            log.warn("S3 error reading object: status {}", e.statusCode(), e);
+            log.warn("S3 error reading object: status={} exception={}",
+                    e.statusCode(), e.getClass().getSimpleName());
             throw e;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read object bytes from S3.", e);

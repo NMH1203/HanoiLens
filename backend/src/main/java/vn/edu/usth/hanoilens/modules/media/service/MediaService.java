@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import vn.edu.usth.hanoilens.modules.media.PhotoUploaded;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
+import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CompleteUploadRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CreateUploadRequest;
@@ -37,16 +38,18 @@ public class MediaService {
     private final PhotoRepository photos;
     private final S3StorageAdapter storageAdapter;
     private final S3Properties properties;
+    private final MediaProperties mediaProperties;
     private final ApplicationEventPublisher events;
 
     public MediaService(VisitApi visitApi, UploadSessionRepository uploadSessions,
             PhotoRepository photos, S3StorageAdapter storageAdapter,
-            S3Properties properties, ApplicationEventPublisher events) {
+            S3Properties properties, MediaProperties mediaProperties, ApplicationEventPublisher events) {
         this.visitApi = visitApi;
         this.uploadSessions = uploadSessions;
         this.photos = photos;
         this.storageAdapter = storageAdapter;
         this.properties = properties;
+        this.mediaProperties = mediaProperties;
         this.events = events;
     }
 
@@ -56,6 +59,10 @@ public class MediaService {
 
         if ("ENDED".equals(visit.status()) || "CANCELLED".equals(visit.status())) {
             throw ApiException.conflict("VISIT_ALREADY_CLOSED", "Cannot upload photos to a closed visit.");
+        }
+
+        if (request.sizeBytes() > mediaProperties.getMaxFileBytes()) {
+            throw ImageValidationException.tooLarge("Declared file size exceeds the maximum allowed byte limit.");
         }
 
         String ext = "image/png".equalsIgnoreCase(request.contentType()) ? "png" : "jpg";
@@ -144,6 +151,9 @@ public class MediaService {
                     "Uploaded object was not found in storage. Ensure PUT upload completed successfully.");
         }
         HeadObjectResponse metadata = uploadedObject.get();
+        if (metadata.contentLength() != null && metadata.contentLength() > mediaProperties.getMaxFileBytes()) {
+            throw ImageValidationException.tooLarge("Uploaded object exceeds the maximum allowed byte limit.");
+        }
         if (!Objects.equals(metadata.contentLength(), session.getSizeBytes())
                 || !session.getContentType().equalsIgnoreCase(metadata.contentType())
                 || !session.getSha256Base64().equals(metadata.checksumSHA256())) {

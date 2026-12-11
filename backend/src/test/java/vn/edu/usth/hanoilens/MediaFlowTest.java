@@ -386,6 +386,31 @@ class MediaFlowTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("T23 Flow: JPEG decompression bomb marks photo FAILED (IMAGE_DIMENSIONS_EXCEEDED) without OOM")
+    void jpegDecompressionBombUpload_markedFailedWithDimensionsExceeded() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisit(token);
+        byte[] jpegBomb = buildJpegDecompressionBomb(20_000, 20_000);
+
+        when(storageAdapter.headObject(any())).thenReturn(Optional.of(HeadObjectResponse.builder()
+                .contentLength((long) jpegBomb.length)
+                .contentType("image/jpeg")
+                .checksumSHA256(SHA256_BASE64)
+                .build()));
+        when(storageAdapter.getObjectBytes(any(), anyLong())).thenReturn(Optional.of(jpegBomb));
+
+        String photoId = createAndCompleteUpload(token, visitId, "bomb.jpg", "image/jpeg", jpegBomb.length);
+
+        mvc.perform(get("/v1/photos/" + photoId)
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("FAILED"))
+                .andExpect(jsonPath("$.data.errorCode").value("IMAGE_DIMENSIONS_EXCEEDED"));
+
+        assertThat(validatedRecorder.events()).isEmpty();
+    }
+
+    @Test
     @DisplayName("T23 Flow: Oversized object rejected by bounded S3 reader marks photo FAILED (TOO_LARGE) without 500")
     void oversizedObjectRead_markedFailedWithTooLarge() throws Exception {
         String token = newUserToken();
@@ -527,5 +552,35 @@ class MediaFlowTest extends IntegrationTestBase {
         png.put(dataBytes);
         png.putInt((int) crc.getValue());
         return png.array();
+    }
+
+    private static byte[] buildJpegDecompressionBomb(int width, int height) throws IOException {
+        byte[] jpeg = createSampleImageBytes("jpeg", 16, 16);
+        int i = 2;
+        while (i + 3 < jpeg.length) {
+            if ((jpeg[i] & 0xFF) != 0xFF) {
+                break;
+            }
+            while (i < jpeg.length && (jpeg[i] & 0xFF) == 0xFF) {
+                i++;
+            }
+            if (i >= jpeg.length) {
+                break;
+            }
+            int marker = jpeg[i] & 0xFF;
+            if (marker == 0xD9 || marker == 0xDA) {
+                break;
+            }
+            int segmentLen = ((jpeg[i + 1] & 0xFF) << 8) | (jpeg[i + 2] & 0xFF);
+            if (marker == 0xC0 || marker == 0xC2) {
+                jpeg[i + 4] = (byte) ((height >> 8) & 0xFF);
+                jpeg[i + 5] = (byte) (height & 0xFF);
+                jpeg[i + 6] = (byte) ((width >> 8) & 0xFF);
+                jpeg[i + 7] = (byte) (width & 0xFF);
+                return jpeg;
+            }
+            i += 1 + segmentLen;
+        }
+        throw new IllegalStateException("SOF marker not found in sample JPEG.");
     }
 }

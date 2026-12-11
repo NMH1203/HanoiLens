@@ -208,6 +208,30 @@ class ImageValidationServiceTest {
                         .isEqualTo(ImageValidationException.CODE_IMAGE_DIMENSIONS_EXCEEDED));
     }
 
+    @Test
+    @DisplayName("Layer 3 (TM-3.3): JPEG decompression bomb (20000x20000 in <2KB) is rejected before decode without OOM")
+    void validateAndDecode_rejectsJpegDecompressionBombByDimension() throws IOException {
+        byte[] jpegBomb = buildJpegDecompressionBomb(20_000, 20_000);
+        assertThat(jpegBomb.length).isLessThan(2_048);
+
+        assertThatThrownBy(() -> validationService.validateAndDecode(jpegBomb, "image/jpeg"))
+                .isInstanceOf(ImageValidationException.class)
+                .satisfies(ex -> assertThat(((ImageValidationException) ex).getErrorCode())
+                        .isEqualTo(ImageValidationException.CODE_IMAGE_DIMENSIONS_EXCEEDED));
+    }
+
+    @Test
+    @DisplayName("Layer 3 (TM-3.3): JPEG exceeding maxPixels (8000x8000 = 64 MP > 40 MP) is rejected before decode without OOM")
+    void validateAndDecode_rejectsJpegDecompressionBombByTotalPixels() throws IOException {
+        byte[] jpegPixelBomb = buildJpegDecompressionBomb(8_000, 8_000);
+        assertThat(jpegPixelBomb.length).isLessThan(2_048);
+
+        assertThatThrownBy(() -> validationService.validateAndDecode(jpegPixelBomb, "image/jpeg"))
+                .isInstanceOf(ImageValidationException.class)
+                .satisfies(ex -> assertThat(((ImageValidationException) ex).getErrorCode())
+                        .isEqualTo(ImageValidationException.CODE_IMAGE_DIMENSIONS_EXCEEDED));
+    }
+
     private static byte[] createSampleImageBytes(String format, int width, int height) throws IOException {
         BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = image.createGraphics();
@@ -252,6 +276,40 @@ class ImageValidationServiceTest {
         png.put(dataBytes);
         png.putInt((int) crc.getValue());
         return png.array();
+    }
+
+    /**
+     * Builds a realistic tiny JPEG decompression bomb by generating a valid 16x16 JPEG
+     * and patching its SOF0/SOF2 frame header height and width to oversized dimensions.
+     */
+    private static byte[] buildJpegDecompressionBomb(int width, int height) throws IOException {
+        byte[] jpeg = createSampleImageBytes("jpeg", 16, 16);
+        int i = 2; // skip SOI (FF D8)
+        while (i + 3 < jpeg.length) {
+            if ((jpeg[i] & 0xFF) != 0xFF) {
+                break;
+            }
+            while (i < jpeg.length && (jpeg[i] & 0xFF) == 0xFF) {
+                i++;
+            }
+            if (i >= jpeg.length) {
+                break;
+            }
+            int marker = jpeg[i] & 0xFF;
+            if (marker == 0xD9 || marker == 0xDA) { // EOI or SOS
+                break;
+            }
+            int segmentLen = ((jpeg[i + 1] & 0xFF) << 8) | (jpeg[i + 2] & 0xFF);
+            if (marker == 0xC0 || marker == 0xC2) { // SOF0 or SOF2
+                jpeg[i + 4] = (byte) ((height >> 8) & 0xFF);
+                jpeg[i + 5] = (byte) (height & 0xFF);
+                jpeg[i + 6] = (byte) ((width >> 8) & 0xFF);
+                jpeg[i + 7] = (byte) (width & 0xFF);
+                return jpeg;
+            }
+            i += 1 + segmentLen;
+        }
+        throw new IllegalStateException("SOF marker not found in sample JPEG.");
     }
 
     private static byte[] concat(byte[] first, byte[] second) {
