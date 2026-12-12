@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -137,6 +138,28 @@ public class S3StorageAdapter {
             throw e;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read object bytes from S3.", e);
+        }
+    }
+
+    public void putObjectBytes(String objectKey, byte[] data, String contentType) {
+        if (objectKey == null || objectKey.isBlank()) {
+            throw new IllegalArgumentException("objectKey must not be blank.");
+        }
+        if (data == null) {
+            throw new IllegalArgumentException("data must not be null.");
+        }
+        try {
+            s3Client.putObject(
+                    PutObjectRequest.builder()
+                            .bucket(properties.getBucket())
+                            .key(objectKey)
+                            .contentType(contentType)
+                            .build(),
+                    RequestBody.fromBytes(data));
+        } catch (S3Exception e) {
+            log.warn("S3 error uploading derived object: status={} exception={}",
+                    e.statusCode(), e.getClass().getSimpleName());
+            throw e;
         }
     }
 

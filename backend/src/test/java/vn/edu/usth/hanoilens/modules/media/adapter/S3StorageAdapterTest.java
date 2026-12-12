@@ -16,12 +16,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
@@ -140,5 +142,19 @@ class S3StorageAdapterTest {
 
         assertThatThrownBy(() -> adapter.deleteObject("photos/u/err.jpg"))
                 .isInstanceOf(S3Exception.class);
+    }
+
+    @Test
+    @DisplayName("putObjectBytes uploads derived bytes to the configured bucket with content type")
+    void putObjectBytes_uploadsBytes() {
+        byte[] derived = new byte[] {1, 2, 3, 4};
+
+        adapter.putObjectBytes("photos/u/derived/p/thumb.jpg", derived, "image/jpeg");
+
+        ArgumentCaptor<PutObjectRequest> reqCaptor = ArgumentCaptor.forClass(PutObjectRequest.class);
+        verify(s3Client).putObject(reqCaptor.capture(), any(RequestBody.class));
+        assertThat(reqCaptor.getValue().bucket()).isEqualTo("hanoilens-media");
+        assertThat(reqCaptor.getValue().key()).isEqualTo("photos/u/derived/p/thumb.jpg");
+        assertThat(reqCaptor.getValue().contentType()).isEqualTo("image/jpeg");
     }
 }

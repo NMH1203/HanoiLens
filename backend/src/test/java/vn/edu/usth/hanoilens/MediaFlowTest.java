@@ -41,6 +41,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import vn.edu.usth.hanoilens.modules.media.PhotoValidated;
@@ -54,6 +55,7 @@ import vn.edu.usth.hanoilens.modules.media.service.ImageValidationException;
  * validator invocation on completed uploads, rejection of malicious/invalid files, and downstream gating.
  */
 @Import(MediaFlowTest.PhotoValidatedCaptureConfig.class)
+@TestPropertySource(properties = "hanoilens.media.async-processing-enabled=false")
 class MediaFlowTest extends IntegrationTestBase {
 
     private static final String SHA256_BASE64 = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
