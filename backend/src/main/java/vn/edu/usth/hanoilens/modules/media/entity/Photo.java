@@ -129,4 +129,16 @@ public class Photo {
     public String getPreviewAssetUrl() {
         return previewAssetUrl;
     }
+
+    /**
+     * Transitions this photo to {@code FAILED} with a short machine-readable error code
+     * (V6 {@code photos.processing_error_code}); never stores raw exception text.
+     */
+    public void markFailed(String errorCode) {
+        if (errorCode == null || errorCode.isBlank()) {
+            throw new IllegalArgumentException("errorCode must not be blank.");
+        }
+        this.processingStatus = STATUS_FAILED;
+        this.processingErrorCode = errorCode;
+    }
 }

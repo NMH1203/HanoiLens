@@ -1,12 +1,19 @@
 package vn.edu.usth.hanoilens.modules.media.adapter;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
+import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -16,6 +23,7 @@ import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
+import vn.edu.usth.hanoilens.modules.media.service.ImageValidationException;
 
 @Component
 public class S3StorageAdapter {
@@ -64,7 +72,8 @@ public class S3StorageAdapter {
             if (e.statusCode() == 404) {
                 return false;
             }
-            log.warn("S3 error checking existence of key {}: status {}", objectKey, e.statusCode(), e);
+            log.warn("S3 error checking object existence: status={} exception={}",
+                    e.statusCode(), e.getClass().getSimpleName());
             throw e;
         }
     }
@@ -83,6 +92,68 @@ public class S3StorageAdapter {
             if (e.statusCode() == 404) {
                 return Optional.empty();
             }
+            throw e;
+        }
+    }
+
+    public Optional<byte[]> getObjectBytes(String objectKey, long maxBytes) {
+        if (maxBytes <= 0) {
+            throw new IllegalArgumentException("maxBytes must be positive.");
+        }
+        try (ResponseInputStream<GetObjectResponse> response = s3Client.getObject(GetObjectRequest.builder()
+                .bucket(properties.getBucket())
+                .key(objectKey)
+                .build())) {
+            Long contentLength = response.response() != null ? response.response().contentLength() : null;
+            if (contentLength != null && contentLength > maxBytes) {
+                response.abort();
+                throw ImageValidationException.tooLarge("Stored object exceeds maximum allowed byte size.");
+            }
+
+            int initialCapacity = (contentLength != null && contentLength > 0 && contentLength <= 65_536)
+                    ? contentLength.intValue()
+                    : 8_192;
+            ByteArrayOutputStream output = new ByteArrayOutputStream(initialCapacity);
+            byte[] buffer = new byte[8_192];
+            long totalRead = 0;
+            int bytesRead;
+            while ((bytesRead = response.read(buffer)) != -1) {
+                totalRead += bytesRead;
+                if (totalRead > maxBytes) {
+                    response.abort();
+                    throw ImageValidationException.tooLarge("Stored object exceeds maximum allowed byte size.");
+                }
+                output.write(buffer, 0, bytesRead);
+            }
+            return Optional.of(output.toByteArray());
+        } catch (NoSuchKeyException e) {
+            return Optional.empty();
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                return Optional.empty();
+            }
+            log.warn("S3 error reading object: status={} exception={}",
+                    e.statusCode(), e.getClass().getSimpleName());
+            throw e;
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read object bytes from S3.", e);
+        }
+    }
+
+    public void deleteObject(String objectKey) {
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(properties.getBucket())
+                    .key(objectKey)
+                    .build());
+        } catch (NoSuchKeyException e) {
+            // Already absent; deletion is idempotent.
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                return;
+            }
+            log.warn("S3 error deleting object: status={} exception={}",
+                    e.statusCode(), e.getClass().getSimpleName());
             throw e;
         }
     }

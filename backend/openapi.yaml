@@ -713,6 +713,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -2139,6 +2140,10 @@ components:
         id: { type: string }
         visitId: { type: string }
         status: { $ref: '#/components/schemas/ProcessingStatus' }
+        errorCode:
+          type: string
+          nullable: true
+          description: Short machine error code present when status is FAILED (e.g. INVALID_IMAGE, TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, IMAGE_DIMENSIONS_EXCEEDED).
         caption: { type: string, nullable: true }
         landmarkId: { type: string, nullable: true }
         capturedAt: { type: string, format: date-time }
