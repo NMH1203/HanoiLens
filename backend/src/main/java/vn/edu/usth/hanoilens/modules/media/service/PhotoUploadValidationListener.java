@@ -74,22 +74,22 @@ public class PhotoUploadValidationListener {
             Optional<byte[]> storedBytes = storageAdapter.getObjectBytes(
                     event.objectKey(), mediaProperties.getMaxFileBytes());
             if (storedBytes.isEmpty()) {
-                failPhoto(photo, CODE_OBJECT_NOT_FOUND);
+                failPhoto(photo, event.objectKey(), CODE_OBJECT_NOT_FOUND, false);
                 return;
             }
             validated = imageValidationService.validateAndDecode(storedBytes.get(), event.contentType());
         } catch (ImageValidationException ex) {
-            failPhoto(photo, ex.getErrorCode());
+            failPhoto(photo, event.objectKey(), ex.getErrorCode(), true);
             return;
         } catch (SdkException | UncheckedIOException ex) {
             log.warn("Storage read failed during photo validation: photoId={} exception={}",
                     photo.getId(), ex.getClass().getSimpleName());
-            failPhoto(photo, CODE_STORAGE_READ_FAILED);
+            failPhoto(photo, event.objectKey(), CODE_STORAGE_READ_FAILED, false);
             return;
         } catch (RuntimeException ex) {
             log.error("Unexpected failure during photo validation: photoId={} exception={}",
                     photo.getId(), ex.getClass().getSimpleName());
-            failPhoto(photo, CODE_PROCESSING_FAILED);
+            failPhoto(photo, event.objectKey(), CODE_PROCESSING_FAILED, true);
             return;
         }
 
@@ -109,9 +109,18 @@ public class PhotoUploadValidationListener {
         ));
     }
 
-    private void failPhoto(Photo photo, String errorCode) {
+    private void failPhoto(Photo photo, String objectKey, String errorCode, boolean deleteStoredObject) {
         photo.markFailed(errorCode);
         photos.save(photo);
         log.warn("Photo rejected during upload validation: photoId={} errorCode={}", photo.getId(), errorCode);
+
+        if (deleteStoredObject) {
+            try {
+                storageAdapter.deleteObject(objectKey);
+            } catch (RuntimeException ex) {
+                log.warn("Best-effort cleanup failed for rejected photo: photoId={} exception={}",
+                        photo.getId(), ex.getClass().getSimpleName());
+            }
+        }
     }
 }

@@ -3,6 +3,7 @@ package vn.edu.usth.hanoilens.modules.media.adapter;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
@@ -11,11 +12,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.http.AbortableInputStream;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
@@ -104,5 +107,38 @@ class S3StorageAdapterTest {
     void getObjectBytes_rejectsNonPositiveLimit() {
         assertThatThrownBy(() -> adapter.getObjectBytes("photos/u/a.jpg", 0))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("deleteObject issues DeleteObjectRequest for the configured bucket and key")
+    void deleteObject_deletesKey() {
+        adapter.deleteObject("photos/u/rejected.jpg");
+
+        ArgumentCaptor<DeleteObjectRequest> captor = ArgumentCaptor.forClass(DeleteObjectRequest.class);
+        verify(s3Client).deleteObject(captor.capture());
+        assertThat(captor.getValue().bucket()).isEqualTo("hanoilens-media");
+        assertThat(captor.getValue().key()).isEqualTo("photos/u/rejected.jpg");
+    }
+
+    @Test
+    @DisplayName("deleteObject ignores NoSuchKey and 404 responses idempotently")
+    void deleteObject_ignoresNotFound() {
+        when(s3Client.deleteObject(any(DeleteObjectRequest.class)))
+                .thenThrow(NoSuchKeyException.builder().message("missing").build());
+        adapter.deleteObject("photos/u/missing.jpg");
+
+        when(s3Client.deleteObject(any(DeleteObjectRequest.class)))
+                .thenThrow(S3Exception.builder().statusCode(404).message("Not Found").build());
+        adapter.deleteObject("photos/u/missing404.jpg");
+    }
+
+    @Test
+    @DisplayName("deleteObject propagates non-404 S3 errors")
+    void deleteObject_propagatesServerErrors() {
+        when(s3Client.deleteObject(any(DeleteObjectRequest.class)))
+                .thenThrow(S3Exception.builder().statusCode(500).message("Internal Error").build());
+
+        assertThatThrownBy(() -> adapter.deleteObject("photos/u/err.jpg"))
+                .isInstanceOf(S3Exception.class);
     }
 }

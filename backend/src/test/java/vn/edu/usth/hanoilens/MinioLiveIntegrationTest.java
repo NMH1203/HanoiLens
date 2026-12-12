@@ -222,6 +222,7 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
         assertThat(validated.detectedContentType()).isEqualTo("image/jpeg");
         assertThat(validated.width()).isEqualTo(100);
         assertThat(validated.height()).isEqualTo(80);
+        assertThat(storageAdapter.doesObjectExist(validated.objectKey())).isTrue();
     }
 
     @Test
@@ -282,6 +283,11 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.errorCode").value("UNSUPPORTED_MEDIA_TYPE"))
                 .andExpect(jsonPath("$.data.thumbnailAssetUrl").doesNotExist());
 
+        String objectKey = jdbc.queryForObject(
+                "SELECT object_key FROM upload_sessions WHERE id = ?",
+                String.class,
+                UUID.fromString(uploadId));
+        assertThat(storageAdapter.doesObjectExist(objectKey)).isFalse();
         assertThat(validatedRecorder.events()).isEmpty();
     }
 

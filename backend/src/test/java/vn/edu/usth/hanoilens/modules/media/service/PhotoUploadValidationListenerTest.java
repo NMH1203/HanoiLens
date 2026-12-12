@@ -2,6 +2,7 @@ package vn.edu.usth.hanoilens.modules.media.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -91,6 +92,7 @@ class PhotoUploadValidationListenerTest {
         assertThat(photo.getProcessingStatus()).isEqualTo(Photo.STATUS_PROCESSING);
         assertThat(photo.getProcessingErrorCode()).isNull();
         verify(photos, never()).save(any());
+        verify(storageAdapter, never()).deleteObject(any());
 
         ArgumentCaptor<PhotoValidated> captor = ArgumentCaptor.forClass(PhotoValidated.class);
         verify(events).publishEvent(captor.capture());
@@ -118,6 +120,7 @@ class PhotoUploadValidationListenerTest {
         assertThat(photo.getProcessingStatus()).isEqualTo(Photo.STATUS_FAILED);
         assertThat(photo.getProcessingErrorCode()).isEqualTo(ImageValidationException.CODE_UNSUPPORTED_MEDIA_TYPE);
         verify(photos).save(photo);
+        verify(storageAdapter).deleteObject(objectKey);
         verify(events, never()).publishEvent(any());
     }
 
@@ -137,6 +140,7 @@ class PhotoUploadValidationListenerTest {
         assertThat(photo.getProcessingStatus()).isEqualTo(Photo.STATUS_FAILED);
         assertThat(photo.getProcessingErrorCode()).isEqualTo(ImageValidationException.CODE_UNSUPPORTED_MEDIA_TYPE);
         verify(photos).save(photo);
+        verify(storageAdapter).deleteObject(objectKey);
         verify(events, never()).publishEvent(any());
     }
 
@@ -157,6 +161,7 @@ class PhotoUploadValidationListenerTest {
         assertThat(photo.getProcessingStatus()).isEqualTo(Photo.STATUS_FAILED);
         assertThat(photo.getProcessingErrorCode()).isEqualTo(ImageValidationException.CODE_INVALID_IMAGE);
         verify(photos).save(photo);
+        verify(storageAdapter).deleteObject(objectKey);
         verify(events, never()).publishEvent(any());
     }
 
@@ -176,6 +181,7 @@ class PhotoUploadValidationListenerTest {
         assertThat(photo.getProcessingStatus()).isEqualTo(Photo.STATUS_FAILED);
         assertThat(photo.getProcessingErrorCode()).isEqualTo(ImageValidationException.CODE_IMAGE_DIMENSIONS_EXCEEDED);
         verify(photos).save(photo);
+        verify(storageAdapter).deleteObject(objectKey);
         verify(events, never()).publishEvent(any());
     }
 
@@ -194,11 +200,12 @@ class PhotoUploadValidationListenerTest {
         assertThat(photo.getProcessingStatus()).isEqualTo(Photo.STATUS_FAILED);
         assertThat(photo.getProcessingErrorCode()).isEqualTo(ImageValidationException.CODE_TOO_LARGE);
         verify(photos).save(photo);
+        verify(storageAdapter).deleteObject(objectKey);
         verify(events, never()).publishEvent(any());
     }
 
     @Test
-    @DisplayName("Missing object in storage marks photo FAILED (OBJECT_NOT_FOUND) and blocks downstream processing")
+    @DisplayName("Missing object in storage marks photo FAILED (OBJECT_NOT_FOUND) and skips deleteObject")
     void onPhotoUploaded_missingObject_marksFailed() {
         Photo photo = processingPhoto();
         PhotoUploaded event = photoUploaded("image/jpeg", 1024);
@@ -212,6 +219,28 @@ class PhotoUploadValidationListenerTest {
         assertThat(photo.getProcessingStatus()).isEqualTo(Photo.STATUS_FAILED);
         assertThat(photo.getProcessingErrorCode()).isEqualTo(PhotoUploadValidationListener.CODE_OBJECT_NOT_FOUND);
         verify(photos).save(photo);
+        verify(storageAdapter, never()).deleteObject(any());
+        verify(events, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("Best-effort S3 delete failure still keeps photo marked FAILED without throwing")
+    void onPhotoUploaded_deleteFailureDoesNotPreventMarkingFailed() {
+        byte[] script = "#!/bin/sh\nrm -rf /\n".getBytes(StandardCharsets.UTF_8);
+        Photo photo = processingPhoto();
+        PhotoUploaded event = photoUploaded("image/jpeg", script.length);
+
+        when(photos.findById(photoId)).thenReturn(Optional.of(photo));
+        when(storageAdapter.getObjectBytes(objectKey, mediaProperties.getMaxFileBytes()))
+                .thenReturn(Optional.of(script));
+        doThrow(new RuntimeException("S3 unavailable")).when(storageAdapter).deleteObject(objectKey);
+
+        listener.onPhotoUploaded(event);
+
+        assertThat(photo.getProcessingStatus()).isEqualTo(Photo.STATUS_FAILED);
+        assertThat(photo.getProcessingErrorCode()).isEqualTo(ImageValidationException.CODE_UNSUPPORTED_MEDIA_TYPE);
+        verify(photos).save(photo);
+        verify(storageAdapter).deleteObject(objectKey);
         verify(events, never()).publishEvent(any());
     }
 

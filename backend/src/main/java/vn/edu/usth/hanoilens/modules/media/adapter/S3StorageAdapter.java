@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.ResponseInputStream;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 import software.amazon.awssdk.services.s3.model.GetObjectResponse;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
@@ -136,6 +137,24 @@ public class S3StorageAdapter {
             throw e;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read object bytes from S3.", e);
+        }
+    }
+
+    public void deleteObject(String objectKey) {
+        try {
+            s3Client.deleteObject(DeleteObjectRequest.builder()
+                    .bucket(properties.getBucket())
+                    .key(objectKey)
+                    .build());
+        } catch (NoSuchKeyException e) {
+            // Already absent; deletion is idempotent.
+        } catch (S3Exception e) {
+            if (e.statusCode() == 404) {
+                return;
+            }
+            log.warn("S3 error deleting object: status={} exception={}",
+                    e.statusCode(), e.getClass().getSimpleName());
+            throw e;
         }
     }
 

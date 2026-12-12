@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -262,8 +263,9 @@ class MediaFlowTest extends IntegrationTestBase {
         String photoId = json.readTree(completeResp).at("/data/id").asText();
         assertThat(photoId).isNotBlank();
 
-        // Verify bounded S3 object read ran and emitted PhotoValidated downstream
+        // Verify bounded S3 object read ran, valid object was kept, and PhotoValidated was emitted downstream
         verify(storageAdapter).getObjectBytes(any(), eq(MediaProperties.DEFAULT_MAX_FILE_BYTES));
+        verify(storageAdapter, never()).deleteObject(any());
         assertThat(validatedRecorder.events()).hasSize(1);
         PhotoValidated validatedEvent = validatedRecorder.events().get(0);
         assertThat(validatedEvent.photoId().toString()).isEqualTo(photoId);
@@ -327,6 +329,7 @@ class MediaFlowTest extends IntegrationTestBase {
         assertThat(row.get("processing_status")).isEqualTo("FAILED");
         assertThat(row.get("processing_error_code")).isEqualTo("UNSUPPORTED_MEDIA_TYPE");
         assertThat(row.get("thumbnail_asset_url")).isNull();
+        verify(storageAdapter).deleteObject(any());
         assertThat(validatedRecorder.events()).isEmpty();
     }
 
