@@ -99,6 +99,38 @@ class VisitFlowTest extends IntegrationTestBase {
                 .content("{}"));
     }
 
+    private UUID userOf(String visitId) {
+        return jdbc.queryForObject("SELECT user_id FROM visits WHERE id = ?::uuid", UUID.class, visitId);
+    }
+
+    /** A photo the user took during the visit (media module data, seeded directly for the visit tests). */
+    private UUID photoOfVisit(String visitId) {
+        UUID photoId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url, captured_at,
+                                    location_precision)
+                VALUES (?, ?, ?::uuid, ?, 'private/test.jpg', now(), 'DESTINATION')
+                """, photoId, userOf(visitId), visitId, destinationId);
+        return photoId;
+    }
+
+    /** status: MATCHED (the API's RECOGNIZED) or UNKNOWN. */
+    private UUID recognition(UUID userId, UUID photoId, UUID landmarkId, String status) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO recognition_results (id, user_id, destination_id, landmark_id, photo_id, confidence,
+                                                 result_status)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
+                """, id, userId, destinationId, landmarkId, photoId, "MATCHED".equals(status) ? 0.93 : 0.30, status);
+        return id;
+    }
+
+    private ResultActions unlock(String token, String visitId, UUID landmarkId, Object recognitionId) throws Exception {
+        return mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + landmarkId)
+                .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"recognitionId\":\"" + recognitionId + "\"}"));
+    }
+
     // ---- catalogue ---------------------------------------------------------------------------------
 
     @Test
@@ -321,9 +353,8 @@ class VisitFlowTest extends IntegrationTestBase {
     void visitDetailMatchesTheOpenApiShape() throws Exception {
         String token = newUserToken();
         String visitId = startVisitOk(token);
-        mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + checkpointId)
-                        .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isCreated());
+        UUID rec = recognition(userOf(visitId), photoOfVisit(visitId), checkpointId, "MATCHED");
+        unlock(token, visitId, checkpointId, rec).andExpect(status().isCreated());
         mvc.perform(get("/v1/visits/" + visitId).header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.id").value(visitId))
@@ -332,7 +363,65 @@ class VisitFlowTest extends IntegrationTestBase {
                 .andExpect(jsonPath("$.data.unlockedLandmarkCount").value(1))
                 .andExpect(jsonPath("$.data.createdAt").isNotEmpty())
                 .andExpect(jsonPath("$.data.landmarks[0].landmarkId").value(checkpointId.toString()))
+                .andExpect(jsonPath("$.data.landmarks[0].recognitionId").value(rec.toString()))
                 .andExpect(jsonPath("$.data.landmarks[0].unlockedAt").isNotEmpty());
+    }
+
+    // ---- unlock a landmark (T20) --------------------------------------------------------------------
+
+    @Test
+    void aRecognizedPhotoUnlocksTheLandmarkAndRepeatsAreIdempotent() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisitOk(token);
+        UUID rec = recognition(userOf(visitId), photoOfVisit(visitId), checkpointId, "MATCHED");
+
+        unlock(token, visitId, checkpointId, rec).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.data.landmark.id").value(checkpointId.toString()))
+                .andExpect(jsonPath("$.data.landmark.destinationId").value(destinationId.toString()))
+                .andExpect(jsonPath("$.data.stampCollected").isEmpty());
+        unlock(token, visitId, checkpointId, rec).andExpect(status().isOk())            // same record, 200
+                .andExpect(jsonPath("$.data.landmark.id").value(checkpointId.toString()));
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM visit_landmarks WHERE visit_id = ?::uuid",
+                Integer.class, visitId)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT recognition_id FROM visit_landmarks WHERE visit_id = ?::uuid",
+                UUID.class, visitId)).isEqualTo(rec);
+    }
+
+    @Test
+    void unlockNeedsAConfidentRecognitionOfThatLandmarkOnAPhotoOfThisVisit() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisitOk(token);
+        UUID userId = userOf(visitId);
+        UUID photo = photoOfVisit(visitId);
+
+        UUID unknown = recognition(userId, photo, null, "UNKNOWN");                     // low confidence
+        UUID wrongLandmark = recognition(userId, photo, extraLandmarkId, "MATCHED");     // another landmark
+        for (UUID rec : List.of(unknown, wrongLandmark)) {
+            unlock(token, visitId, checkpointId, rec).andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("RECOGNITION_REQUIRED"));
+        }
+
+        // A recognition from a photo of an EARLIER visit cannot unlock anything in a later one.
+        UUID oldRec = recognition(userId, photo, checkpointId, "MATCHED");
+        command(token, visitId, "end").andExpect(status().isAccepted());
+        String secondVisit = startVisitOk(token);
+        unlock(token, secondVisit, checkpointId, oldRec).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("RECOGNITION_REQUIRED"));
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM visit_landmarks
+                 WHERE visit_id IN (SELECT id FROM visits WHERE user_id = ?)
+                """, Integer.class, userId)).isZero();
+    }
+
+    @Test
+    void unlockRequiresAnActiveVisit() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisitOk(token);
+        UUID rec = recognition(userOf(visitId), photoOfVisit(visitId), checkpointId, "MATCHED");
+        command(token, visitId, "pause").andExpect(status().isOk());
+        unlock(token, visitId, checkpointId, rec).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("VISIT_NOT_ACTIVE"));
     }
 
     @Test
@@ -348,9 +437,21 @@ class VisitFlowTest extends IntegrationTestBase {
                 foreignLandmark, foreignDestination);
         String token = newUserToken();
         String visitId = startVisitOk(token);
-        mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + foreignLandmark)
+        UUID rec = recognition(userOf(visitId), photoOfVisit(visitId), checkpointId, "MATCHED");
+
+        unlock(token, visitId, foreignLandmark, rec).andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        unlock(token, visitId, UUID.randomUUID(), rec).andExpect(status().isNotFound());   // no such landmark
+    }
+
+    @Test
+    void unlockBodyMustCarryARecognitionId() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisitOk(token);
+        mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + checkpointId)
                         .header("Authorization", "Bearer " + token).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().is4xxClientError());
+        unlock(token, visitId, checkpointId, "not-a-uuid").andExpect(status().isNotFound());
     }
 
     // ---- BOLA / IDOR -------------------------------------------------------------------------------
@@ -366,9 +467,7 @@ class VisitFlowTest extends IntegrationTestBase {
         for (String action : List.of("pause", "resume", "end")) {
             command(intruder, visitId, action).andExpect(status().isNotFound());
         }
-        mvc.perform(put("/v1/visits/" + visitId + "/landmarks/" + checkpointId)
-                        .header("Authorization", "Bearer " + intruder).contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isNotFound());
+        unlock(intruder, visitId, checkpointId, UUID.randomUUID()).andExpect(status().isNotFound());   // not their visit
         mvc.perform(get("/v1/visits").header("Authorization", "Bearer " + intruder))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data").isEmpty());
         mvc.perform(get("/v1/visits/active").header("Authorization", "Bearer " + intruder))
@@ -387,5 +486,20 @@ class VisitFlowTest extends IntegrationTestBase {
         mvc.perform(get("/v1/visits")).andExpect(status().isUnauthorized());
         mvc.perform(post("/v1/visits/" + UUID.randomUUID() + "/pause").header("Idempotency-Key", "k-" + UUID.randomUUID())
                 .contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void anotherUsersRecognitionCannotUnlockMyLandmark() throws Exception {
+        String owner = newUserToken();
+        String other = newUserToken();
+        String ownerVisit = startVisitOk(owner);
+        String otherVisit = startVisitOk(other);
+        // The other user really recognised the checkpoint on their own photo ...
+        UUID theirs = recognition(userOf(otherVisit), photoOfVisit(otherVisit), checkpointId, "MATCHED");
+
+        // ... but the owner cannot spend it: indistinguishable from a recognition that does not exist.
+        unlock(owner, ownerVisit, checkpointId, theirs).andExpect(status().isNotFound());
+        mvc.perform(get("/v1/visits/" + ownerVisit).header("Authorization", "Bearer " + owner))
+                .andExpect(jsonPath("$.data.unlockedLandmarkCount").value(0));
     }
 }
