@@ -536,6 +536,7 @@ Every photo the user captures during a visit (or on an event memory page) is upl
 - Creating and completing an upload requires ownership of the target visit/upload session.
 - `sha256` must be the Base64 encoding of the file's 32-byte SHA-256 digest. The presigned request binds this checksum and the declared content type.
 - Completion verifies the stored object's exact server-generated key, byte length, content type, and SHA-256 checksum before creating a photo.
+- Post-completion processing follows the gated pipeline `PhotoUploaded` → T23 validation → `PhotoValidated` → asynchronous T24 processing (`mediaTaskExecutor`): T23 validates uploaded files as JPEG or PNG using magic bytes, fully decodes each image, enforces byte/dimension/pixel limits (`25 MB`, `10000×10000`, `40 MP`) before processing, and rejects malformed, truncated, polyglot, or decompression-bomb files (marking the photo `FAILED` with a safe machine `errorCode` and triggering best-effort object deletion). Valid uploads emit `PhotoValidated` to the asynchronous T24 worker, which normalizes EXIF orientation (`1–8`), generates EXIF/GPS-stripped RGB thumbnail (`<= 400px`) and preview (`<= 1280px`) variants under separate derived keys without altering the immutable original, and transitions the photo to `READY`.
 
 ### `POST /media/uploads`
 
@@ -584,11 +585,11 @@ Confirms that the client uploaded the file. Requires `Idempotency-Key`, ownershi
 }
 ```
 
-**Response `202`:** returns a photo with status `PROCESSING`.
+**Response `202`:** returns a photo with status `PROCESSING`. Post-commit T23 validation inspects the stored bytes; valid uploads emit `PhotoValidated` for asynchronous T24 thumbnail/preview generation (`READY`), while rejected uploads transition to `FAILED` with a safe machine `errorCode`.
 
 ### `GET /photos/{photoId}`
 
-Returns photo metadata, processing status, privacy-safe location, and short-lived URLs for available variants after an ownership check. Private object keys are never returned.
+Returns photo metadata, processing status, optional machine `errorCode` (when `status = FAILED`), privacy-safe location, and short-lived presigned GET URLs for available variants after an ownership check. Private object keys (`s3://...`) are never returned.
 
 ### `GET /visits/{visitId}/photos`
 

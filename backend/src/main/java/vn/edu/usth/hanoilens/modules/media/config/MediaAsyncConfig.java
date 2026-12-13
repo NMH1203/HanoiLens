@@ -10,6 +10,11 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 /**
  * Configures a bounded asynchronous worker pool for CPU/memory-intensive media processing
  * (orientation normalization, resizing, EXIF stripping, and derived asset upload in Task T24).
+ *
+ * <p>Operational note: {@link ThreadPoolExecutor.CallerRunsPolicy} applies backpressure on the
+ * publishing thread when the queue (50) saturates rather than dropping events; post-MVP scale-out
+ * can complement this with a durable event outbox or scheduled stuck-job recovery on
+ * {@code idx_photos_processing_status} for abrupt JVM restarts.
  */
 @Configuration
 @EnableAsync

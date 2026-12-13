@@ -101,17 +101,24 @@ class ImageProcessingServiceTest {
 
     @ParameterizedTest
     @CsvSource({
-            "1, 120, 80",
-            "2, 120, 80",
-            "3, 120, 80",
-            "4, 120, 80",
-            "5, 80, 120",
-            "6, 80, 120",
-            "7, 80, 120",
-            "8, 80, 120"
+            "1, 120, 80, R, G, B, Y",
+            "2, 120, 80, G, R, Y, B",
+            "3, 120, 80, Y, B, G, R",
+            "4, 120, 80, B, Y, R, G",
+            "5,  80, 120, R, B, G, Y",
+            "6,  80, 120, B, R, Y, G",
+            "7,  80, 120, Y, G, B, R",
+            "8,  80, 120, G, Y, R, B"
     })
-    @DisplayName("T24: Handles all EXIF orientations 1..8 with expected output dimensions")
-    void process_supportsAllExifOrientations(int orientation, int expectedW, int expectedH) throws Exception {
+    @DisplayName("T24: Verifies dimensions, exact 4-corner pixel orientation, and EXIF stripping for all EXIF orientations 1..8")
+    void process_supportsAllExifOrientations(
+            int orientation,
+            int expectedW,
+            int expectedH,
+            String expectedTl,
+            String expectedTr,
+            String expectedBl,
+            String expectedBr) throws Exception {
         byte[] jpeg = createJpegWithExif(120, 80, orientation);
 
         ProcessedVariants variants = processingService.process(jpeg, "image/jpeg");
@@ -119,6 +126,18 @@ class ImageProcessingServiceTest {
         BufferedImage preview = ImageIO.read(new ByteArrayInputStream(variants.previewBytes()));
         assertThat(preview.getWidth()).isEqualTo(expectedW);
         assertThat(preview.getHeight()).isEqualTo(expectedH);
+
+        // Sample the center of each quadrant to confirm rotation/flip direction (not just aspect ratio)
+        int qx1 = expectedW / 4;
+        int qx2 = (expectedW * 3) / 4;
+        int qy1 = expectedH / 4;
+        int qy2 = (expectedH * 3) / 4;
+        assertThat(classifyMarkerColor(preview.getRGB(qx1, qy1))).as("orientation %d TL", orientation).isEqualTo(expectedTl);
+        assertThat(classifyMarkerColor(preview.getRGB(qx2, qy1))).as("orientation %d TR", orientation).isEqualTo(expectedTr);
+        assertThat(classifyMarkerColor(preview.getRGB(qx1, qy2))).as("orientation %d BL", orientation).isEqualTo(expectedBl);
+        assertThat(classifyMarkerColor(preview.getRGB(qx2, qy2))).as("orientation %d BR", orientation).isEqualTo(expectedBr);
+
+        assertStrippedOfExifAndGps(variants.thumbnailBytes());
         assertStrippedOfExifAndGps(variants.previewBytes());
     }
 
@@ -175,7 +194,32 @@ class ImageProcessingServiceTest {
     }
 
     /**
-     * Builds a clean synthetic JPEG with a valid TIFF big-endian EXIF APP1 block containing:
+     * Classifies a JPEG-compressed quadrant sample into one of the four corner markers:
+     * R (Red), G (Green), B (Blue), Y (Yellow).
+     */
+    private static String classifyMarkerColor(int rgb) {
+        Color c = new Color(rgb);
+        int r = c.getRed();
+        int g = c.getGreen();
+        int b = c.getBlue();
+        if (r > 180 && g > 180 && b < 90) {
+            return "Y";
+        }
+        if (r > 180 && g < 90 && b < 90) {
+            return "R";
+        }
+        if (r < 90 && g > 160 && b < 90) {
+            return "G";
+        }
+        if (r < 90 && g < 110 && b > 160) {
+            return "B";
+        }
+        throw new AssertionError("Unexpected RGB color after JPEG round-trip: (" + r + "," + g + "," + b + ")");
+    }
+
+    /**
+     * Builds a clean synthetic JPEG with 4 distinct color quadrants (TL=Red, TR=Green, BL=Blue, BR=Yellow)
+     * and a valid TIFF big-endian EXIF APP1 block containing:
      * Make="TestPhone", Model="Pixel", Orientation={orientation}, BodySerialNumber="SN123456",
      * and synthetic Hanoi GPS coordinates (21.0285 N, 105.8355 E).
      */
@@ -183,11 +227,16 @@ class ImageProcessingServiceTest {
         BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
         Graphics2D g = img.createGraphics();
         try {
-            g.setColor(new Color(40, 110, 190));
-            g.fillRect(0, 0, width, height);
-            // Distinct red marker in top-left quadrant to verify rotation direction
-            g.setColor(new Color(220, 30, 30));
-            g.fillRect(0, 0, width / 2, height / 2);
+            int halfW = width / 2;
+            int halfH = height / 2;
+            g.setColor(new Color(230, 30, 30));   // TL = Red
+            g.fillRect(0, 0, halfW, halfH);
+            g.setColor(new Color(30, 210, 40));   // TR = Green
+            g.fillRect(halfW, 0, width - halfW, halfH);
+            g.setColor(new Color(30, 60, 230));   // BL = Blue
+            g.fillRect(0, halfH, halfW, height - halfH);
+            g.setColor(new Color(240, 225, 30));  // BR = Yellow
+            g.fillRect(halfW, halfH, width - halfW, height - halfH);
         } finally {
             g.dispose();
         }
