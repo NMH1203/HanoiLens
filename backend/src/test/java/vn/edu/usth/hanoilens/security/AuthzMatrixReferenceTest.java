@@ -18,7 +18,7 @@ import org.springframework.http.MediaType;
  *   <li>{@link Actor#OTHER_USER} — cross-user BOLA denial ({@code 404}) and admin role denial ({@code 403})</li>
  *   <li>{@link Actor#ANONYMOUS} — unauthenticated denial ({@code 401})</li>
  *   <li>{@link Actor#ADMIN} — passes {@code /v1/admin/**} role gate while remaining blocked from other users' private data ({@code 404})</li>
- *   <li>{@link Actor#PARENT_ID_TAMPERING} — tampering with parent {@code visitId} or cross-destination nested {@code landmarkId} ({@code 404})</li>
+ *   <li>{@link Actor#PARENT_ID_TAMPERING} — tampering with parent {@code visitId} or cross-destination nested landmarkId ({@code 422}, API.md §7)</li>
  * </ol>
  */
 class AuthzMatrixReferenceTest extends AuthorizationMatrixTestBase {
@@ -55,6 +55,23 @@ class AuthzMatrixReferenceTest extends AuthorizationMatrixTestBase {
         String otherUserVisitId = startVisitFor(ctx.otherUser(), destinationId);
         UUID unownedVisitId = UUID.randomUUID();
         UUID nonExistentImportId = UUID.randomUUID();
+
+                // T20: unlocking a landmark needs a RECOGNIZED result for that landmark on a photo of the visit.
+        UUID ownerId = jdbc.queryForObject("SELECT user_id FROM visits WHERE id = ?::uuid", UUID.class, ownerVisitId);
+        UUID photoId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url, captured_at,
+                                    location_precision)
+                VALUES (?, ?, ?::uuid, ?, 'private/authz-test.jpg', now(), 'DESTINATION')
+                """, photoId, ownerId, ownerVisitId, destinationId);
+        UUID recognitionId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO recognition_results (id, user_id, destination_id, landmark_id, photo_id, confidence,
+                                                 result_status)
+                VALUES (?, ?, ?, ?, ?, 0.93, 'MATCHED')
+                """, recognitionId, ownerId, destinationId, checkpointId, photoId);
+        String unlockBody = "{\"recognitionId\":\"" + recognitionId + "\"}";
+        String unlockAnyBody = "{\"recognitionId\":\"" + UUID.randomUUID() + "\"}";
 
         List<AuthzCase> cases = new ArrayList<>();
 
@@ -140,49 +157,51 @@ class AuthzMatrixReferenceTest extends AuthorizationMatrixTestBase {
                 Actor.OWNER,
                 200));
 
-        // 4. Nested checkpoint & PARENT_ID_TAMPERING (PUT /v1/visits/{visitId}/landmarks/{landmarkId})
+                // 4. Nested checkpoint & PARENT_ID_TAMPERING (PUT /v1/visits/{visitId}/landmarks/{landmarkId})
+        // Body = {"recognitionId": ...} (T20). OWNER unlocks with a real RECOGNIZED result; every other actor is
+        // refused before the recognition is even looked at, so the owner's recognition is safe to reuse.
         cases.add(new AuthzCase(
-                "Landmark check-in: OWNER marks valid checkpoint on own visit",
+                "Landmark unlock: OWNER unlocks valid checkpoint on own visit with a recognized photo",
                 HttpMethod.PUT,
                 "/v1/visits/" + ownerVisitId + "/landmarks/" + checkpointId,
-                "{}",
+                unlockBody,
                 Actor.OWNER,
                 201));
         cases.add(new AuthzCase(
-                "Landmark check-in: OTHER_USER denied with 404 on owner's visit (BOLA)",
+                "Landmark unlock: OTHER_USER denied with 404 on owner's visit even with the owner's recognition (BOLA)",
                 HttpMethod.PUT,
                 "/v1/visits/" + ownerVisitId + "/landmarks/" + checkpointId,
-                "{}",
+                unlockBody,
                 Actor.OTHER_USER,
                 404));
         cases.add(new AuthzCase(
-                "Landmark check-in: ANONYMOUS rejected with 401",
+                "Landmark unlock: ANONYMOUS rejected with 401",
                 HttpMethod.PUT,
                 "/v1/visits/" + ownerVisitId + "/landmarks/" + checkpointId,
-                "{}",
+                unlockBody,
                 Actor.ANONYMOUS,
                 401));
         cases.add(new AuthzCase(
                 "Parent ID tampering: OWNER substituting another user's visitId is rejected with 404",
                 HttpMethod.PUT,
                 "/v1/visits/" + otherUserVisitId + "/landmarks/" + checkpointId,
-                "{}",
+                unlockBody,
                 Actor.PARENT_ID_TAMPERING,
                 404));
         cases.add(new AuthzCase(
                 "Parent ID tampering: OWNER substituting a non-existent visitId is rejected with 404",
                 HttpMethod.PUT,
                 "/v1/visits/" + unownedVisitId + "/landmarks/" + checkpointId,
-                "{}",
+                unlockAnyBody,
                 Actor.PARENT_ID_TAMPERING,
                 404));
         cases.add(new AuthzCase(
-                "Parent ID tampering: OWNER pairing own visitId with landmarkId from another destination is rejected with 404",
+                "Parent ID tampering: OWNER pairing own visitId with a landmarkId from another destination is rejected with 422",
                 HttpMethod.PUT,
                 "/v1/visits/" + ownerVisitId + "/landmarks/" + foreignLandmarkId,
-                "{}",
+                unlockAnyBody,
                 Actor.PARENT_ID_TAMPERING,
-                404));
+                422));
 
         // 5. Administrative role boundary (/v1/admin/**) — ANONYMOUS (401), OTHER_USER (403), OWNER (403), ADMIN (passes 403 gate)
         cases.addAll(adminRouteMatrix(
