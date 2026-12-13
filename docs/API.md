@@ -536,8 +536,6 @@ Every photo the user captures during a visit (or on an event memory page) is upl
 - Creating and completing an upload requires ownership of the target visit/upload session.
 - `sha256` must be the Base64 encoding of the file's 32-byte SHA-256 digest. The presigned request binds this checksum and the declared content type.
 - Completion verifies the stored object's exact server-generated key, byte length, content type, and SHA-256 checksum before creating a photo.
-- Immediately after completion commits, the upload processing consumer (`PhotoUploaded`) reads the object from storage using a strict byte ceiling (`25 MB`) and runs server-side image validation: validate uploaded files as JPEG or PNG using magic bytes, fully decode each image, enforce byte/dimension/pixel limits (`10000×10000`, `40 MP`) before processing, and reject malformed, truncated, polyglot, or decompression-bomb files.
-- Valid uploads emit `PhotoValidated` for downstream variant generation while remaining `PROCESSING` until thumbnails/previews are produced. Invalid uploads transition to `FAILED` with a short machine-readable `errorCode` (`TOO_LARGE`, `UNSUPPORTED_MEDIA_TYPE`, `IMAGE_DIMENSIONS_EXCEEDED`, `INVALID_IMAGE`, `OBJECT_NOT_FOUND`, `STORAGE_READ_FAILED`, or `PROCESSING_FAILED`), trigger best-effort deletion of the rejected object from storage, and are never forwarded to downstream processing.
 
 ### `POST /media/uploads`
 
@@ -586,11 +584,11 @@ Confirms that the client uploaded the file. Requires `Idempotency-Key`, ownershi
 }
 ```
 
-**Response `202`:** returns a photo with status `PROCESSING`. Post-commit validation then inspects the stored object bytes before downstream processing; polling `GET /photos/{photoId}` returns `FAILED` with a safe machine `errorCode` if validation rejects the file.
+**Response `202`:** returns a photo with status `PROCESSING`.
 
 ### `GET /photos/{photoId}`
 
-Returns photo metadata, processing status, optional machine `errorCode` (when `status = FAILED`), privacy-safe location, and short-lived URLs for available variants after an ownership check. Private object keys are never returned.
+Returns photo metadata, processing status, privacy-safe location, and short-lived URLs for available variants after an ownership check. Private object keys are never returned.
 
 ### `GET /visits/{visitId}/photos`
 
@@ -875,6 +873,7 @@ Administrative routes require a separate role and audit logging.
 | `POST` | `/admin/destinations` | Create a draft destination |
 | `PATCH` | `/admin/destinations/{id}` | Update destination content or boundary |
 | `POST` | `/admin/destinations/{id}/publish` | Publish a validated destination |
+| `POST` | `/admin/destinations/{id}/unpublish` | Take a published destination back to draft |
 | `POST` | `/admin/event-sources` | Register an approved source |
 | `POST` | `/admin/event-sources/{id}/imports` | Start an ingestion job |
 | `GET` | `/admin/event-imports/{id}` | Inspect job status and validation errors |
@@ -882,6 +881,15 @@ Administrative routes require a separate role and audit logging.
 | `PATCH` | `/admin/events/{id}` | Correct normalized event data (pending or published events only) |
 | `POST` | `/admin/events/{id}/publish` | Publish a reviewed event (`409` if not pending or already ended) |
 | `POST` | `/admin/events/{id}/reject` | Reject a pending event; optional `{ "reason" }` goes to the audit log |
+
+Destination administration (`/v1/admin/destinations`):
+
+- `POST` creates a `DRAFT` (`201`). Required: `slug`, `name`, `area`, `district`, `summary`, `geofence` (`CIRCLE`). Optional: `description`, `architecture`, `significance`, `bestTime`, `estimatedMinutes`, `isFeatured`, `openingHours` and `visitingWindows` (JSON objects), `boundary` (GeoJSON `Polygon`/`MultiPolygon` footprint, lon/lat; an invalid shape is `422`). The public `geofence` stays a `CIRCLE`. `status`, `id` and timestamps are not writable (`422`). A slug already in use is `409 SLUG_TAKEN`.
+- `PATCH` changes only the fields sent (`null` clears an optional field) and works on a `DRAFT` or `PUBLISHED` destination. A published destination must keep `area`, `summary` and `description` (`422 DESTINATION_INCOMPLETE`).
+- `POST .../unpublish` moves `PUBLISHED` back to `DRAFT` (`409 INVALID_DESTINATION_STATE` if not published); the destination leaves every public endpoint at once and keeps its landmarks and visits.
+- `POST .../publish` moves `DRAFT` to `PUBLISHED` once `area`, `summary` and `description` are present (`422 DESTINATION_INCOMPLETE` otherwise; `409 INVALID_DESTINATION_STATE` if already published).
+- A `USER` receives `403` and an anonymous caller `401`. Each successful action writes one `admin_audit_logs` row (`DESTINATION_CREATE`, `DESTINATION_UPDATE`, `DESTINATION_PUBLISH`, `DESTINATION_UNPUBLISH`) in the same transaction; the details list the changed field names, never their values. A rejected action leaves no audit row.
+- Visibility: only `PUBLISHED` destinations appear in `GET /destinations`, `/destinations/nearby`, `/destinations/{id}`, `/destinations/{id}/landmarks`, `/landmarks/{id}` and arrival checks; a `DRAFT` answers `404` everywhere on the public API.
 
 Imported content remains `PENDING_REVIEW` until a privileged administrator validates and publishes it. Event imports use deterministic source-specific parsers, not an NLP model.
 

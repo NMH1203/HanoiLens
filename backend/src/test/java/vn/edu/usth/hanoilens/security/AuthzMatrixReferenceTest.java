@@ -36,19 +36,18 @@ class AuthzMatrixReferenceTest extends AuthorizationMatrixTestBase {
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
                                           status, summary, area, is_featured, best_time, estimated_minutes)
-                VALUES (?, ?, ?, 'Đống Đa', 'CIRCLE', ?, ?, 250, 'PUBLISHED',
+                VALUES (?, ?, 'Văn Miếu - Quốc Tử Giám', 'Đống Đa', 'CIRCLE', ?, ?, 250, 'PUBLISHED',
                         'Historic temple of literature.', 'CENTRAL', true, 'MORNING', 60)
-                """, destinationId, "authz-vm-" + destinationId, "Authz test heritage " + destinationId, LAT, LNG);
+                """, destinationId, "authz-vm-" + destinationId, LAT, LNG);
         jdbc.update("INSERT INTO landmarks (id, destination_id, name, is_checkpoint) VALUES (?, ?, 'Khuê Văn Các', true)",
                 checkpointId, destinationId);
 
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
                                           status, summary, area, is_featured, best_time, estimated_minutes)
-                VALUES (?, ?, ?, 'Ba Đình', 'CIRCLE', 21.0341, 105.8400, 250, 'PUBLISHED',
+                VALUES (?, ?, 'Hoàng Thành Thăng Long', 'Ba Đình', 'CIRCLE', 21.0341, 105.8400, 250, 'PUBLISHED',
                         'Imperial citadel.', 'CENTRAL', true, 'MORNING', 60)
-                """, foreignDestinationId, "authz-ht-" + foreignDestinationId,
-                "Authz foreign test heritage " + foreignDestinationId);
+                """, foreignDestinationId, "authz-ht-" + foreignDestinationId);
         jdbc.update("INSERT INTO landmarks (id, destination_id, name, is_checkpoint) VALUES (?, ?, 'Đoan Môn', true)",
                 foreignLandmarkId, foreignDestinationId);
 
@@ -192,6 +191,17 @@ class AuthzMatrixReferenceTest extends AuthorizationMatrixTestBase {
                 "/v1/admin/event-imports/" + nonExistentImportId,
                 null,
                 404));
+
+        // 6. Destination administration: ADMIN passes the role gate but each call is rejected before any write
+        //    (empty body -> 422, unknown id -> 404), so the matrix creates no destination.
+        cases.addAll(adminRouteMatrix("Admin create destination", HttpMethod.POST, "/v1/admin/destinations",
+                "{}", 422));
+        cases.addAll(adminRouteMatrix("Admin update destination", HttpMethod.PATCH,
+                "/v1/admin/destinations/" + nonExistentImportId, "{\"name\":\"x\"}", 404));
+        cases.addAll(adminRouteMatrix("Admin publish destination", HttpMethod.POST,
+                "/v1/admin/destinations/" + nonExistentImportId + "/publish", null, 404));
+        cases.addAll(adminRouteMatrix("Admin unpublish destination", HttpMethod.POST,
+                "/v1/admin/destinations/" + nonExistentImportId + "/unpublish", null, 404));
 
         return cases;
     }
