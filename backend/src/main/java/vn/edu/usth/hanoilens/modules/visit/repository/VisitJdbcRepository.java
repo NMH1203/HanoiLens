@@ -4,7 +4,6 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -24,29 +23,25 @@ public class VisitJdbcRepository {
         this.jdbc = jdbc;
     }
 
-    /** @return true if a new check-in row was created, false if it already existed. */
-    public boolean insertLandmarkVisit(UUID visitId, UUID landmarkId, Instant visitedAt) {
+    /** @return true if a new unlock row was created, false if the landmark was already unlocked on this visit. */
+    public boolean insertLandmarkVisit(UUID visitId, UUID landmarkId, UUID recognitionId, Instant visitedAt) {
         return jdbc.update("""
-                INSERT INTO visit_landmarks (visit_id, landmark_id, visited_at) VALUES (?, ?, ?)
+                INSERT INTO visit_landmarks (visit_id, landmark_id, recognition_id, visited_at)
+                VALUES (?, ?, ?, ?)
                 ON CONFLICT (visit_id, landmark_id) DO NOTHING
-                """, visitId, landmarkId, Timestamp.from(visitedAt)) == 1;
+                """, visitId, landmarkId, recognitionId, Timestamp.from(visitedAt)) == 1;
     }
 
-    public record LandmarkVisit(UUID landmarkId, Instant visitedAt) {
+    public record LandmarkVisit(UUID landmarkId, UUID recognitionId, Instant visitedAt) {
     }
 
     /** Every landmark checked in on one visit, oldest first (single query, no N+1). */
     public List<LandmarkVisit> findLandmarkVisits(UUID visitId) {
         return jdbc.query("""
-                SELECT landmark_id, visited_at FROM visit_landmarks
+                SELECT landmark_id, recognition_id, visited_at FROM visit_landmarks
                  WHERE visit_id = ? ORDER BY visited_at, landmark_id
                 """, (rs, i) -> new LandmarkVisit(rs.getObject("landmark_id", UUID.class),
-                rs.getTimestamp("visited_at").toInstant()), visitId);
-    }
-
-    public Optional<Instant> findLandmarkVisitedAt(UUID visitId, UUID landmarkId) {
-        return jdbc.query("SELECT visited_at FROM visit_landmarks WHERE visit_id = ? AND landmark_id = ?",
-                (rs, i) -> rs.getTimestamp("visited_at").toInstant(), visitId, landmarkId).stream().findFirst();
+                rs.getObject("recognition_id", UUID.class), rs.getTimestamp("visited_at").toInstant()), visitId);
     }
 
     public Set<UUID> findVisitedLandmarkIds(UUID visitId) {

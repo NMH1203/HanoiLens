@@ -85,6 +85,20 @@ public class DestinationService {
     public DestinationDetail detail(UUID id) {
         Destination d = destinations.findByIdAndStatus(id, Destination.STATUS_PUBLISHED)
                 .orElseThrow(() -> ApiException.notFound("Destination not found."));
+        return toDetail(d);
+    }
+
+    /**
+     * Same representation as {@link #detail}, but for any status. Only the administrative service calls this:
+     * it is never reachable from a public endpoint, where DRAFT destinations must stay invisible.
+     */
+    public DestinationDetail detailForAdmin(UUID id) {
+        Destination d = destinations.findById(id)
+                .orElseThrow(() -> ApiException.notFound("Destination not found."));
+        return toDetail(d);
+    }
+
+    private DestinationDetail toDetail(Destination d) {
         Geofence geofence = new Geofence(d.getGeofenceType(),
                 d.getCenterLat() == null || d.getCenterLng() == null ? null
                         : new GeoPoint(d.getCenterLat(), d.getCenterLng()),

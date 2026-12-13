@@ -1,5 +1,6 @@
 package vn.edu.usth.hanoilens.modules.visit.dto;
 
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
@@ -20,7 +21,8 @@ public final class VisitDtos {
     public record EndVisitRequest(Instant endedAt, @Size(max = 500) String note) {
     }
 
-    public record MarkLandmarkRequest(Instant visitedAt) {
+    /** openapi UnlockLandmarkRequest: the recognition result that proves the user photographed the landmark. */
+    public record UnlockLandmarkRequest(@NotBlank String recognitionId) {
     }
 
     public record DestinationBrief(UUID id, String name) {
@@ -32,7 +34,7 @@ public final class VisitDtos {
             Instant updatedAt) {
     }
 
-    public record VisitedLandmark(UUID landmarkId, Instant unlockedAt) {
+    public record VisitedLandmark(UUID landmarkId, UUID recognitionId, Instant unlockedAt) {
     }
 
     /** The {@code VisitDetail} schema is the Visit fields plus {@code landmarks}, flat (openapi allOf). */
@@ -50,6 +52,15 @@ public final class VisitDtos {
     public record EndVisitResponse(EndedVisit visit, RecapRef recap) {
     }
 
-    public record LandmarkCheckIn(UUID visitId, UUID landmarkId, Instant visitedAt) {
+    /** The unlocked landmark (subset of openapi Landmark; richer fields come from the destination module). */
+    public record UnlockedLandmark(UUID id, UUID destinationId, String name) {
+    }
+
+    /** openapi StampRef; filled by T38 when stamps are collected. */
+    public record StampRef(UUID id, String kind, UUID landmarkId, String artworkUrl) {
+    }
+
+    /** openapi UnlockLandmarkEnvelope data; {@code stampCollected} is null when the stamp was already owned. */
+    public record UnlockLandmarkResponse(UnlockedLandmark landmark, StampRef stampCollected) {
     }
 }
