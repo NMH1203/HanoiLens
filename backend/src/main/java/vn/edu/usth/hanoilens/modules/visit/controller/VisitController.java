@@ -18,9 +18,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndVisitRequest;
-import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.LandmarkCheckIn;
-import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.MarkLandmarkRequest;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.StartVisitRequest;
+import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.UnlockLandmarkRequest;
+import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.UnlockLandmarkResponse;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.VisitDetail;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.VisitView;
 import vn.edu.usth.hanoilens.modules.visit.service.VisitService;
@@ -106,15 +106,15 @@ class VisitController {
         return ApiResponse.of(visits.detail(Principals.userId(jwt), Ids.parseOrNotFound(visitId)));
     }
 
-    // ---- landmark check-in (naturally idempotent, no key required) ---------------------------------
+    // ---- landmark unlock (naturally idempotent, no key required) ------------------------------------
 
     @PutMapping("/{visitId}/landmarks/{landmarkId}")
-    ResponseEntity<ApiResponse<LandmarkCheckIn>> markLandmark(@AuthenticationPrincipal Jwt jwt,
+    ResponseEntity<ApiResponse<UnlockLandmarkResponse>> unlockLandmark(@AuthenticationPrincipal Jwt jwt,
             @PathVariable String visitId, @PathVariable String landmarkId,
-            @RequestBody(required = false) MarkLandmarkRequest body) {
-        VisitService.CheckInResult result = visits.markLandmark(Principals.userId(jwt), Ids.parseOrNotFound(visitId),
-                Ids.parseOrNotFound(landmarkId), body == null ? null : body.visitedAt());
-        return ResponseEntity.status(result.created() ? 201 : 200).body(ApiResponse.of(result.checkIn()));
+            @Valid @RequestBody UnlockLandmarkRequest body) {
+        VisitService.UnlockResult result = visits.unlockLandmark(Principals.userId(jwt), Ids.parseOrNotFound(visitId),
+                Ids.parseOrNotFound(landmarkId), Ids.parseOrNotFound(body.recognitionId()));
+        return ResponseEntity.status(result.created() ? 201 : 200).body(ApiResponse.of(result.body()));
     }
 
     private ResponseEntity<JsonNode> run(UUID userId, String key, HttpServletRequest http, Object body,
