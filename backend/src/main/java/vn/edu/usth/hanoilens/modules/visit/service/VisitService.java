@@ -14,14 +14,17 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.DestinationRef;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.LandmarkRef;
+import vn.edu.usth.hanoilens.modules.media.MediaApi;
+import vn.edu.usth.hanoilens.modules.media.MediaApi.RecognitionRef;
 import vn.edu.usth.hanoilens.modules.visit.VisitEnded;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.DestinationBrief;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndVisitRequest;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndVisitResponse;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndedVisit;
-import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.LandmarkCheckIn;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.RecapRef;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.StartVisitRequest;
+import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.UnlockLandmarkResponse;
+import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.UnlockedLandmark;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.VisitDetail;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.VisitView;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.VisitedLandmark;
@@ -51,14 +54,16 @@ public class VisitService {
     private final VisitQueryRepository queries;
     private final VisitJdbcRepository jdbc;
     private final DestinationApi destinations;
+    private final MediaApi media;
     private final ApplicationEventPublisher events;
 
     VisitService(VisitRepository visits, VisitQueryRepository queries, VisitJdbcRepository jdbc,
-            DestinationApi destinations, ApplicationEventPublisher events) {
+            DestinationApi destinations, MediaApi media, ApplicationEventPublisher events) {
         this.visits = visits;
         this.queries = queries;
         this.jdbc = jdbc;
         this.destinations = destinations;
+        this.media = media;
         this.events = events;
     }
 
@@ -109,7 +114,7 @@ public class VisitService {
     public VisitDetail detail(UUID userId, UUID visitId) {
         Visit j = owned(userId, visitId);
         List<VisitedLandmark> landmarks = jdbc.findLandmarkVisits(j.getId()).stream()
-                .map(v -> new VisitedLandmark(v.landmarkId(), v.visitedAt())).toList();
+                .map(v -> new VisitedLandmark(v.landmarkId(), v.recognitionId(), v.visitedAt())).toList();
         VisitView v = view(j, landmarks.size(), lookupDestinations(List.of(j)));
         return new VisitDetail(v.id(), v.destination(), v.status(), v.startedAt(), v.pausedAt(), v.endedAt(),
                 v.unlockedLandmarkCount(), v.locationPrecision(), v.createdAt(), v.updatedAt(), landmarks);
@@ -147,30 +152,44 @@ public class VisitService {
                 new RecapRef(recapId, "PENDING"));
     }
 
-    // ---- landmark check-in -------------------------------------------------------------------------
+    // ---- landmark unlock ---------------------------------------------------------------------------
 
-    /** @return the check-in and whether it was newly created (201) or already present (200). */
-    public CheckInResult markLandmark(UUID userId, UUID visitId, UUID landmarkId, Instant requestedVisitedAt) {
+    /**
+     * Unlocks a landmark of the visit's heritage with a confident recognition (docs/API.md §7, ADR 011).
+     * Order of checks: visit ownership (404) -> visit ACTIVE (409) -> landmark exists and belongs to the
+     * visit's destination (404 / 422 VALIDATION_ERROR) -> recognition owned by the caller (404) -> recognition
+     * is RECOGNIZED for this landmark on a photo of this visit (422 RECOGNITION_REQUIRED).
+     *
+     * @return the unlocked landmark and whether it was newly unlocked (201) or already present (200)
+     */
+    public UnlockResult unlockLandmark(UUID userId, UUID visitId, UUID landmarkId, UUID recognitionId) {
         Visit j = owned(userId, visitId);
         if (!Visit.ACTIVE.equals(j.getStatus())) {
-            throw ApiException.conflict("VISIT_NOT_ACTIVE", "Landmarks can only be marked on an active visit.");
+            throw ApiException.conflict("VISIT_NOT_ACTIVE", "Landmarks can only be unlocked on an active visit.");
         }
-        // The landmark must belong to this visit's destination (TM-4.1 parent-id tampering).
         LandmarkRef landmark = destinations.findLandmark(landmarkId)
-                .filter(l -> l.destinationId().equals(j.getDestinationId()))
                 .orElseThrow(() -> ApiException.notFound("Landmark not found."));
-
-        Instant now = Instant.now();
-        Instant visitedAt = requestedVisitedAt != null ? requestedVisitedAt : now;
-        if (visitedAt.isBefore(j.getStartedAt()) || visitedAt.isAfter(now.plus(FUTURE_TOLERANCE))) {
-            throw ApiException.invalidField("visitedAt", "Must be between the visit start and now.");
+        if (!landmark.destinationId().equals(j.getDestinationId())) {
+            throw ApiException.invalidField("landmarkId", "The landmark does not belong to this visit's heritage.");
         }
-        boolean created = jdbc.insertLandmarkVisit(j.getId(), landmark.id(), visitedAt);
-        Instant stored = jdbc.findLandmarkVisitedAt(j.getId(), landmark.id()).orElse(visitedAt);
-        return new CheckInResult(new LandmarkCheckIn(j.getId(), landmark.id(), stored), created);
+
+        // Another user's recognition is indistinguishable from a missing one (BOLA, TM-4.1).
+        RecognitionRef recognition = media.findRecognition(recognitionId)
+                .filter(r -> r.userId().equals(userId))
+                .orElseThrow(() -> ApiException.notFound("Recognition not found."));
+        if (!recognition.recognized() || !landmark.id().equals(recognition.landmarkId())
+                || !j.getId().equals(recognition.visitId())) {
+            throw ApiException.unprocessable("RECOGNITION_REQUIRED",
+                    "A RECOGNIZED result for this landmark on a photo of this visit is required.");
+        }
+
+        boolean created = jdbc.insertLandmarkVisit(j.getId(), landmark.id(), recognition.id(), Instant.now());
+        // stampCollected stays null until T38 collects landmark stamps.
+        return new UnlockResult(new UnlockLandmarkResponse(
+                new UnlockedLandmark(landmark.id(), landmark.destinationId(), landmark.name()), null), created);
     }
 
-    public record CheckInResult(LandmarkCheckIn checkIn, boolean created) {
+    public record UnlockResult(UnlockLandmarkResponse body, boolean created) {
     }
 
     // ---- helpers -----------------------------------------------------------------------------------
