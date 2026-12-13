@@ -5,17 +5,18 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import vn.edu.usth.hanoilens.modules.media.MediaApi;
+import vn.edu.usth.hanoilens.modules.visit.RecognitionLookup;
 
 @Service
-class MediaApiImpl implements MediaApi {
+/** Answers visit's {@link RecognitionLookup} from recognition_results (a media-owned table). */
+class RecognitionLookupAdapter implements RecognitionLookup {
 
     /** recognition_results.result_status (V4) for a confident match; the API calls it RECOGNIZED. */
     private static final String CONFIDENT = "MATCHED";
 
     private final JdbcTemplate jdbc;
 
-    MediaApiImpl(JdbcTemplate jdbc) {
+    RecognitionLookupAdapter(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 

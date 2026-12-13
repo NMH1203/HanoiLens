@@ -1,10 +1,15 @@
-package vn.edu.usth.hanoilens.modules.media;
+package vn.edu.usth.hanoilens.modules.visit;
 
 import java.util.Optional;
 import java.util.UUID;
 
-/** Published application-service interface of the media module (ARCHITECTURE §6: visit reads recognitions here). */
-public interface MediaApi {
+/**
+ * Port the visit module needs to unlock a landmark: "what does this recognition result say?".
+ * It is defined here, in the module that needs it, and implemented by the media module (which owns
+ * recognition_results). media already depends on visit, so implementing this port adds no new module
+ * dependency and keeps Spring Modulith free of cycles (visit must not depend on media).
+ */
+public interface RecognitionLookup {
 
     /**
      * One landmark-recognition result and where its photo was taken.

@@ -14,8 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.DestinationRef;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.LandmarkRef;
-import vn.edu.usth.hanoilens.modules.media.MediaApi;
-import vn.edu.usth.hanoilens.modules.media.MediaApi.RecognitionRef;
+import vn.edu.usth.hanoilens.modules.visit.RecognitionLookup;
+import vn.edu.usth.hanoilens.modules.visit.RecognitionLookup.RecognitionRef;
 import vn.edu.usth.hanoilens.modules.visit.VisitEnded;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.DestinationBrief;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndVisitRequest;
@@ -54,16 +54,16 @@ public class VisitService {
     private final VisitQueryRepository queries;
     private final VisitJdbcRepository jdbc;
     private final DestinationApi destinations;
-    private final MediaApi media;
+    private final RecognitionLookup recognitions;
     private final ApplicationEventPublisher events;
 
     VisitService(VisitRepository visits, VisitQueryRepository queries, VisitJdbcRepository jdbc,
-            DestinationApi destinations, MediaApi media, ApplicationEventPublisher events) {
+            DestinationApi destinations, RecognitionLookup recognitions, ApplicationEventPublisher events) {
         this.visits = visits;
         this.queries = queries;
         this.jdbc = jdbc;
         this.destinations = destinations;
-        this.media = media;
+        this.recognitions = recognitions;
         this.events = events;
     }
 
@@ -174,7 +174,7 @@ public class VisitService {
         }
 
         // Another user's recognition is indistinguishable from a missing one (BOLA, TM-4.1).
-        RecognitionRef recognition = media.findRecognition(recognitionId)
+        RecognitionRef recognition = recognitions.findRecognition(recognitionId)
                 .filter(r -> r.userId().equals(userId))
                 .orElseThrow(() -> ApiException.notFound("Recognition not found."));
         if (!recognition.recognized() || !landmark.id().equals(recognition.landmarkId())
