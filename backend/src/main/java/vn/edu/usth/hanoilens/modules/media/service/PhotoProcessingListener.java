@@ -27,7 +27,7 @@ import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
 )
 public class PhotoProcessingListener {
 
-    public static final String CODE_PROCESSING_ERROR = "PROCESSING_ERROR";
+    public static final String CODE_PROCESSING_FAILED = PhotoUploadValidationListener.CODE_PROCESSING_FAILED;
 
     private static final Logger log = LoggerFactory.getLogger(PhotoProcessingListener.class);
 
@@ -54,6 +54,11 @@ public class PhotoProcessingListener {
             return;
         }
 
+        String thumbKey = buildDerivedKey(event.userId().toString(), event.photoId().toString(), "thumb.jpg");
+        String previewKey = buildDerivedKey(event.userId().toString(), event.photoId().toString(), "preview.jpg");
+        boolean thumbUploaded = false;
+        boolean previewUploaded = false;
+
         try {
             Optional<byte[]> originalBytes = storageAdapter.getObjectBytes(
                     event.objectKey(), mediaProperties.getMaxFileBytes());
@@ -68,11 +73,10 @@ public class PhotoProcessingListener {
             ProcessedVariants variants = processingService.process(
                     originalBytes.get(), event.detectedContentType());
 
-            String thumbKey = buildDerivedKey(event.userId().toString(), event.photoId().toString(), "thumb.jpg");
-            String previewKey = buildDerivedKey(event.userId().toString(), event.photoId().toString(), "preview.jpg");
-
             storageAdapter.putObjectBytes(thumbKey, variants.thumbnailBytes(), variants.outputContentType());
+            thumbUploaded = true;
             storageAdapter.putObjectBytes(previewKey, variants.previewBytes(), variants.outputContentType());
+            previewUploaded = true;
 
             stateService.markReady(
                     event.photoId(),
@@ -81,13 +85,34 @@ public class PhotoProcessingListener {
                     Instant.now()
             );
         } catch (ImageValidationException ex) {
+            cleanupPartialDerivedObjects(event.photoId(), thumbKey, thumbUploaded, previewKey, previewUploaded);
             stateService.markFailed(event.photoId(), ex.getErrorCode(), Instant.now());
             log.warn("Async photo processing rejected: photoId={} errorCode={}",
                     event.photoId(), ex.getErrorCode());
         } catch (RuntimeException ex) {
-            stateService.markFailed(event.photoId(), CODE_PROCESSING_ERROR, Instant.now());
+            cleanupPartialDerivedObjects(event.photoId(), thumbKey, thumbUploaded, previewKey, previewUploaded);
+            stateService.markFailed(event.photoId(), CODE_PROCESSING_FAILED, Instant.now());
             log.error("Async photo processing failed: photoId={} errorCode={} exception={}",
-                    event.photoId(), CODE_PROCESSING_ERROR, ex.getClass().getSimpleName());
+                    event.photoId(), CODE_PROCESSING_FAILED, ex.getClass().getSimpleName());
+        }
+    }
+
+    private void cleanupPartialDerivedObjects(
+            java.util.UUID photoId, String thumbKey, boolean thumbUploaded, String previewKey, boolean previewUploaded) {
+        if (thumbUploaded) {
+            bestEffortDelete(photoId, thumbKey);
+        }
+        if (previewUploaded) {
+            bestEffortDelete(photoId, previewKey);
+        }
+    }
+
+    private void bestEffortDelete(java.util.UUID photoId, String key) {
+        try {
+            storageAdapter.deleteObject(key);
+        } catch (RuntimeException cleanupEx) {
+            log.warn("Best-effort cleanup of partial derived object failed: photoId={} exception={}",
+                    photoId, cleanupEx.getClass().getSimpleName());
         }
     }
 

@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -79,6 +78,12 @@ class PhotoProcessingIntegrationTest extends IntegrationTestBase {
                 .thenReturn("http://localhost:9000/presigned-put-url");
         when(storageAdapter.getStorageUri(any()))
                 .thenAnswer(inv -> "s3://hanoilens-media/" + inv.getArgument(0));
+        when(storageAdapter.toPresignedGetUrl(any(), any(Duration.class)))
+                .thenAnswer(inv -> {
+                    String uri = inv.getArgument(0);
+                    String suffix = uri.endsWith("thumb.jpg") ? "thumb" : "preview";
+                    return "http://localhost:9000/signed-get/" + suffix + "?X-Amz-Signature=mock";
+                });
         doAnswer(inv -> {
             String key = inv.getArgument(0);
             byte[] data = inv.getArgument(1);
@@ -106,8 +111,15 @@ class PhotoProcessingIntegrationTest extends IntegrationTestBase {
         JsonNode finalPhoto = awaitTerminalPhotoStatus(token, photoId, Duration.ofSeconds(10));
         assertThat(finalPhoto.get("status").asText()).isEqualTo("READY");
         assertThat(finalPhoto.get("processedAt").asText()).isNotBlank();
-        assertThat(finalPhoto.get("thumbnailAssetUrl").asText()).contains("/derived/" + photoId + "/thumb.jpg");
-        assertThat(finalPhoto.get("previewAssetUrl").asText()).contains("/derived/" + photoId + "/preview.jpg");
+        // API must return short-lived HTTP(S) signed read URLs, never raw internal s3:// URIs
+        assertThat(finalPhoto.get("thumbnailAssetUrl").asText())
+                .startsWith("http://")
+                .doesNotStartWith("s3://")
+                .contains("X-Amz-Signature=");
+        assertThat(finalPhoto.get("previewAssetUrl").asText())
+                .startsWith("http://")
+                .doesNotStartWith("s3://")
+                .contains("X-Amz-Signature=");
         assertThat(finalPhoto.has("errorCode")).isFalse();
 
         Map<String, Object> row = jdbc.queryForMap(
@@ -171,8 +183,8 @@ class PhotoProcessingIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("T24 Async Flow: Unexpected storage write error marks photo FAILED with safe PROCESSING_ERROR code")
-    void asyncStorageWriteFailure_marksPhotoFailedWithProcessingError() throws Exception {
+    @DisplayName("T24 Async Flow: Preview upload failure cleans up uploaded thumb.jpg and marks photo FAILED (PROCESSING_FAILED)")
+    void asyncStorageWriteFailure_cleansUpPartialThumbAndMarksFailedWithProcessingFailed() throws Exception {
         String token = newUserToken();
         String visitId = startVisit(token);
 
@@ -183,15 +195,24 @@ class PhotoProcessingIntegrationTest extends IntegrationTestBase {
                 .checksumSHA256(SHA256_BASE64)
                 .build()));
         when(storageAdapter.getObjectBytes(any(), anyLong())).thenReturn(Optional.of(validJpeg));
-        doThrow(new RuntimeException("Simulated S3 write outage"))
-                .when(storageAdapter).putObjectBytes(any(), any(), any());
+        // Allow thumb.jpg upload to succeed, then fail on preview.jpg to verify partial cleanup
+        doAnswer(inv -> {
+            String key = inv.getArgument(0);
+            if (key.endsWith("/preview.jpg")) {
+                throw new RuntimeException("Simulated S3 preview write outage");
+            }
+            uploadedDerivedObjects.put(key, inv.getArgument(1));
+            return null;
+        }).when(storageAdapter).putObjectBytes(any(), any(), any());
 
         String photoId = createAndCompleteUpload(token, visitId, "outage.jpg", "image/jpeg", validJpeg.length);
 
         JsonNode finalPhoto = awaitTerminalPhotoStatus(token, photoId, Duration.ofSeconds(10));
         assertThat(finalPhoto.get("status").asText()).isEqualTo("FAILED");
-        assertThat(finalPhoto.get("errorCode").asText()).isEqualTo("PROCESSING_ERROR");
+        assertThat(finalPhoto.get("errorCode").asText()).isEqualTo("PROCESSING_FAILED");
         assertThat(finalPhoto.get("processedAt").asText()).isNotBlank();
+
+        verify(storageAdapter).deleteObject(org.mockito.ArgumentMatchers.endsWith("/derived/" + photoId + "/thumb.jpg"));
     }
 
     private JsonNode awaitTerminalPhotoStatus(String token, String photoId, Duration timeout) throws Exception {

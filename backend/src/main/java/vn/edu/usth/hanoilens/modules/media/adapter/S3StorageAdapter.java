@@ -21,6 +21,8 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
@@ -58,6 +60,42 @@ public class S3StorageAdapter {
 
         PresignedPutObjectRequest presigned = s3Presigner.presignPutObject(presignRequest);
         return presigned.url().toString();
+    }
+
+    public String generatePresignedGetUrl(String objectKey, Duration duration) {
+        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                .bucket(properties.getBucket())
+                .key(objectKey)
+                .build();
+
+        GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
+                .signatureDuration(duration)
+                .getObjectRequest(getObjectRequest)
+                .build();
+
+        PresignedGetObjectRequest presigned = s3Presigner.presignGetObject(presignRequest);
+        return presigned.url().toString();
+    }
+
+    public Optional<String> extractObjectKey(String storageUri) {
+        if (storageUri == null || storageUri.isBlank()) {
+            return Optional.empty();
+        }
+        String prefix = "s3://" + properties.getBucket() + "/";
+        if (!storageUri.startsWith(prefix) || storageUri.length() <= prefix.length()) {
+            return Optional.empty();
+        }
+        return Optional.of(storageUri.substring(prefix.length()));
+    }
+
+    /**
+     * Converts an internal {@code s3://<bucket>/<key>} storage URI into a short-lived presigned
+     * HTTP(S) GET URL. Returns {@code null} rather than ever exposing a raw {@code s3://} URI.
+     */
+    public String toPresignedGetUrl(String storageUri, Duration duration) {
+        return extractObjectKey(storageUri)
+                .map(key -> generatePresignedGetUrl(key, duration))
+                .orElse(null);
     }
 
     public boolean doesObjectExist(String objectKey) {

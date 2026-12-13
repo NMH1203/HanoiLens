@@ -218,8 +218,11 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
         assertThat(readyPhoto.get("id").asText()).isEqualTo(photoId);
         assertThat(readyPhoto.get("status").asText()).isEqualTo("READY");
         assertThat(readyPhoto.get("processedAt").asText()).isNotBlank();
-        assertThat(readyPhoto.get("thumbnailAssetUrl").asText()).contains("/derived/" + photoId + "/thumb.jpg");
-        assertThat(readyPhoto.get("previewAssetUrl").asText()).contains("/derived/" + photoId + "/preview.jpg");
+        String signedThumbUrl = readyPhoto.get("thumbnailAssetUrl").asText();
+        String signedPreviewUrl = readyPhoto.get("previewAssetUrl").asText();
+        // API must expose short-lived presigned HTTP GET URLs, never raw s3:// keys
+        assertThat(signedThumbUrl).startsWith("http://").doesNotStartWith("s3://").contains("X-Amz-Signature=");
+        assertThat(signedPreviewUrl).startsWith("http://").doesNotStartWith("s3://").contains("X-Amz-Signature=");
         assertThat(readyPhoto.has("errorCode")).isFalse();
 
         assertThat(validatedRecorder.events()).hasSize(1);
@@ -230,15 +233,19 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
         assertThat(validated.height()).isEqualTo(80);
         assertThat(storageAdapter.doesObjectExist(validated.objectKey())).isTrue();
 
-        // Confirm derived thumbnail and preview actually exist in live MinIO and contain zero EXIF/GPS
-        String thumbKey = "photos/" + validated.userId() + "/derived/" + photoId + "/thumb.jpg";
-        String previewKey = "photos/" + validated.userId() + "/derived/" + photoId + "/preview.jpg";
-        assertThat(storageAdapter.doesObjectExist(thumbKey)).isTrue();
-        assertThat(storageAdapter.doesObjectExist(previewKey)).isTrue();
-        byte[] storedThumb = storageAdapter.getObjectBytes(thumbKey, 5_000_000L).orElseThrow();
-        Metadata thumbMeta = ImageMetadataReader.readMetadata(new ByteArrayInputStream(storedThumb));
+        // Confirm derived thumbnail is downloadable via the presigned GET URL and contains zero EXIF/GPS
+        HttpResponse<byte[]> thumbDownload = client.send(
+                HttpRequest.newBuilder(URI.create(signedThumbUrl)).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(thumbDownload.statusCode()).isEqualTo(200);
+        Metadata thumbMeta = ImageMetadataReader.readMetadata(new ByteArrayInputStream(thumbDownload.body()));
         assertThat(thumbMeta.getDirectoriesOfType(GpsDirectory.class)).isEmpty();
         assertThat(thumbMeta.getDirectoriesOfType(ExifIFD0Directory.class)).isEmpty();
+
+        HttpResponse<byte[]> previewDownload = client.send(
+                HttpRequest.newBuilder(URI.create(signedPreviewUrl)).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(previewDownload.statusCode()).isEqualTo(200);
     }
 
     @Test

@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.io.ByteArrayInputStream;
+import java.net.URL;
+import java.time.Duration;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +28,8 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
 import vn.edu.usth.hanoilens.modules.media.service.ImageValidationException;
 
@@ -156,5 +160,22 @@ class S3StorageAdapterTest {
         assertThat(reqCaptor.getValue().bucket()).isEqualTo("hanoilens-media");
         assertThat(reqCaptor.getValue().key()).isEqualTo("photos/u/derived/p/thumb.jpg");
         assertThat(reqCaptor.getValue().contentType()).isEqualTo("image/jpeg");
+    }
+
+    @Test
+    @DisplayName("toPresignedGetUrl signs internal s3:// URI into short-lived HTTP URL and never returns raw s3://")
+    void toPresignedGetUrl_signsInternalUriAndRejectsInvalidUri() throws Exception {
+        PresignedGetObjectRequest signed = org.mockito.Mockito.mock(PresignedGetObjectRequest.class);
+        when(signed.url()).thenReturn(new URL("http://localhost:9000/hanoilens-media/photos/u/derived/p/thumb.jpg?X-Amz-Signature=abc"));
+        when(s3Presigner.presignGetObject(any(GetObjectPresignRequest.class))).thenReturn(signed);
+
+        String url = adapter.toPresignedGetUrl(
+                "s3://hanoilens-media/photos/u/derived/p/thumb.jpg", Duration.ofMinutes(10));
+
+        assertThat(url).startsWith("http://localhost:9000/");
+        assertThat(url).doesNotStartWith("s3://");
+
+        assertThat(adapter.toPresignedGetUrl("s3://other-bucket/key.jpg", Duration.ofMinutes(10))).isNull();
+        assertThat(adapter.toPresignedGetUrl(null, Duration.ofMinutes(10))).isNull();
     }
 }
