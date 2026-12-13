@@ -713,7 +713,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1191,6 +1190,9 @@ paths:
       tags: [Admin]
       operationId: adminCreateDestination
       summary: Create a draft destination
+      description: |
+        The destination is created as `DRAFT` and stays invisible to every public endpoint until it is published.
+        `409 SLUG_TAKEN` if the slug is in use. The action is written to the admin audit log.
       x-required-role: ADMIN
       x-rate-limit-group: ADMINISTRATION
       requestBody:
@@ -1207,6 +1209,7 @@ paths:
               schema: { $ref: '#/components/schemas/DestinationDetailEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -1215,6 +1218,10 @@ paths:
       tags: [Admin]
       operationId: adminUpdateDestination
       summary: Update destination content or boundary
+      description: |
+        Allowed on a `DRAFT` or `PUBLISHED` destination; a published one must keep `area`, `summary` and
+        `description` (`422 DESTINATION_INCOMPLETE` otherwise). `409 SLUG_TAKEN` if the new slug is in use.
+        The changed field names (not their values) are written to the admin audit log.
       x-required-role: ADMIN
       x-rate-limit-group: ADMINISTRATION
       parameters:
@@ -1234,6 +1241,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '500': { $ref: '#/components/responses/InternalError' }
   /admin/destinations/{id}/publish:
@@ -1241,6 +1249,10 @@ paths:
       tags: [Admin]
       operationId: adminPublishDestination
       summary: Publish a validated destination
+      description: |
+        `DRAFT` to `PUBLISHED`; only then does the destination appear in the public catalogue.
+        `422 DESTINATION_INCOMPLETE` if `area`, `summary` or `description` is missing; `409 INVALID_DESTINATION_STATE`
+        if it is already published. The action is written to the admin audit log.
       x-required-role: ADMIN
       x-rate-limit-group: ADMINISTRATION
       parameters:
@@ -1257,6 +1269,31 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  /admin/destinations/{id}/unpublish:
+    post:
+      tags: [Admin]
+      operationId: adminUnpublishDestination
+      summary: Take a published destination back to draft
+      description: |
+        `PUBLISHED` to `DRAFT`: the destination disappears from every public endpoint. Landmarks, visits and
+        arrival checks are kept, so publishing it again restores it. `409 INVALID_DESTINATION_STATE` if it is
+        not published. The action is written to the admin audit log.
+      x-required-role: ADMIN
+      x-rate-limit-group: ADMINISTRATION
+      parameters:
+        - { $ref: '#/components/parameters/AdminId' }
+      responses:
+        '200':
+          description: Unpublished.
+          headers: { X-Request-Id: { $ref: '#/components/headers/XRequestId' } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DestinationDetailEnvelope' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
   /admin/event-sources:
     post:
@@ -2140,10 +2177,6 @@ components:
         id: { type: string }
         visitId: { type: string }
         status: { $ref: '#/components/schemas/ProcessingStatus' }
-        errorCode:
-          type: string
-          nullable: true
-          description: Short machine error code present when status is FAILED (e.g. INVALID_IMAGE, TOO_LARGE, UNSUPPORTED_MEDIA_TYPE, IMAGE_DIMENSIONS_EXCEEDED).
         caption: { type: string, nullable: true }
         landmarkId: { type: string, nullable: true }
         capturedAt: { type: string, format: date-time }
@@ -2507,15 +2540,32 @@ components:
     AdminDestinationRequest:
       type: object
       additionalProperties: false
+      description: |
+        `POST` requires `slug`, `name`, `area`, `district`, `summary` and `geofence`; every other field is optional.
+        `PATCH` accepts any non-empty subset: absent fields stay unchanged, `null` clears an optional field.
+        `status`, `id` and timestamps are not writable (use the publish endpoint). `description` is required
+        before publishing, together with `area` and `summary`.
       properties:
-        slug: { type: string }
-        name: { type: string }
-        area: { $ref: '#/components/schemas/DestinationArea' }
-        district: { type: string }
-        summary: { type: string }
-        description: { type: string }
+        slug: { type: string, maxLength: 160, pattern: '^[a-z0-9]+(-[a-z0-9]+)*$' }
+        name: { type: string, maxLength: 200 }
+        area: { type: string, enum: [CENTRAL, WEST, NORTH, OUTSKIRTS] }
+        district: { type: string, maxLength: 100 }
+        summary: { type: string, maxLength: 1000 }
+        description: { type: string, maxLength: 20000, nullable: true }
+        architecture: { type: string, maxLength: 20000, nullable: true }
+        significance: { type: string, maxLength: 20000, nullable: true }
+        bestTime: { type: string, enum: [EARLY_MORNING, MORNING, AFTERNOON, LATE_AFTERNOON, EVENING], nullable: true }
         geofence: { $ref: '#/components/schemas/Geofence' }
-        estimatedMinutes: { type: integer }
+        boundary:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: |
+            Site footprint as a GeoJSON `Polygon` or `MultiPolygon` (longitude, latitude; SRID 4326). It must be a
+            valid, non-empty area (`422` otherwise); `null` clears it. The public `geofence` stays a CIRCLE.
+        openingHours: { type: object, nullable: true, additionalProperties: true, description: Free-form JSON object; null clears it. }
+        visitingWindows: { type: object, nullable: true, additionalProperties: true, description: Free-form JSON object; null clears it. }
+        estimatedMinutes: { type: integer, minimum: 1, maximum: 1440, nullable: true }
         isFeatured: { type: boolean }
     EventSourceRequest:
       type: object
