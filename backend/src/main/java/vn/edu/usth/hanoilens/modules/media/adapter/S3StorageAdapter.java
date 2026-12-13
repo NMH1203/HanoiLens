@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.ResponseInputStream;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.ChecksumMode;
 import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
@@ -20,6 +21,8 @@ import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
 import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
+import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
+import software.amazon.awssdk.services.s3.presigner.model.PresignedGetObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PresignedPutObjectRequest;
 import software.amazon.awssdk.services.s3.presigner.model.PutObjectPresignRequest;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
@@ -57,6 +60,42 @@ public class S3StorageAdapter {
 
         PresignedPutObjectRequest presigned = s3Presigner.presignPutObject(presignRequest);
         return presigned.url().toString();
+    }
+
+    public String generatePresignedGetUrl(String objectKey, Duration duration) {
+        GetObjectRequest getObjectRequest = GetObjectRequest.builder()
+                .bucket(properties.getBucket())
+                .key(objectKey)
+                .build();
+
+        GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
+                .signatureDuration(duration)
+                .getObjectRequest(getObjectRequest)
+                .build();
+
+        PresignedGetObjectRequest presigned = s3Presigner.presignGetObject(presignRequest);
+        return presigned.url().toString();
+    }
+
+    public Optional<String> extractObjectKey(String storageUri) {
+        if (storageUri == null || storageUri.isBlank()) {
+            return Optional.empty();
+        }
+        String prefix = "s3://" + properties.getBucket() + "/";
+        if (!storageUri.startsWith(prefix) || storageUri.length() <= prefix.length()) {
+            return Optional.empty();
+        }
+        return Optional.of(storageUri.substring(prefix.length()));
+    }
+
+    /**
+     * Converts an internal {@code s3://<bucket>/<key>} storage URI into a short-lived presigned
+     * HTTP(S) GET URL. Returns {@code null} rather than ever exposing a raw {@code s3://} URI.
+     */
+    public String toPresignedGetUrl(String storageUri, Duration duration) {
+        return extractObjectKey(storageUri)
+                .map(key -> generatePresignedGetUrl(key, duration))
+                .orElse(null);
     }
 
     public boolean doesObjectExist(String objectKey) {
@@ -137,6 +176,28 @@ public class S3StorageAdapter {
             throw e;
         } catch (IOException e) {
             throw new UncheckedIOException("Failed to read object bytes from S3.", e);
+        }
+    }
+
+    public void putObjectBytes(String objectKey, byte[] data, String contentType) {
+        if (objectKey == null || objectKey.isBlank()) {
+            throw new IllegalArgumentException("objectKey must not be blank.");
+        }
+        if (data == null) {
+            throw new IllegalArgumentException("data must not be null.");
+        }
+        try {
+            s3Client.putObject(
+                    PutObjectRequest.builder()
+                            .bucket(properties.getBucket())
+                            .key(objectKey)
+                            .contentType(contentType)
+                            .build(),
+                    RequestBody.fromBytes(data));
+        } catch (S3Exception e) {
+            log.warn("S3 error uploading derived object: status={} exception={}",
+                    e.statusCode(), e.getClass().getSimpleName());
+            throw e;
         }
     }
 

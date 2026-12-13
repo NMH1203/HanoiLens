@@ -6,11 +6,16 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.drew.imaging.ImageMetadataReader;
+import com.drew.metadata.Metadata;
+import com.drew.metadata.exif.ExifIFD0Directory;
+import com.drew.metadata.exif.GpsDirectory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -208,13 +213,17 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
 
         String photoId = json.readTree(completeResp).at("/data/id").asText();
 
-        // 4. Verify photo stays PROCESSING without error and PhotoValidated was emitted
-        mvc.perform(get("/v1/photos/" + photoId)
-                        .header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.id").value(photoId))
-                .andExpect(jsonPath("$.data.status").value("PROCESSING"))
-                .andExpect(jsonPath("$.data.errorCode").doesNotExist());
+        // 4. Poll GET /v1/photos/{id} until async T24 processing transitions PROCESSING -> READY
+        JsonNode readyPhoto = awaitReadyPhoto(token, photoId, java.time.Duration.ofSeconds(10));
+        assertThat(readyPhoto.get("id").asText()).isEqualTo(photoId);
+        assertThat(readyPhoto.get("status").asText()).isEqualTo("READY");
+        assertThat(readyPhoto.get("processedAt").asText()).isNotBlank();
+        String signedThumbUrl = readyPhoto.get("thumbnailAssetUrl").asText();
+        String signedPreviewUrl = readyPhoto.get("previewAssetUrl").asText();
+        // API must expose short-lived presigned HTTP GET URLs, never raw s3:// keys
+        assertThat(signedThumbUrl).startsWith("http://").doesNotStartWith("s3://").contains("X-Amz-Signature=");
+        assertThat(signedPreviewUrl).startsWith("http://").doesNotStartWith("s3://").contains("X-Amz-Signature=");
+        assertThat(readyPhoto.has("errorCode")).isFalse();
 
         assertThat(validatedRecorder.events()).hasSize(1);
         PhotoValidated validated = validatedRecorder.events().get(0);
@@ -223,6 +232,20 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
         assertThat(validated.width()).isEqualTo(100);
         assertThat(validated.height()).isEqualTo(80);
         assertThat(storageAdapter.doesObjectExist(validated.objectKey())).isTrue();
+
+        // Confirm derived thumbnail is downloadable via the presigned GET URL and contains zero EXIF/GPS
+        HttpResponse<byte[]> thumbDownload = client.send(
+                HttpRequest.newBuilder(URI.create(signedThumbUrl)).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(thumbDownload.statusCode()).isEqualTo(200);
+        Metadata thumbMeta = ImageMetadataReader.readMetadata(new ByteArrayInputStream(thumbDownload.body()));
+        assertThat(thumbMeta.getDirectoriesOfType(GpsDirectory.class)).isEmpty();
+        assertThat(thumbMeta.getDirectoriesOfType(ExifIFD0Directory.class)).isEmpty();
+
+        HttpResponse<byte[]> previewDownload = client.send(
+                HttpRequest.newBuilder(URI.create(signedPreviewUrl)).GET().build(),
+                HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(previewDownload.statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -369,6 +392,24 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
                         .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("OBJECT_NOT_FOUND"));
+    }
+
+    private JsonNode awaitReadyPhoto(String token, String photoId, java.time.Duration timeout) throws Exception {
+        Instant deadline = Instant.now().plus(timeout);
+        JsonNode latest = null;
+        while (Instant.now().isBefore(deadline)) {
+            String resp = mvc.perform(get("/v1/photos/" + photoId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            latest = json.readTree(resp).get("data");
+            String status = latest.get("status").asText();
+            if ("READY".equals(status) || "FAILED".equals(status)) {
+                return latest;
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Photo " + photoId + " did not reach READY/FAILED within " + timeout + "; last=" + latest);
     }
 
     private static byte[] createSampleJpeg(int width, int height) throws IOException {

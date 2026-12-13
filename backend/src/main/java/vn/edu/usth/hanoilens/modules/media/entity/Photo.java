@@ -130,15 +130,47 @@ public class Photo {
         return previewAssetUrl;
     }
 
+    private static final int MAX_ERROR_CODE_LENGTH = 60;
+
+    /**
+     * Transitions this photo to {@code READY} with derived variant URLs and completion timestamp.
+     * Satisfies {@code ck_photos_processing_ready} ({@code processed_at} and {@code thumbnail_asset_url} non-null).
+     */
+    public void markReady(String thumbnailAssetUrl, String previewAssetUrl, Instant processedAt) {
+        if (thumbnailAssetUrl == null || thumbnailAssetUrl.isBlank()) {
+            throw new IllegalArgumentException("thumbnailAssetUrl must not be blank.");
+        }
+        if (processedAt == null) {
+            throw new IllegalArgumentException("processedAt must not be null.");
+        }
+        this.processingStatus = STATUS_READY;
+        this.processingErrorCode = null;
+        this.thumbnailAssetUrl = thumbnailAssetUrl;
+        this.previewAssetUrl = previewAssetUrl;
+        this.processedAt = processedAt;
+    }
+
     /**
      * Transitions this photo to {@code FAILED} with a short machine-readable error code
      * (V6 {@code photos.processing_error_code}); never stores raw exception text.
      */
     public void markFailed(String errorCode) {
+        markFailed(errorCode, null);
+    }
+
+    /**
+     * Transitions this photo to {@code FAILED} with a truncated machine-readable error code
+     * and optional failure timestamp.
+     */
+    public void markFailed(String errorCode, Instant processedAt) {
         if (errorCode == null || errorCode.isBlank()) {
             throw new IllegalArgumentException("errorCode must not be blank.");
         }
+        String trimmed = errorCode.trim();
         this.processingStatus = STATUS_FAILED;
-        this.processingErrorCode = errorCode;
+        this.processingErrorCode = trimmed.length() > MAX_ERROR_CODE_LENGTH
+                ? trimmed.substring(0, MAX_ERROR_CODE_LENGTH)
+                : trimmed;
+        this.processedAt = processedAt;
     }
 }

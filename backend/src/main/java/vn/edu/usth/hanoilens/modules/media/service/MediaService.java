@@ -205,7 +205,7 @@ public class MediaService {
         return toResponse(photo);
     }
 
-    private static PhotoResponse toResponse(Photo photo) {
+    private PhotoResponse toResponse(Photo photo) {
         return new PhotoResponse(
                 photo.getId(),
                 photo.getVisitId(),
@@ -217,9 +217,16 @@ public class MediaService {
                 photo.getCapturedAt(),
                 LocationPrecision.valueOf(photo.getLocationPrecision()),
                 photo.getProcessedAt(),
-                photo.getThumbnailAssetUrl(),
-                photo.getPreviewAssetUrl()
+                signAssetUrl(photo.getThumbnailAssetUrl()),
+                signAssetUrl(photo.getPreviewAssetUrl())
         );
+    }
+
+    private String signAssetUrl(String storageUri) {
+        if (storageUri == null || storageUri.isBlank()) {
+            return null;
+        }
+        return storageAdapter.toPresignedGetUrl(storageUri, properties.getPresignedExpiryDuration());
     }
 
     private static void validateSha256(String sha256Base64) {

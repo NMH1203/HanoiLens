@@ -350,6 +350,31 @@ class MediaServiceTest {
     }
 
     @Test
+    @DisplayName("SECURITY §5: Get READY photo signs derived asset URLs and never returns raw s3:// object keys")
+    void getPhoto_readyPhotoReturnsPresignedGetUrlsNeverRawS3Uri() {
+        UUID photoId = UUID.randomUUID();
+        String thumbUri = "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/thumb.jpg";
+        String previewUri = "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/preview.jpg";
+        Photo photo = new Photo(
+                photoId, userId, visitId, destinationId, null,
+                "s3://hanoilens-media/key.jpg", Instant.now(), "DESTINATION", Photo.STATUS_PROCESSING
+        );
+        photo.markReady(thumbUri, previewUri, Instant.now());
+
+        when(photos.findByIdAndUserId(photoId, userId)).thenReturn(Optional.of(photo));
+        when(storageAdapter.toPresignedGetUrl(eq(thumbUri), any(Duration.class)))
+                .thenReturn("https://storage.example/signed-thumb?X-Amz-Signature=111");
+        when(storageAdapter.toPresignedGetUrl(eq(previewUri), any(Duration.class)))
+                .thenReturn("https://storage.example/signed-preview?X-Amz-Signature=222");
+
+        PhotoResponse response = mediaService.getPhoto(userId, photoId);
+
+        assertThat(response.status()).isEqualTo("READY");
+        assertThat(response.thumbnailAssetUrl()).startsWith("https://").doesNotContain("s3://");
+        assertThat(response.previewAssetUrl()).startsWith("https://").doesNotContain("s3://");
+    }
+
+    @Test
     @DisplayName("TM-4.1: Get photo rejects foreign photo with 404 (BOLA)")
     void getPhoto_bolaRejected_whenNotOwned() {
         UUID photoId = UUID.randomUUID();
