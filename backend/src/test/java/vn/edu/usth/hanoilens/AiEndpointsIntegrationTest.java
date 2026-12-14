@@ -168,7 +168,8 @@ class AiEndpointsIntegrationTest extends IntegrationTestBase {
                                 + Instant.now() + "\"}"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        String arrivalCheckId = objectMapper.readTree(arrivalResp).path("data").path("arrivalCheckId").asText();
+        String arrivalCheckId = objectMapper.readTree(arrivalResp).path("data").path("id").asText();
+        assertThat(arrivalCheckId).isNotBlank();
 
         String visitResp = mvc.perform(post("/v1/visits")
                         .header("Authorization", "Bearer " + explorer.token())
