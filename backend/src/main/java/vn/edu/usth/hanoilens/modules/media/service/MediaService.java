@@ -1,23 +1,39 @@
 package vn.edu.usth.hanoilens.modules.media.service;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
+import vn.edu.usth.hanoilens.modules.destination.DestinationApi.GeoPosition;
+import vn.edu.usth.hanoilens.modules.destination.DestinationApi.LandmarkRef;
+import vn.edu.usth.hanoilens.modules.destination.DestinationApi.PlaceRef;
 import vn.edu.usth.hanoilens.modules.media.PhotoUploaded;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CompleteUploadRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CreateUploadRequest;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.GeoPointDto;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoResponse;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoVariantResponse;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.UpdatePhotoRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.UploadSessionResponse;
 import vn.edu.usth.hanoilens.modules.media.entity.Photo;
 import vn.edu.usth.hanoilens.modules.media.entity.UploadSession;
@@ -26,30 +42,43 @@ import vn.edu.usth.hanoilens.modules.media.repository.UploadSessionRepository;
 import vn.edu.usth.hanoilens.modules.visit.VisitApi;
 import vn.edu.usth.hanoilens.modules.visit.VisitApi.VisitRef;
 import vn.edu.usth.hanoilens.shared.ApiException;
+import vn.edu.usth.hanoilens.shared.Cursors;
 import vn.edu.usth.hanoilens.shared.Ids;
 import vn.edu.usth.hanoilens.shared.LocationPrecision;
+import vn.edu.usth.hanoilens.shared.PagedResponse;
 
 @Service
 @Transactional
 public class MediaService {
 
     private final VisitApi visitApi;
+    private final DestinationApi destinationApi;
     private final UploadSessionRepository uploadSessions;
     private final PhotoRepository photos;
     private final S3StorageAdapter storageAdapter;
     private final S3Properties properties;
     private final MediaProperties mediaProperties;
+    private final PhotoLocationPolicy locationPolicy;
     private final ApplicationEventPublisher events;
 
-    public MediaService(VisitApi visitApi, UploadSessionRepository uploadSessions,
-            PhotoRepository photos, S3StorageAdapter storageAdapter,
-            S3Properties properties, MediaProperties mediaProperties, ApplicationEventPublisher events) {
+    public MediaService(
+            VisitApi visitApi,
+            DestinationApi destinationApi,
+            UploadSessionRepository uploadSessions,
+            PhotoRepository photos,
+            S3StorageAdapter storageAdapter,
+            S3Properties properties,
+            MediaProperties mediaProperties,
+            PhotoLocationPolicy locationPolicy,
+            ApplicationEventPublisher events) {
         this.visitApi = visitApi;
+        this.destinationApi = destinationApi;
         this.uploadSessions = uploadSessions;
         this.photos = photos;
         this.storageAdapter = storageAdapter;
         this.properties = properties;
         this.mediaProperties = mediaProperties;
+        this.locationPolicy = locationPolicy;
         this.events = events;
     }
 
@@ -205,7 +234,175 @@ public class MediaService {
         return toResponse(photo);
     }
 
+    @Transactional(readOnly = true)
+    public PagedResponse<PhotoResponse> listVisitPhotos(
+            UUID userId, UUID visitId, String cursor, Integer requestedLimit) {
+        visitApi.findOwnedVisit(userId, visitId)
+                .orElseThrow(() -> ApiException.notFound("Visit not found."));
+
+        int limit = Cursors.limit(requestedLimit);
+        Cursors.Keyset keyset = Cursors.decodeKeyset(cursor);
+        Pageable pageable = PageRequest.of(0, limit + 1);
+
+        List<Photo> rows = keyset == null
+                ? photos.findFirstPageByVisitIdAndUserId(visitId, userId, pageable)
+                : photos.findPageAfterCursorByVisitIdAndUserId(visitId, userId, keyset.at(), keyset.id(), pageable);
+
+        boolean hasMore = rows.size() > limit;
+        List<Photo> pageItems = hasMore ? rows.subList(0, limit) : rows;
+        String nextCursor = hasMore
+                ? Cursors.encodeKeyset(
+                        pageItems.get(pageItems.size() - 1).getCapturedAt(),
+                        pageItems.get(pageItems.size() - 1).getId())
+                : null;
+
+        List<PhotoResponse> mapped = toResponses(pageItems);
+        return PagedResponse.of(mapped, nextCursor);
+    }
+
+    public PhotoResponse updatePhoto(UUID userId, UUID photoId, UpdatePhotoRequest request) {
+        Photo photo = photos.findByIdAndUserId(photoId, userId)
+                .orElseThrow(() -> ApiException.notFound("Photo not found."));
+
+        if (request == null || !request.hasAnyField()) {
+            throw ApiException.unprocessable("VALIDATION_ERROR", "At least one editable field must be provided.");
+        }
+
+        if (request.isLocationPrecisionProvided()) {
+            LocationPrecision requested = request.getLocationPrecision();
+            if (requested == null) {
+                throw ApiException.invalidField("locationPrecision", "must not be null");
+            }
+            LocationPrecision current = LocationPrecision.valueOf(photo.getLocationPrecision());
+            if (locationPolicy.isMorePreciseThan(requested, current)) {
+                throw ApiException.unprocessable("PRECISION_ESCALATION",
+                        "locationPrecision cannot exceed the photo's permitted location precision.");
+            }
+            visitApi.findOwnedVisit(userId, photo.getVisitId())
+                    .map(VisitRef::locationPrecision)
+                    .filter(Objects::nonNull)
+                    .map(LocationPrecision::valueOf)
+                    .ifPresent(visitPrecision -> {
+                        if (locationPolicy.isMorePreciseThan(requested, visitPrecision)) {
+                            throw ApiException.unprocessable("PRECISION_ESCALATION",
+                                    "locationPrecision cannot exceed the visit's permitted location precision.");
+                        }
+                    });
+            photo.updateLocationPrecision(requested.name());
+        }
+
+        if (request.isLandmarkIdProvided()) {
+            UUID requestedLandmarkId = request.getLandmarkId();
+            if (requestedLandmarkId == null) {
+                photo.updateLandmarkId(null);
+            } else {
+                LandmarkRef landmark = destinationApi.findLandmark(requestedLandmarkId)
+                        .orElseThrow(() -> ApiException.invalidField("landmarkId", "Landmark does not exist."));
+                if (!landmark.destinationId().equals(photo.getDestinationId())) {
+                    throw ApiException.invalidField("landmarkId",
+                            "Landmark does not belong to this photo's destination.");
+                }
+                photo.updateLandmarkId(landmark.id());
+            }
+        }
+
+        if (request.isCaptionProvided()) {
+            String caption = request.getCaption();
+            photo.updateCaption(caption == null ? null : caption.trim());
+        }
+
+        if (request.isTechniqueTagsProvided()) {
+            List<String> rawTags = request.getTechniqueTags();
+            if (rawTags == null) {
+                throw ApiException.invalidField("techniqueTags", "must not be null");
+            }
+            Set<String> normalized = new LinkedHashSet<>();
+            for (String tag : rawTags) {
+                if (tag != null && !tag.isBlank()) {
+                    normalized.add(tag.trim());
+                }
+            }
+            photo.updateTechniqueTags(new ArrayList<>(normalized));
+        }
+
+        photos.save(photo);
+        return toResponse(photo);
+    }
+
+    public void deletePhoto(UUID userId, UUID photoId) {
+        Photo photo = photos.findByIdAndUserId(photoId, userId)
+                .orElseThrow(() -> ApiException.notFound("Photo not found."));
+
+        List<String> urisToDelete = new ArrayList<>();
+        addIfPresent(urisToDelete, photo.getOriginalAssetUrl());
+        addIfPresent(urisToDelete, photo.getThumbnailAssetUrl());
+        addIfPresent(urisToDelete, photo.getPreviewAssetUrl());
+
+        photos.delete(photo);
+        events.publishEvent(new PhotoDeleted(photoId, List.copyOf(urisToDelete)));
+    }
+
     private PhotoResponse toResponse(Photo photo) {
+        return toResponses(List.of(photo)).get(0);
+    }
+
+    private List<PhotoResponse> toResponses(List<Photo> photoList) {
+        if (photoList.isEmpty()) {
+            return List.of();
+        }
+
+        Set<UUID> destinationIdsNeedingCoords = photoList.stream()
+                .filter(p -> needsCoordinates(LocationPrecision.valueOf(p.getLocationPrecision())))
+                .map(Photo::getDestinationId)
+                .collect(Collectors.toSet());
+
+        Set<UUID> landmarkIdsNeedingCoords = photoList.stream()
+                .filter(p -> LocationPrecision.EXACT.name().equals(p.getLocationPrecision()))
+                .map(Photo::getLandmarkId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        Map<UUID, PlaceRef> placesById = destinationIdsNeedingCoords.isEmpty()
+                ? Map.of()
+                : destinationApi.findPublishedPlaces(destinationIdsNeedingCoords).stream()
+                        .collect(Collectors.toMap(PlaceRef::id, Function.identity(), (a, b) -> a));
+
+        Map<UUID, GeoPosition> landmarksById = landmarkIdsNeedingCoords.isEmpty()
+                ? Map.of()
+                : destinationApi.findLandmarkPositions(landmarkIdsNeedingCoords);
+
+        return photoList.stream()
+                .map(photo -> buildPhotoResponse(photo, placesById, landmarksById))
+                .toList();
+    }
+
+    private PhotoResponse buildPhotoResponse(
+            Photo photo,
+            Map<UUID, PlaceRef> placesById,
+            Map<UUID, GeoPosition> landmarksById) {
+        LocationPrecision precision = LocationPrecision.valueOf(photo.getLocationPrecision());
+        GeoPointDto location = locationPolicy.projectLocation(
+                precision,
+                placesById.get(photo.getDestinationId()),
+                photo.getLandmarkId() == null ? null : landmarksById.get(photo.getLandmarkId())
+        );
+
+        String signedThumbUrl = signAssetUrl(photo.getThumbnailAssetUrl());
+        String signedPreviewUrl = signAssetUrl(photo.getPreviewAssetUrl());
+
+        List<PhotoVariantResponse> variants = List.of(
+                new PhotoVariantResponse(
+                        variantId(photo.getId(), "THUMBNAIL"),
+                        "THUMBNAIL",
+                        signedThumbUrl != null ? Photo.STATUS_READY : photo.getProcessingStatus(),
+                        signedThumbUrl),
+                new PhotoVariantResponse(
+                        variantId(photo.getId(), "PREVIEW"),
+                        "PREVIEW",
+                        signedPreviewUrl != null ? Photo.STATUS_READY : photo.getProcessingStatus(),
+                        signedPreviewUrl)
+        );
+
         return new PhotoResponse(
                 photo.getId(),
                 photo.getVisitId(),
@@ -215,10 +412,13 @@ public class MediaService {
                 photo.getProcessingErrorCode(),
                 photo.getCaption(),
                 photo.getCapturedAt(),
-                LocationPrecision.valueOf(photo.getLocationPrecision()),
+                precision,
+                location,
+                photo.getTechniqueTags(),
+                variants,
                 photo.getProcessedAt(),
-                signAssetUrl(photo.getThumbnailAssetUrl()),
-                signAssetUrl(photo.getPreviewAssetUrl())
+                signedThumbUrl,
+                signedPreviewUrl
         );
     }
 
@@ -227,6 +427,20 @@ public class MediaService {
             return null;
         }
         return storageAdapter.toPresignedGetUrl(storageUri, properties.getPresignedExpiryDuration());
+    }
+
+    private static boolean needsCoordinates(LocationPrecision precision) {
+        return precision == LocationPrecision.APPROXIMATE || precision == LocationPrecision.EXACT;
+    }
+
+    private static UUID variantId(UUID photoId, String kind) {
+        return UUID.nameUUIDFromBytes((photoId + ":" + kind).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void addIfPresent(List<String> target, String value) {
+        if (value != null && !value.isBlank()) {
+            target.add(value);
+        }
     }
 
     private static void validateSha256(String sha256Base64) {

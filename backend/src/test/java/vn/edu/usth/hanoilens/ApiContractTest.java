@@ -1,6 +1,7 @@
 package vn.edu.usth.hanoilens;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -9,15 +10,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
+import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultMatcher;
+import vn.edu.usth.hanoilens.shared.Ids;
 
 /**
  * Contract tests: validates live MockMvc responses across Nearby Destinations,
@@ -33,6 +37,9 @@ class ApiContractTest extends IntegrationTestBase {
 
     @Autowired
     ObjectMapper objectMapper;
+
+    @Autowired
+    JdbcTemplate jdbc;
 
     // ---- 1. Nearby Destinations & Public Events ----------------------------------------------------
 
@@ -163,5 +170,102 @@ class ApiContractTest extends IntegrationTestBase {
         mvc.perform(get("/v1/admin/event-imports/" + UUID.randomUUID()))
                 .andExpect(status().isUnauthorized())
                 .andExpect(MATCHES_SPEC);
+    }
+
+    // ---- 4. Photo Management Lifecycle (Task T47) --------------------------------------------------
+
+    @Test
+    void photoManagementEndpointsMatchSpec() throws Exception {
+        String email = "contract-photo-" + UUID.randomUUID() + "@hanoilens.test";
+        String password = "StrongPassword123!";
+
+        MvcResult regResult = mvc.perform(post("/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email, "password", password, "displayName", "Photo Contract"))))
+                .andExpect(status().isCreated())
+                .andExpect(MATCHES_SPEC)
+                .andReturn();
+        UUID userId = UUID.fromString(
+                objectMapper.readTree(regResult.getResponse().getContentAsString()).at("/data/id").asText());
+
+        MvcResult loginResult = mvc.perform(post("/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+                .andExpect(status().isOk())
+                .andExpect(MATCHES_SPEC)
+                .andReturn();
+        String accessToken = objectMapper.readTree(loginResult.getResponse().getContentAsString())
+                .at("/data/accessToken").asText();
+
+        UUID destinationId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
+                                          status, summary, area, is_featured)
+                VALUES (?, ?, 'Contract Heritage', 'Ba Đình', 'CIRCLE', 21.0352, 105.8403, 250, 'PUBLISHED',
+                        'Contract test site.', 'CENTRAL', false)
+                """, destinationId, "contract-pht-" + destinationId);
+
+        UUID visitId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at)
+                VALUES (?, ?, ?, 'ACTIVE', 'EXACT', now())
+                """, visitId, userId, destinationId);
+
+        UUID photoId = Ids.newId();
+        Instant now = Instant.now();
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status, processed_at,
+                                    thumbnail_asset_url, preview_asset_url)
+                VALUES (?, ?, ?, ?, ?, ?, 'EXACT', 'READY', ?, ?, ?)
+                """, photoId, userId, visitId, destinationId,
+                "s3://hanoilens-media/photos/" + userId + "/2026/12/" + photoId + ".jpg",
+                Timestamp.from(now), Timestamp.from(now),
+                "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/thumb.jpg",
+                "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/preview.jpg");
+
+        // Unauthenticated (401)
+        mvc.perform(get("/v1/photos/" + photoId)).andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(get("/v1/visits/" + visitId + "/photos")).andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(patch("/v1/photos/" + photoId).contentType(MediaType.APPLICATION_JSON).content("{\"caption\":\"Hi\"}"))
+                .andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(delete("/v1/photos/" + photoId)).andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+
+        // Not Found (404)
+        UUID missingId = UUID.randomUUID();
+        mvc.perform(get("/v1/photos/" + missingId).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+        mvc.perform(get("/v1/visits/" + missingId + "/photos").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+        mvc.perform(patch("/v1/photos/" + missingId).header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"caption\":\"Hi\"}"))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+        mvc.perform(delete("/v1/photos/" + missingId).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+
+        // GET /v1/photos/{photoId} (200)
+        mvc.perform(get("/v1/photos/" + photoId).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // GET /v1/visits/{visitId}/photos (200)
+        mvc.perform(get("/v1/visits/" + visitId + "/photos").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // PATCH /v1/photos/{photoId} (200)
+        mvc.perform(patch("/v1/photos/" + photoId).header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"caption\":\"Sunrise\",\"locationPrecision\":\"DISTRICT\",\"techniqueTags\":[\"FRAMING\"]}"))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // PATCH /v1/photos/{photoId} precision escalation (422)
+        mvc.perform(patch("/v1/photos/" + photoId).header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"locationPrecision\":\"EXACT\"}"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(MATCHES_SPEC);
+
+        // DELETE /v1/photos/{photoId} (204)
+        mvc.perform(delete("/v1/photos/" + photoId).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNoContent()).andExpect(MATCHES_SPEC);
     }
 }

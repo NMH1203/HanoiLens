@@ -21,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
 import vn.edu.usth.hanoilens.modules.media.PhotoUploaded;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
@@ -45,6 +46,9 @@ class MediaServiceTest {
 
     @Mock
     private VisitApi visitApi;
+
+    @Mock
+    private DestinationApi destinationApi;
 
     @Mock
     private UploadSessionRepository uploadSessions;
@@ -72,7 +76,16 @@ class MediaServiceTest {
         properties.setBucket("hanoilens-media");
         properties.setPresignedExpiryMinutes(10);
         mediaProperties = new MediaProperties();
-        mediaService = new MediaService(visitApi, uploadSessions, photos, storageAdapter, properties, mediaProperties, events);
+        mediaService = new MediaService(
+                visitApi,
+                destinationApi,
+                uploadSessions,
+                photos,
+                storageAdapter,
+                properties,
+                mediaProperties,
+                new PhotoLocationPolicy(),
+                events);
     }
 
     @Test

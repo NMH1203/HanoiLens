@@ -2176,10 +2176,13 @@ components:
       properties:
         id: { type: string }
         visitId: { type: string }
+        destinationId: { type: string, nullable: true }
         status: { $ref: '#/components/schemas/ProcessingStatus' }
+        errorCode: { type: string, nullable: true, description: Machine-readable processing error code when status is FAILED. }
         caption: { type: string, nullable: true }
         landmarkId: { type: string, nullable: true }
         capturedAt: { type: string, format: date-time }
+        processedAt: { type: string, format: date-time, nullable: true }
         locationPrecision: { $ref: '#/components/schemas/LocationPrecision' }
         location:
           type: object
@@ -2193,6 +2196,8 @@ components:
         variants:
           type: array
           items: { $ref: '#/components/schemas/PhotoVariant' }
+        thumbnailAssetUrl: { type: string, format: uri, nullable: true, description: 'Short-lived signed GET URL for the thumbnail variant; never a raw storage key.' }
+        previewAssetUrl: { type: string, format: uri, nullable: true, description: 'Short-lived signed GET URL for the preview variant; never a raw storage key.' }
     PhotoEnvelope:
       type: object
       required: [data]
