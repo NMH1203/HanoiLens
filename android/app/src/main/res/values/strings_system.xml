@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P45 Full-screen & inline states (UI_DESIGN §7 / T55) -->
+    <string name="sys_loading_default">Đang tải nội dung…</string>
+    <string name="sys_loading_slow_hint">Vẫn đang tải… mạng có vẻ chậm.</string>
+    <string name="sys_action_cancel">Hủy</string>
+
+    <!-- N2 Offline without cache -->
+    <string name="sys_offline_title">Không có kết nối mạng</string>
+    <string name="sys_offline_body">Kiểm tra Wi-Fi hoặc dữ liệu di động rồi thử lại.</string>
+    <string name="sys_offline_open_journal">Mở Nhật ký đã lưu</string>
+
+    <!-- N5 / N6 Server timeout & HTTP 500 -->
+    <string name="sys_error_500_title">Đã có lỗi phía hệ thống</string>
+    <string name="sys_error_500_body">Hệ thống đang gặp sự cố tạm thời. Vui lòng thử lại sau ít phút.</string>
+    <string name="sys_error_request_id_format">Mã tra cứu lỗi: %1$s</string>
+    <string name="sys_error_copy_id">Sao chép mã lỗi</string>
+    <string name="sys_error_copied_toast">Đã sao chép mã lỗi vào bộ nhớ tạm.</string>
+
+    <!-- N7 HTTP 503 Maintenance -->
+    <string name="sys_maintenance_title">Hệ thống đang bảo trì</string>
+    <string name="sys_maintenance_body_minutes">Hệ thống đang bảo trì, vui lòng quay lại sau %1$d phút.</string>
+    <string name="sys_maintenance_retry_countdown">Thử lại (%1$ds)</string>
+
+    <!-- N8 HTTP 429 Rate Limit -->
+    <string name="sys_rate_limit_general">Bạn thao tác hơi nhanh, thử lại sau %1$d giây.</string>
+
+    <!-- A5 / A6 Forbidden & Not Found -->
+    <string name="sys_forbidden_403_title">Bạn không có quyền xem nội dung này</string>
+    <string name="sys_forbidden_403_body">Nội dung này yêu cầu quyền truy cập khác.</string>
+    <string name="sys_action_go_home">Về trang chủ</string>
+    <string name="sys_not_found_404_title">Không tìm thấy nội dung</string>
+    <string name="sys_not_found_404_body">Nội dung có thể đã bị xóa hoặc không còn khả dụng.</string>
+
+    <!-- P46 / A2 Blocking Session-Expired Dialog -->
+    <string name="sys_session_expired_title">Phiên đăng nhập đã hết hạn</string>
+    <string name="sys_session_expired_body">Đăng nhập lại để tiếp tục. Ảnh chưa tải lên vẫn được giữ trên máy.</string>
+    <string name="sys_session_expired_relogin">Đăng nhập lại</string>
+
+    <!-- N3 / B7 / B8 Offline Upload Queue -->
+    <string name="sys_upload_queued_offline">Ảnh đã lưu trên máy, sẽ tự tải lên khi có mạng.</string>
+    <string name="sys_upload_error_too_large">Ảnh quá lớn (tối đa 25 MB).</string>
+    <string name="sys_upload_error_unsupported_type">Chỉ hỗ trợ ảnh JPEG hoặc PNG.</string>
+
+    <!-- Dark Mode Labels -->
+    <string name="sys_theme_system">Theo hệ thống</string>
+    <string name="sys_theme_light">Sáng (Giấy dó)</string>
+    <string name="sys_theme_dark">Tối</string>
+</resources>

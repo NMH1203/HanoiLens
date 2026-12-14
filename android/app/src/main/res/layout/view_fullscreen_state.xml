@@ -1,0 +1,173 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface"
+    android:orientation="vertical">
+
+    <!-- N1 Inline offline cached banner (sticks to top when cached data is visible) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_offline_inline_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/screen_margin"
+        android:layout_marginTop="@dimen/space_3"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/warning_container"
+        app:cardCornerRadius="@dimen/radius_md"
+        app:cardElevation="0dp"
+        app:strokeWidth="0dp">
+
+        <TextView
+            android:id="@+id/tv_offline_inline_banner"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="@dimen/space_4"
+            android:paddingVertical="@dimen/space_3"
+            android:text="@string/state_offline_cached"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="@color/on_warning_container" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- L2 / L3 Skeleton + Loading container -->
+    <LinearLayout
+        android:id="@+id/layout_state_loading"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:paddingTop="@dimen/space_7"
+        android:visibility="gone">
+
+        <!-- Skeleton blocks matching Hanoi Lens card geometry -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="148dp"
+            android:background="@color/surface_container_highest" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="24dp"
+            android:layout_marginTop="@dimen/space_4"
+            android:background="@color/surface_container_highest" />
+
+        <View
+            android:layout_width="220dp"
+            android:layout_height="18dp"
+            android:layout_gravity="start"
+            android:layout_marginTop="@dimen/space_2"
+            android:background="@color/surface_container_high" />
+
+        <com.google.android.material.progressindicator.CircularProgressIndicator
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_6"
+            android:indeterminate="true" />
+
+        <TextView
+            android:id="@+id/tv_loading_hint"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:text="@string/sys_loading_default"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="@color/on_surface_variant" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_loading_cancel"
+            style="@style/Widget.HanoiLens.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            android:text="@string/sys_action_cancel"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Template T10 / P45 Full-screen State Container -->
+    <LinearLayout
+        android:id="@+id/layout_state_body"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:gravity="center"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/space_7"
+        android:visibility="gone">
+
+        <!-- Emblem badge (Hồ Gươm / Khuê Văn Các / Lock / Stamp motif) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_state_badge"
+            android:layout_width="72dp"
+            android:layout_height="72dp"
+            app:cardBackgroundColor="@color/secondary_container"
+            app:cardCornerRadius="@dimen/radius_full"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <TextView
+                android:id="@+id/tv_state_badge_glyph"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="!"
+                android:textAppearance="?attr/textAppearanceHeadlineMedium"
+                android:textColor="@color/on_secondary_container" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:id="@+id/tv_state_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_5"
+            android:gravity="center"
+            android:textAppearance="?attr/textAppearanceHeadlineSmall"
+            android:textColor="@color/on_surface" />
+
+        <TextView
+            android:id="@+id/tv_state_description"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:gravity="center"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="@color/on_surface_variant" />
+
+        <!-- N6 X-Request-Id diagnostic chip -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_state_request_id"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_4"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/surface_container_high"
+            app:cardCornerRadius="@dimen/radius_sm"
+            app:cardElevation="0dp"
+            app:strokeWidth="0dp">
+
+            <TextView
+                android:id="@+id/tv_state_request_id"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:paddingHorizontal="@dimen/space_4"
+                android:paddingVertical="@dimen/space_2"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="@color/on_surface_variant" />
+        </com.google.android.material.card.MaterialCardView>
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_state_primary"
+            style="@style/Widget.HanoiLens.Button.Large"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_6" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_state_secondary"
+            style="@style/Widget.HanoiLens.Button.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:visibility="gone" />
+    </LinearLayout>
+</LinearLayout>
