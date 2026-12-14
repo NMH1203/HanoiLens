@@ -223,7 +223,7 @@ class AiEndpointsIntegrationTest extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("recognitionId", recognitionId))))
                 .andExpect(status().isCreated())
-                .andExpect(MATCHES_SPEC);
+                .andExpect(jsonPath("$.data.landmark.id").value(landmarkId.toString()));
 
         // 5. Focused on-site RAG Q&A on the now-unlocked landmark succeeds and records conversation history
         String qaResp = mvc.perform(post("/v1/ai/qa")
