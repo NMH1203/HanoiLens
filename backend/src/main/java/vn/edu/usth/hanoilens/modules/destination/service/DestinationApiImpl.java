@@ -74,6 +74,13 @@ class DestinationApiImpl implements DestinationApi {
 
     @Override
     @Transactional(readOnly = true)
+    public List<LandmarkRef> findLandmarksByDestination(UUID destinationId) {
+        return landmarks.findByDestinationIdOrderByNameAscIdAsc(destinationId).stream()
+                .map(l -> new LandmarkRef(l.getId(), l.getDestinationId(), l.getName(), l.isCheckpoint())).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<LandmarkRef> findCheckpoints(UUID destinationId) {
         return landmarks.findByDestinationIdAndCheckpointTrue(destinationId).stream()
                 .map(l -> new LandmarkRef(l.getId(), l.getDestinationId(), l.getName(), true)).toList();

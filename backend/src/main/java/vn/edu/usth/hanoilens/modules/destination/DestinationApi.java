@@ -24,6 +24,9 @@ public interface DestinationApi {
 
     Optional<LandmarkRef> findLandmark(UUID landmarkId);
 
+    /** Every landmark belonging to a destination, ordered by name. */
+    List<LandmarkRef> findLandmarksByDestination(UUID destinationId);
+
     /** Landmarks the user must check in to complete a visit (landmarks.is_checkpoint). */
     List<LandmarkRef> findCheckpoints(UUID destinationId);
 
