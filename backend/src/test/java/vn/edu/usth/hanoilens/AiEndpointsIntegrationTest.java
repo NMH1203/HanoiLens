@@ -185,10 +185,13 @@ class AiEndpointsIntegrationTest extends IntegrationTestBase {
 
         UUID photoId = UUID.randomUUID();
         String s3Uri = "s3://hanoilens-media/originals/" + photoId + ".jpg";
+        String thumbUri = "s3://hanoilens-media/thumbnails/" + photoId + ".jpg";
+        Timestamp nowTs = Timestamp.from(Instant.now());
         jdbc.update("""
-                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url, captured_at, location_precision, processing_status)
-                VALUES (?, ?, ?, ?, ?, ?, 'DESTINATION', 'READY')
-                """, photoId, explorer.id(), visitId, VAN_MIEU_ID, s3Uri, Timestamp.from(Instant.now()));
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url, thumbnail_asset_url,
+                                    captured_at, processed_at, location_precision, processing_status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'DESTINATION', 'READY')
+                """, photoId, explorer.id(), visitId, VAN_MIEU_ID, s3Uri, thumbUri, nowTs, nowTs);
 
         when(s3Storage.extractObjectKey(s3Uri)).thenReturn(Optional.of("originals/" + photoId + ".jpg"));
         when(s3Storage.getObjectBytes(eq("originals/" + photoId + ".jpg"), anyLong())).thenReturn(Optional.of(tinyJpeg()));
