@@ -93,7 +93,7 @@
             app:popUpToInclusive="true" />
     </fragment>
 
-    <!-- P11 AI chat, heritage scope (entry point only; the chat belongs to the RAG task) -->
+    <!-- P11 / P25 AI chat (heritage preview scope and focused landmark scope) -->
     <fragment
         android:id="@+id/nav_ai_chat"
         android:name="vn.edu.usth.hanoilens.ui.ai.HistoricalRagChatFragment"
@@ -105,6 +105,48 @@
             android:name="destinationName"
             android:defaultValue=""
             app:argType="string" />
+        <argument
+            android:name="landmarkId"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="landmarkName"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="fromLandmarkInfo"
+            android:defaultValue="false"
+            app:argType="boolean" />
+    </fragment>
+
+    <!-- P23 Landmark recognition -->
+    <fragment
+        android:id="@+id/nav_landmark_recognition"
+        android:name="vn.edu.usth.hanoilens.ui.ai.LandmarkRecognitionFragment"
+        android:label="@string/ai_rec_title">
+        <argument
+            android:name="photoId"
+            app:argType="string" />
+        <action
+            android:id="@+id/action_recognition_to_landmark_info"
+            app:destination="@id/nav_landmark_info"
+            app:popUpTo="@id/nav_landmark_recognition"
+            app:popUpToInclusive="true" />
+    </fragment>
+
+    <!-- P24 Landmark info -->
+    <fragment
+        android:id="@+id/nav_landmark_info"
+        android:name="vn.edu.usth.hanoilens.ui.ai.LandmarkInfoFragment"
+        android:label="@string/ai_landmark_info_title">
+        <argument
+            android:name="landmarkId"
+            app:argType="string" />
+        <action
+            android:id="@+id/action_landmark_info_to_ai_chat"
+            app:destination="@id/nav_ai_chat" />
     </fragment>
 
     <fragment

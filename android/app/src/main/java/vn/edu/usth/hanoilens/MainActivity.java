@@ -156,16 +156,18 @@ public class MainActivity extends AppCompatActivity {
     private int tabIdFor(@NonNull NavDestination destination) {
         int id = destination.getId();
         if (id == R.id.nav_search || id == R.id.nav_heritage_list
-                || id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked) {
+                || id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked
+                || id == R.id.nav_landmark_recognition || id == R.id.nav_landmark_info) {
             return R.id.nav_explore;
         }
         return id;
     }
 
-    /** Detail screens (heritage preview, AI chat, unlocked heritage) have their own bottom action bar instead of the tab pill. */
+    /** Detail screens (heritage preview, AI chat, landmark recognition/info, unlocked heritage) have their own bottom action bar instead of the tab pill. */
     private boolean hidesBottomNav(@NonNull NavDestination destination) {
         int id = destination.getId();
-        return id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked;
+        return id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked
+                || id == R.id.nav_landmark_recognition || id == R.id.nav_landmark_info;
     }
 
     private void updateSelectedDestination(@NonNull NavDestination destination) {
