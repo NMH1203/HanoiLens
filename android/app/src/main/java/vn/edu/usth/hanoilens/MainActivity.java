@@ -22,10 +22,12 @@ import androidx.navigation.NavDestination;
 import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import vn.edu.usth.hanoilens.data.local.SessionEvents;
 import vn.edu.usth.hanoilens.location.ArrivalEvents;
 import vn.edu.usth.hanoilens.location.ArrivalProcessor;
 import vn.edu.usth.hanoilens.location.GeofenceManager;
 import vn.edu.usth.hanoilens.location.UnlockResult;
+import vn.edu.usth.hanoilens.ui.common.SessionExpiredDialogHelper;
 import vn.edu.usth.hanoilens.databinding.ActivityMainBinding;
 import vn.edu.usth.hanoilens.databinding.ItemBottomNavBinding;
 
@@ -62,6 +64,7 @@ public class MainActivity extends AppCompatActivity {
             navController.addOnDestinationChangedListener((controller, destination, arguments) ->
                     updateSelectedDestination(destination));
             observeArrivalEvents();
+            observeSessionEvents();
             handleUnlockIntent(getIntent());
         }
     }
@@ -81,6 +84,19 @@ public class MainActivity extends AppCompatActivity {
         if (GeofenceManager.getInstance(this).getActive() != null) {
             ArrivalProcessor.getInstance(this).processFromDevice(this, null);
         }
+    }
+
+    private void observeSessionEvents() {
+        SessionEvents.get().getSessionExpired().observe(this, event -> {
+            if (event == null || !Boolean.TRUE.equals(event.getContentIfNotHandled())) {
+                return;
+            }
+            SessionExpiredDialogHelper.showBlockingDialog(this, () -> {
+                if (navController != null) {
+                    navController.navigate(R.id.nav_profile);
+                }
+            });
+        });
     }
 
     /** P17 opens by itself when the arrival pipeline unlocks a heritage; B1 asks when another visit is running. */
