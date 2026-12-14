@@ -27,11 +27,15 @@ import vn.edu.usth.hanoilens.location.ArrivalEvents;
 import vn.edu.usth.hanoilens.location.ArrivalProcessor;
 import vn.edu.usth.hanoilens.location.GeofenceManager;
 import vn.edu.usth.hanoilens.location.UnlockResult;
+import vn.edu.usth.hanoilens.ui.auth.LoginActivity;
 import vn.edu.usth.hanoilens.ui.common.SessionExpiredDialogHelper;
 import vn.edu.usth.hanoilens.databinding.ActivityMainBinding;
 import vn.edu.usth.hanoilens.databinding.ItemBottomNavBinding;
 
 public class MainActivity extends AppCompatActivity {
+
+    public static final String EXTRA_INITIAL_NAV_ID =
+            "vn.edu.usth.hanoilens.extra.INITIAL_NAV_ID";
 
     private ActivityMainBinding binding;
     private ItemBottomNavBinding[] navItems;
@@ -65,6 +69,7 @@ public class MainActivity extends AppCompatActivity {
                     updateSelectedDestination(destination));
             observeArrivalEvents();
             observeSessionEvents();
+            handleInitialDestinationIntent(getIntent());
             handleUnlockIntent(getIntent());
         }
     }
@@ -91,12 +96,18 @@ public class MainActivity extends AppCompatActivity {
             if (event == null || !Boolean.TRUE.equals(event.getContentIfNotHandled())) {
                 return;
             }
-            SessionExpiredDialogHelper.showBlockingDialog(this, () -> {
-                if (navController != null) {
-                    navController.navigate(R.id.nav_profile);
-                }
-            });
+            SessionExpiredDialogHelper.showBlockingDialog(this, () ->
+                    startActivity(LoginActivity.newIntent(this, true)));
         });
+    }
+
+    private void handleInitialDestinationIntent(Intent intent) {
+        if (intent == null || navController == null) return;
+        int navId = intent.getIntExtra(EXTRA_INITIAL_NAV_ID, 0);
+        if (navId != 0) {
+            intent.removeExtra(EXTRA_INITIAL_NAV_ID);
+            navController.navigate(navId);
+        }
     }
 
     /** P17 opens by itself when the arrival pipeline unlocks a heritage; B1 asks when another visit is running. */
@@ -175,13 +186,17 @@ public class MainActivity extends AppCompatActivity {
                 || id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked) {
             return R.id.nav_explore;
         }
+        if (id == R.id.nav_privacy || id == R.id.nav_settings) {
+            return R.id.nav_profile;
+        }
         return id;
     }
 
-    /** Detail screens (heritage preview, AI chat, unlocked heritage) have their own bottom action bar instead of the tab pill. */
+    /** Detail screens (heritage preview, AI chat, unlocked heritage, privacy/settings forms) have their own top/bottom bar instead of the tab pill. */
     private boolean hidesBottomNav(@NonNull NavDestination destination) {
         int id = destination.getId();
-        return id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked;
+        return id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked
+                || id == R.id.nav_privacy || id == R.id.nav_settings;
     }
 
     private void updateSelectedDestination(@NonNull NavDestination destination) {

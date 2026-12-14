@@ -9,6 +9,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.AuthResponseDto;
+import vn.edu.usth.hanoilens.data.model.UpdateProfileRequestDto;
 import vn.edu.usth.hanoilens.data.model.UserProfileDto;
 import vn.edu.usth.hanoilens.data.repository.AuthRepository;
 import vn.edu.usth.hanoilens.data.repository.AuthRepository.AuthError;
@@ -41,7 +42,10 @@ public class AuthViewModel extends BaseViewModel {
     private final MutableLiveData<ConsumableEvent<Boolean>> loginSuccess = new MutableLiveData<>();
     private final MutableLiveData<ConsumableEvent<UserProfileDto>> registerSuccess = new MutableLiveData<>();
     private final MutableLiveData<ConsumableEvent<Boolean>> logoutSuccess = new MutableLiveData<>();
+    private final MutableLiveData<ConsumableEvent<Boolean>> profileSaved = new MutableLiveData<>();
     private final MutableLiveData<UserProfileDto> currentProfile = new MutableLiveData<>(null);
+    private final MutableLiveData<AuthRepository.StampStats> stampStats =
+            new MutableLiveData<>(new AuthRepository.StampStats(0, 0, 0));
 
     public AuthViewModel(@NonNull Application application) {
         super(application);
@@ -82,6 +86,14 @@ public class AuthViewModel extends BaseViewModel {
 
     public LiveData<UserProfileDto> getCurrentProfile() {
         return currentProfile;
+    }
+
+    public LiveData<AuthRepository.StampStats> getStampStats() {
+        return stampStats;
+    }
+
+    public LiveData<ConsumableEvent<Boolean>> getProfileSaved() {
+        return profileSaved;
     }
 
     public void clearErrors() {
@@ -210,6 +222,7 @@ public class AuthViewModel extends BaseViewModel {
             public void onSuccess(@Nullable UserProfileDto profile) {
                 isLoading.setValue(false);
                 currentProfile.setValue(profile);
+                loadStampStats();
             }
 
             @Override
@@ -217,6 +230,60 @@ public class AuthViewModel extends BaseViewModel {
                 isLoading.setValue(false);
                 if (error.getHttpStatus() == 401) {
                     currentProfile.setValue(null);
+                } else {
+                    errorMessage.setValue(formatCommonNetworkOrRateError(error));
+                }
+            }
+        });
+    }
+
+    public void loadStampStats() {
+        if (!repository.hasSession()) {
+            stampStats.setValue(new AuthRepository.StampStats(0, 0, 0));
+            return;
+        }
+        repository.fetchStampStats(new AuthRepository.CallbackResult<AuthRepository.StampStats>() {
+            @Override
+            public void onSuccess(@Nullable AuthRepository.StampStats stats) {
+                if (stats != null) {
+                    stampStats.setValue(stats);
+                }
+            }
+
+            @Override
+            public void onError(@NonNull AuthError error) {
+                // Non-blocking stat refresh
+            }
+        });
+    }
+
+    public void updateProfilePreferences(
+            @Nullable String displayName,
+            @Nullable String locale,
+            @Nullable String defaultLocationPrecision,
+            @Nullable Boolean autoJourneyAlbum) {
+        if (Boolean.TRUE.equals(isLoading.getValue())) {
+            return;
+        }
+        isLoading.setValue(true);
+        errorMessage.setValue(null);
+        UpdateProfileRequestDto patch = new UpdateProfileRequestDto(
+                displayName, locale, defaultLocationPrecision, autoJourneyAlbum);
+        repository.updateProfile(patch, new AuthRepository.CallbackResult<UserProfileDto>() {
+            @Override
+            public void onSuccess(@Nullable UserProfileDto updated) {
+                isLoading.setValue(false);
+                if (updated != null) {
+                    currentProfile.setValue(updated);
+                }
+                profileSaved.setValue(new ConsumableEvent<>(Boolean.TRUE));
+            }
+
+            @Override
+            public void onError(@NonNull AuthError error) {
+                isLoading.setValue(false);
+                if (error.getHttpStatus() == 422 && !error.getFieldErrors().isEmpty()) {
+                    applyFieldErrors(error.getFieldErrors());
                 } else {
                     errorMessage.setValue(formatCommonNetworkOrRateError(error));
                 }

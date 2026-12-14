@@ -138,15 +138,18 @@ public class RegisterActivity extends AppCompatActivity {
         });
 
         viewModel.getRegisterSuccess().observe(this, event -> {
-            if (event != null && event.getContentIfNotHandled() != null) {
+            if (event == null) return;
+            vn.edu.usth.hanoilens.data.model.UserProfileDto created = event.getContentIfNotHandled();
+            if (created != null) {
                 if (returnToCaller) {
                     setResult(Activity.RESULT_OK);
                     finish();
                     return;
                 }
-                Intent home = new Intent(this, MainActivity.class);
-                home.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                startActivity(home);
+                // UI_DESIGN §11.4 P04 -> P05: newly registered users land on the 4-step Landing page.
+                Intent landing = LandingActivity.newIntent(this, created.getDisplayName());
+                landing.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(landing);
                 finish();
             }
         });

@@ -11,20 +11,27 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.navigation.fragment.NavHostFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.Locale;
 import vn.edu.usth.hanoilens.R;
+import vn.edu.usth.hanoilens.data.local.AppDatabase;
+import vn.edu.usth.hanoilens.data.local.PendingUploadEntity;
 import vn.edu.usth.hanoilens.data.model.UserProfileDto;
+import vn.edu.usth.hanoilens.data.repository.AuthRepository;
 import vn.edu.usth.hanoilens.databinding.FragmentProfileBinding;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.viewmodel.AuthViewModel;
 
 /**
- * Profile tab fragment exposing sign-in / registration entry points and authenticated session state (T12).
+ * P41 Full Profile screen (UI_DESIGN §11.4 F / T54):
+ * avatar, display name, 4 stat tiles (heritages, landmarks, stamps, queued uploads),
+ * entries to Stamp Collection, Privacy (P42), Settings (P43), and Logout &rarr; Welcome (P02).
  */
 public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
 
     private AuthViewModel viewModel;
+    private AuthRepository.StampStats latestStats = new AuthRepository.StampStats(0, 0, 0);
 
     private final ActivityResultLauncher<Intent> authLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -50,11 +57,17 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         getBinding().btnProfileRegister.setOnClickListener(v ->
                 authLauncher.launch(RegisterActivity.newIntent(requireContext(), true)));
 
-        getBinding().btnProfileRefresh.setOnClickListener(v -> viewModel.loadProfile());
+        getBinding().cardMenuStamps.setOnClickListener(v -> showStampCollectionSummary());
+        getBinding().cardMenuPrivacy.setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.nav_privacy));
+        getBinding().cardMenuSettings.setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.nav_settings));
 
+        getBinding().btnProfileRefresh.setOnClickListener(v -> viewModel.loadProfile());
         getBinding().btnProfileLogout.setOnClickListener(v -> showLogoutConfirmation());
 
         observeViewModel();
+        observeOfflineQueueCount();
     }
 
     @Override
@@ -65,6 +78,25 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         } else {
             renderGuestState();
         }
+    }
+
+    private void observeOfflineQueueCount() {
+        AppDatabase.getDatabase(requireContext())
+                .pendingUploadDao()
+                .observeAll()
+                .observe(getViewLifecycleOwner(), list -> {
+                    if (getView() == null) return;
+                    int pending = 0;
+                    if (list != null) {
+                        for (PendingUploadEntity e : list) {
+                            if (PendingUploadEntity.STATUS_QUEUED.equals(e.getStatus())
+                                    || PendingUploadEntity.STATUS_UPLOADING.equals(e.getStatus())) {
+                                pending++;
+                            }
+                        }
+                    }
+                    getBinding().tvStatQueue.setText(String.valueOf(pending));
+                });
     }
 
     private void observeViewModel() {
@@ -95,10 +127,20 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
             }
         });
 
+        viewModel.getStampStats().observe(getViewLifecycleOwner(), stats -> {
+            if (getView() == null || stats == null) return;
+            latestStats = stats;
+            getBinding().tvStatHeritages.setText(String.valueOf(stats.getUnlockedHeritages()));
+            getBinding().tvStatLandmarks.setText(String.valueOf(stats.getUnlockedLandmarks()));
+            getBinding().tvStatStamps.setText(String.valueOf(stats.getTotalStamps()));
+        });
+
         viewModel.getLogoutSuccess().observe(getViewLifecycleOwner(), event -> {
             if (getView() == null) return;
             if (event != null && Boolean.TRUE.equals(event.getContentIfNotHandled())) {
-                renderGuestState();
+                Intent welcome = new Intent(requireContext(), WelcomeActivity.class);
+                welcome.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(welcome);
             }
         });
     }
@@ -107,6 +149,7 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         if (getView() == null) return;
         getBinding().cardGuestState.setVisibility(View.VISIBLE);
         getBinding().cardAuthenticatedState.setVisibility(View.GONE);
+        getBinding().layoutAuthenticatedActions.setVisibility(View.GONE);
         getBinding().cardProfileError.setVisibility(View.GONE);
     }
 
@@ -114,6 +157,7 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         if (getView() == null) return;
         getBinding().cardGuestState.setVisibility(View.GONE);
         getBinding().cardAuthenticatedState.setVisibility(View.VISIBLE);
+        getBinding().layoutAuthenticatedActions.setVisibility(View.VISIBLE);
 
         String displayName = profile.getDisplayName() == null || profile.getDisplayName().trim().isEmpty()
                 ? getString(R.string.app_name)
@@ -131,6 +175,18 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
                 profile.isAutoJourneyAlbum()
                         ? R.string.profile_auto_album_on
                         : R.string.profile_auto_album_off));
+    }
+
+    private void showStampCollectionSummary() {
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.profile_menu_stamps)
+                .setMessage(getString(
+                        R.string.profile_stamps_dialog_body,
+                        latestStats.getUnlockedHeritages(),
+                        latestStats.getUnlockedLandmarks(),
+                        latestStats.getTotalStamps()))
+                .setPositiveButton(R.string.action_ok, null)
+                .show();
     }
 
     private void showLogoutConfirmation() {

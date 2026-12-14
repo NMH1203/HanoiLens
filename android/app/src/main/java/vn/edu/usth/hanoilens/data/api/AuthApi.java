@@ -1,5 +1,6 @@
 package vn.edu.usth.hanoilens.data.api;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import retrofit2.Call;
 import retrofit2.http.Body;
@@ -45,4 +46,7 @@ public interface AuthApi {
 
     @PATCH("me")
     Call<ApiResponse<UserProfileDto>> updateProfile(@Body UpdateProfileRequestDto patch);
+
+    @GET("me/stamps")
+    Call<ApiResponse<JsonArray>> getMyStamps();
 }

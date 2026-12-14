@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:paddingVertical="@dimen/space_7">
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <!-- Stamp Edition Artwork Card (UI_DESIGN §12 P02 — bản tem) -->
+        <com.google.android.material.card.MaterialCardView
+            android:layout_width="240dp"
+            android:layout_height="wrap_content"
+            app:cardBackgroundColor="@color/tertiary_container"
+            app:cardCornerRadius="@dimen/radius_lg"
+            app:cardElevation="0dp"
+            app:strokeColor="@color/tertiary"
+            app:strokeWidth="2dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:orientation="vertical"
+                android:padding="@dimen/space_6">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@color/primary_container"
+                    android:paddingHorizontal="@dimen/space_3"
+                    android:paddingVertical="@dimen/space_1"
+                    android:text="@string/onboarding_stamp_postmark"
+                    android:textAppearance="?attr/textAppearanceLabelSmall"
+                    android:textColor="@color/on_primary_container" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_5"
+                    android:text="HÀ NỘI"
+                    android:textAppearance="?attr/textAppearanceDisplaySmall"
+                    android:textColor="@color/on_tertiary_container" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_2"
+                    android:text="@string/onboarding_stamp_artwork_caption"
+                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                    android:textColor="@color/on_tertiary_container" />
+            </LinearLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_7"
+            android:gravity="center"
+            android:text="@string/onboarding_welcome_title"
+            android:textAppearance="?attr/textAppearanceHeadlineMedium"
+            android:textColor="@color/on_surface" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_3"
+            android:gravity="center"
+            android:text="@string/onboarding_welcome_body"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:textColor="@color/on_surface_variant" />
+
+        <Space
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_welcome_register"
+            style="@style/Widget.HanoiLens.Button.Large"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_6"
+            android:text="@string/onboarding_welcome_create_account" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_welcome_login"
+            style="@style/Widget.HanoiLens.Button.Outlined"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/button_height_l"
+            android:layout_marginTop="@dimen/space_3"
+            android:text="@string/onboarding_welcome_have_account" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_welcome_guest"
+            style="@style/Widget.HanoiLens.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/touch_min"
+            android:layout_marginTop="@dimen/space_2"
+            android:text="@string/onboarding_welcome_browse_guest"
+            android:textColor="@color/on_surface_variant" />
+    </LinearLayout>
+</ScrollView>

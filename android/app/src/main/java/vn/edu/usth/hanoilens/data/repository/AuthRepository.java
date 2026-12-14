@@ -6,6 +6,9 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import java.io.IOException;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -285,6 +288,77 @@ public class AuthRepository {
                 callbackExecutor.execute(() -> callback.onError(AuthError.network()));
             }
         });
+    }
+
+    public static final class StampStats {
+        private final int unlockedHeritages;
+        private final int unlockedLandmarks;
+        private final int totalStamps;
+
+        public StampStats(int unlockedHeritages, int unlockedLandmarks, int totalStamps) {
+            this.unlockedHeritages = unlockedHeritages;
+            this.unlockedLandmarks = unlockedLandmarks;
+            this.totalStamps = totalStamps;
+        }
+
+        public int getUnlockedHeritages() {
+            return unlockedHeritages;
+        }
+
+        public int getUnlockedLandmarks() {
+            return unlockedLandmarks;
+        }
+
+        public int getTotalStamps() {
+            return totalStamps;
+        }
+    }
+
+    public void fetchStampStats(@NonNull CallbackResult<StampStats> callback) {
+        ioExecutor.execute(() -> {
+            try {
+                Response<ApiResponse<JsonArray>> response = authApi.getMyStamps().execute();
+                if (!response.isSuccessful() || response.body() == null || response.body().getData() == null) {
+                    AuthError err = parseError(response);
+                    callbackExecutor.execute(() -> callback.onError(err));
+                    return;
+                }
+                StampStats stats = parseStampStats(response.body().getData());
+                callbackExecutor.execute(() -> callback.onSuccess(stats));
+            } catch (IOException e) {
+                callbackExecutor.execute(() -> callback.onError(AuthError.network()));
+            }
+        });
+    }
+
+    @NonNull
+    public static StampStats parseStampStats(@Nullable JsonArray groups) {
+        if (groups == null) {
+            return new StampStats(0, 0, 0);
+        }
+        int heritages = 0;
+        int landmarks = 0;
+        for (JsonElement el : groups) {
+            if (el == null || !el.isJsonObject()) continue;
+            JsonObject group = el.getAsJsonObject();
+            if (group.has("heritageStamp") && group.get("heritageStamp").isJsonObject()) {
+                JsonObject hs = group.getAsJsonObject("heritageStamp");
+                if (hs.has("collected") && hs.get("collected").getAsBoolean()) {
+                    heritages++;
+                }
+            }
+            if (group.has("landmarkStamps") && group.get("landmarkStamps").isJsonArray()) {
+                for (JsonElement lEl : group.getAsJsonArray("landmarkStamps")) {
+                    if (lEl != null && lEl.isJsonObject()) {
+                        JsonObject ls = lEl.getAsJsonObject();
+                        if (ls.has("collected") && ls.get("collected").getAsBoolean()) {
+                            landmarks++;
+                        }
+                    }
+                }
+            }
+        }
+        return new StampStats(heritages, landmarks, heritages + landmarks);
     }
 
     @NonNull
