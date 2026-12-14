@@ -105,11 +105,16 @@ public class MediaService {
             throw ApiException.badRequest("INVALID_CAPTURED_AT", "capturedAt cannot be in the future.");
         }
 
+        LocationPrecision visitPrecision = visit.locationPrecision() != null
+                ? LocationPrecision.valueOf(visit.locationPrecision())
+                : LocationPrecision.DESTINATION;
         LocationPrecision precision = request.locationPrecision() != null
                 ? request.locationPrecision()
-                : (visit.locationPrecision() != null
-                        ? LocationPrecision.valueOf(visit.locationPrecision())
-                        : LocationPrecision.DESTINATION);
+                : visitPrecision;
+        if (locationPolicy.isMorePreciseThan(precision, visitPrecision)) {
+            throw ApiException.unprocessable("PRECISION_ESCALATION",
+                    "locationPrecision cannot exceed the visit's permitted location precision.");
+        }
 
         validateSha256(request.sha256());
 
@@ -193,6 +198,14 @@ public class MediaService {
         VisitRef visit = visitApi.findOwnedVisit(userId, session.getVisitId())
                 .orElseThrow(() -> ApiException.notFound("Visit not found."));
 
+        LocationPrecision sessionPrecision = LocationPrecision.valueOf(session.getLocationPrecision());
+        LocationPrecision visitPrecision = visit.locationPrecision() != null
+                ? LocationPrecision.valueOf(visit.locationPrecision())
+                : LocationPrecision.DESTINATION;
+        String effectivePrecision = (locationPolicy.isMorePreciseThan(sessionPrecision, visitPrecision)
+                ? visitPrecision
+                : sessionPrecision).name();
+
         UUID photoId = Ids.newId();
         String originalAssetUrl = storageAdapter.getStorageUri(session.getObjectKey());
         Photo photo = new Photo(
@@ -203,7 +216,7 @@ public class MediaService {
                 null,
                 originalAssetUrl,
                 session.getCapturedAt(),
-                session.getLocationPrecision(),
+                effectivePrecision,
                 Photo.STATUS_PROCESSING
         );
         photos.save(photo);
@@ -221,7 +234,7 @@ public class MediaService {
                 session.getContentType(),
                 session.getSizeBytes(),
                 session.getCapturedAt(),
-                session.getLocationPrecision()
+                effectivePrecision
         ));
 
         return toResponse(photo);
@@ -330,7 +343,7 @@ public class MediaService {
     }
 
     public void deletePhoto(UUID userId, UUID photoId) {
-        Photo photo = photos.findByIdAndUserId(photoId, userId)
+        Photo photo = photos.findByIdAndUserIdForUpdate(photoId, userId)
                 .orElseThrow(() -> ApiException.notFound("Photo not found."));
 
         List<String> urisToDelete = new ArrayList<>();

@@ -2,7 +2,12 @@ package vn.edu.usth.hanoilens;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -13,11 +18,21 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
+import java.security.MessageDigest;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,7 +41,9 @@ import org.springframework.boot.test.mock.mockito.SpyBean;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import vn.edu.usth.hanoilens.modules.media.PhotoValidated;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
+import vn.edu.usth.hanoilens.modules.media.service.PhotoProcessingListener;
 import vn.edu.usth.hanoilens.shared.Ids;
 
 /**
@@ -39,6 +56,7 @@ class PhotoManagementIntegrationTest extends IntegrationTestBase {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    @Autowired PhotoProcessingListener photoProcessingListener;
 
     @SpyBean S3StorageAdapter storageAdapter;
 
@@ -99,17 +117,20 @@ class PhotoManagementIntegrationTest extends IntegrationTestBase {
 
         assertThat(getResp)
                 .doesNotContain("s3://")
+                .doesNotContain("\"objectKey\"")
                 .doesNotContain("originalAssetUrl")
                 .doesNotContain("original_asset_url")
                 .doesNotContain(rawOriginalKey);
 
-        JsonNode variants = json.readTree(getResp).at("/data/variants");
+        JsonNode dataNode = json.readTree(getResp).at("/data");
+        assertShortLivedPresignedGetUrl(dataNode.get("thumbnailAssetUrl").asText());
+        assertShortLivedPresignedGetUrl(dataNode.get("previewAssetUrl").asText());
+
+        JsonNode variants = dataNode.at("/variants");
         for (JsonNode variant : variants) {
             assertThat(variant.get("kind").asText()).isIn("THUMBNAIL", "PREVIEW");
             assertThat(variant.get("status").asText()).isEqualTo("READY");
-            String url = variant.get("url").asText();
-            assertThat(url).startsWith("http://").contains("X-Amz-Signature=");
-            assertThat(extractAmzExpires(url)).isBetween(300L, 600L);
+            assertShortLivedPresignedGetUrl(variant.get("url").asText());
         }
 
         String listResp = mvc.perform(get("/v1/visits/" + visitId + "/photos")
@@ -118,8 +139,13 @@ class PhotoManagementIntegrationTest extends IntegrationTestBase {
                 .andReturn().getResponse().getContentAsString();
         assertThat(listResp)
                 .doesNotContain("s3://")
+                .doesNotContain("\"objectKey\"")
                 .doesNotContain("originalAssetUrl")
+                .doesNotContain("original_asset_url")
                 .doesNotContain(rawOriginalKey);
+        for (JsonNode variant : json.readTree(listResp).at("/data/0/variants")) {
+            assertShortLivedPresignedGetUrl(variant.get("url").asText());
+        }
     }
 
     @Test
@@ -304,6 +330,128 @@ class PhotoManagementIntegrationTest extends IntegrationTestBase {
         verify(storageAdapter).deleteObject(originalKey);
         verify(storageAdapter).deleteObject(thumbKey);
         verify(storageAdapter).deleteObject(previewKey);
+    }
+
+    @Test
+    @DisplayName("T47: POST /v1/media/uploads rejects locationPrecision finer than the visit ceiling with 422 PRECISION_ESCALATION")
+    void createUpload_rejectsPrecisionMoreDetailedThanVisitPrecision() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertVisit(owner.userId(), destinationId, "DISTRICT");
+        String sha256 = Base64.getEncoder().encodeToString(
+                MessageDigest.getInstance("SHA-256").digest("sample-jpeg-bytes".getBytes()));
+
+        // Requesting EXACT in a DISTRICT visit must be rejected with 422 PRECISION_ESCALATION
+        mvc.perform(post("/v1/media/uploads")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "visitId": "%s",
+                                  "fileName": "photo.jpg",
+                                  "contentType": "image/jpeg",
+                                  "sizeBytes": 1024,
+                                  "sha256": "%s",
+                                  "locationPrecision": "EXACT"
+                                }
+                                """.formatted(visitId, sha256)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("PRECISION_ESCALATION"));
+
+        // Equal (DISTRICT) and coarser (NONE) precisions are allowed
+        for (String allowedPrecision : new String[] {"DISTRICT", "NONE"}) {
+            mvc.perform(post("/v1/media/uploads")
+                            .header("Authorization", "Bearer " + owner.token())
+                            .header("Idempotency-Key", UUID.randomUUID().toString())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {
+                                      "visitId": "%s",
+                                      "fileName": "photo.jpg",
+                                      "contentType": "image/jpeg",
+                                      "sizeBytes": 1024,
+                                      "sha256": "%s",
+                                      "locationPrecision": "%s"
+                                    }
+                                    """.formatted(visitId, sha256, allowedPrecision)))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.data.uploadId").isNotEmpty());
+        }
+    }
+
+    @Test
+    @DisplayName("T47: DELETE /v1/photos/{id} while PROCESSING cleans up derived objects uploaded by concurrent T24 worker")
+    void deletePhoto_whileProcessing_cleansUpDerivedObjectsUploadedByConcurrentWorker() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertVisit(owner.userId(), destinationId, "DESTINATION");
+        UUID photoId = Ids.newId();
+        String originalKey = "photos/" + owner.userId() + "/2026/12/orig-" + photoId + ".jpg";
+        String originalUri = "s3://hanoilens-media/" + originalKey;
+        String thumbKey = "photos/" + owner.userId() + "/derived/" + photoId + "/thumb.jpg";
+        String previewKey = "photos/" + owner.userId() + "/derived/" + photoId + "/preview.jpg";
+
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status)
+                VALUES (?, ?, ?, ?, ?, now(), 'DESTINATION', 'PROCESSING')
+                """, photoId, owner.userId(), visitId, destinationId, originalUri);
+
+        byte[] validJpeg = createMinimalJpegBytes();
+        doReturn(Optional.of(validJpeg)).when(storageAdapter).getObjectBytes(eq(originalKey), anyLong());
+
+        CountDownLatch derivedUploadedLatch = new CountDownLatch(1);
+        CountDownLatch photoDeletedLatch = new CountDownLatch(1);
+        doNothing().when(storageAdapter).putObjectBytes(eq(thumbKey), any(byte[].class), eq("image/jpeg"));
+        doAnswer(invocation -> {
+            derivedUploadedLatch.countDown();
+            assertThat(photoDeletedLatch.await(5, TimeUnit.SECONDS)).isTrue();
+            return null;
+        }).when(storageAdapter).putObjectBytes(eq(previewKey), any(byte[].class), eq("image/jpeg"));
+
+        PhotoValidated event = new PhotoValidated(
+                photoId, Ids.newId(), owner.userId(), visitId, destinationId,
+                originalKey, "image/jpeg", 64, 48, validJpeg.length, Instant.now(), "DESTINATION");
+
+        // Trigger async T24 worker; wait until it has passed isProcessing() and uploaded both derived objects
+        photoProcessingListener.onPhotoValidated(event);
+        assertThat(derivedUploadedLatch.await(5, TimeUnit.SECONDS)).isTrue();
+
+        // Delete the photo while the worker is paused right before markReady()
+        mvc.perform(delete("/v1/photos/" + photoId)
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isNoContent());
+
+        // Resume the worker so it hits markReady(), sees 0 updated rows, and cleans up thumb & preview
+        photoDeletedLatch.countDown();
+
+        verify(storageAdapter, timeout(5000)).deleteObject(originalKey);
+        verify(storageAdapter, timeout(5000)).deleteObject(thumbKey);
+        verify(storageAdapter, timeout(5000)).deleteObject(previewKey);
+
+        mvc.perform(get("/v1/photos/" + photoId)
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isNotFound());
+    }
+
+    private static void assertShortLivedPresignedGetUrl(String url) {
+        assertThat(url)
+                .as("Derived variants must be delivered via short-lived presigned HTTP(S) GET URLs, never raw keys")
+                .startsWith("http")
+                .doesNotStartWith("s3://")
+                .contains("X-Amz-Algorithm=AWS4-HMAC-SHA256")
+                .contains("X-Amz-Signature=");
+        assertThat(extractAmzExpires(url)).isBetween(300L, 600L);
+    }
+
+    private static byte[] createMinimalJpegBytes() throws Exception {
+        BufferedImage image = new BufferedImage(64, 48, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = image.createGraphics();
+        g.setColor(Color.RED);
+        g.fillRect(0, 0, 64, 48);
+        g.dispose();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(image, "jpg", out)).isTrue();
+        return out.toByteArray();
     }
 
     private record UserSession(UUID userId, String token) {

@@ -28,14 +28,29 @@ public class PhotoProcessingStateService {
                 .orElse(false);
     }
 
+    /**
+     * Atomically transitions a photo from {@code PROCESSING} to {@code READY}.
+     *
+     * @return {@code true} if the photo still existed in {@code PROCESSING} and was transitioned
+     *         to {@code READY}; {@code false} if it was deleted or already transitioned.
+     */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markReady(UUID photoId, String thumbnailAssetUrl, String previewAssetUrl, Instant processedAt) {
-        photos.findById(photoId).ifPresent(photo -> {
-            if (Photo.STATUS_PROCESSING.equals(photo.getProcessingStatus())) {
-                photo.markReady(thumbnailAssetUrl, previewAssetUrl, processedAt);
-                photos.save(photo);
-            }
-        });
+    public boolean markReady(UUID photoId, String thumbnailAssetUrl, String previewAssetUrl, Instant processedAt) {
+        if (thumbnailAssetUrl == null || thumbnailAssetUrl.isBlank()) {
+            throw new IllegalArgumentException("thumbnailAssetUrl must not be blank.");
+        }
+        if (processedAt == null) {
+            throw new IllegalArgumentException("processedAt must not be null.");
+        }
+        int updated = photos.markReadyIfProcessing(
+                photoId,
+                Photo.STATUS_PROCESSING,
+                Photo.STATUS_READY,
+                thumbnailAssetUrl,
+                previewAssetUrl,
+                processedAt
+        );
+        return updated > 0;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
