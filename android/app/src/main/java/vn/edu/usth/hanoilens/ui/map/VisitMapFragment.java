@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import org.osmdroid.config.Configuration;
+import org.osmdroid.config.IConfigurationProvider;
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.overlay.Marker;
@@ -61,7 +62,7 @@ public class VisitMapFragment extends BaseFragment<FragmentVisitMapBinding> {
         super.onViewCreated(view, savedInstanceState);
         viewModel = new ViewModelProvider(requireParentFragment()).get(VisitViewModel.class);
 
-        Configuration config = Configuration.getInstance();
+        IConfigurationProvider config = Configuration.getInstance();
         config.setUserAgentValue(requireContext().getPackageName());
         File cache = new File(requireContext().getCacheDir(), "osmdroid");     // no storage permission needed
         config.setOsmdroidBasePath(cache);
