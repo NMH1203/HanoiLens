@@ -14,9 +14,15 @@ public class TokenManager {
     private static volatile TokenManager instance;
     private SharedPreferences securePrefs;
     private String memoryAccessToken = null;
+    private String memoryAccessTokenExpiresAt = null;
 
     private TokenManager(Context context) {
         initSecurePrefs(context);
+    }
+
+    /** Test-friendly constructor backed by an arbitrary {@link SharedPreferences} implementation. */
+    public TokenManager(SharedPreferences injectedPrefs) {
+        this.securePrefs = injectedPrefs;
     }
 
     private void initSecurePrefs(Context context) {
@@ -67,14 +73,23 @@ public class TokenManager {
     }
 
     public synchronized void saveTokens(String accessToken, String refreshToken) {
+        saveTokens(accessToken, refreshToken, null);
+    }
+
+    public synchronized void saveTokens(String accessToken, String refreshToken, String expiresAt) {
         this.memoryAccessToken = accessToken;
-        if (securePrefs != null && refreshToken != null) {
+        this.memoryAccessTokenExpiresAt = expiresAt;
+        if (securePrefs != null && refreshToken != null && !refreshToken.isEmpty()) {
             securePrefs.edit().putString(KEY_REFRESH_TOKEN, refreshToken).apply();
         }
     }
 
     public synchronized String getAccessToken() {
         return memoryAccessToken;
+    }
+
+    public synchronized String getAccessTokenExpiresAt() {
+        return memoryAccessTokenExpiresAt;
     }
 
     public synchronized String getRefreshToken() {
@@ -84,8 +99,18 @@ public class TokenManager {
         return null;
     }
 
+    public synchronized boolean hasAccessToken() {
+        return memoryAccessToken != null && !memoryAccessToken.trim().isEmpty();
+    }
+
+    public synchronized boolean hasRefreshToken() {
+        String rt = getRefreshToken();
+        return rt != null && !rt.trim().isEmpty();
+    }
+
     public synchronized void clearTokens() {
         memoryAccessToken = null;
+        memoryAccessTokenExpiresAt = null;
         if (securePrefs != null) {
             securePrefs.edit().clear().apply();
         }
