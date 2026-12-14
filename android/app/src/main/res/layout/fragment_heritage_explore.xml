@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/container_heritage_tab"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <ProgressBar
+        android:id="@+id/progress_heritage_loading"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:contentDescription="@string/visit_flow_loading"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tv_heritage_error"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/error_container"
+        android:padding="@dimen/space_4"
+        android:textColor="@color/on_error_container"
+        android:visibility="gone" />
+
+    <!-- Heritage tab bar (UI_DESIGN §11.2): replaces the bottom nav while the user is at the heritage. -->
+    <com.google.android.material.tabs.TabLayout
+        android:id="@+id/tab_heritage"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/heritage_tab_height"
+        android:background="@color/surface_container_low"
+        app:tabIndicatorColor="@color/secondary"
+        app:tabMode="fixed"
+        app:tabTextColor="@color/on_surface_variant"
+        app:tabSelectedTextColor="@color/on_surface" />
+</LinearLayout>

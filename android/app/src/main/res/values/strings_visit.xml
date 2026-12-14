@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- [Ninh] On-site heritage page and visit map (T21): P18-P27 -->
+    <string name="heritage_explore_tab_info">Thông tin</string>
+    <string name="heritage_explore_tab_map">Bản đồ</string>
+    <string name="heritage_explore_tab_camera">Camera</string>
+    <string name="heritage_explore_tab_landmarks">Địa điểm</string>
+    <string name="heritage_explore_tab_ai">Hỏi AI</string>
+    <string name="heritage_explore_ai_soon">Trợ lý AI cho di sản sẽ có ở bản cập nhật tiếp theo.</string>
+    <string name="visit_flow_loading">Đang tải chuyến đi…</string>
+    <string name="visit_flow_load_error">Không thể tải chuyến đi. Vui lòng thử lại.</string>
+    <string name="visit_flow_action_error">Không thực hiện được. Vui lòng thử lại.</string>
+    <string name="visit_flow_state_changed">Chuyến đi đã thay đổi ở nơi khác. Đã làm mới.</string>
+    <string name="visit_flow_pause">Tạm dừng</string>
+    <string name="visit_flow_finish">Kết thúc hành trình</string>
+    <string name="visit_flow_cancel">Hủy</string>
+    <string name="visit_flow_pause_title">Tạm dừng chuyến?</string>
+    <string name="visit_flow_pause_message">Tiến độ được lưu, bạn tiếp tục từ trang chủ.</string>
+    <string name="visit_flow_finish_title">Kết thúc tham quan?</string>
+    <string name="visit_flow_finish_message">Chuyến đi sẽ kết thúc và không thể tiếp tục.</string>
+    <string name="visit_flow_unlocked_progress">Đã mở khóa %1$d/%2$d công trình</string>
+    <string name="visit_flow_landmarks_empty">Di sản này chưa có công trình nào.</string>
+    <string name="visit_flow_landmark_locked">Chụp và nhận diện để mở khóa</string>
+    <string name="visit_flow_landmark_unlocked">Đã mở khóa</string>
+</resources>
