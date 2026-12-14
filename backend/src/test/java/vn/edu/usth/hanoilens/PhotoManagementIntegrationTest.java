@@ -326,10 +326,10 @@ class PhotoManagementIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", "Bearer " + owner.token()))
                 .andExpect(status().isNotFound());
 
-        // Post-commit listener must delete original, thumbnail, and preview keys
-        verify(storageAdapter).deleteObject(originalKey);
-        verify(storageAdapter).deleteObject(thumbKey);
-        verify(storageAdapter).deleteObject(previewKey);
+        // Post-commit async listener must delete original, thumbnail, and preview keys
+        verify(storageAdapter, timeout(5000)).deleteObject(originalKey);
+        verify(storageAdapter, timeout(5000)).deleteObject(thumbKey);
+        verify(storageAdapter, timeout(5000)).deleteObject(previewKey);
     }
 
     @Test

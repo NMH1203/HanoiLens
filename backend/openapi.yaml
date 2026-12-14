@@ -2216,7 +2216,7 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
-        caption: { type: string, maxLength: 280 }
+        caption: { type: string, maxLength: 280, nullable: true }
         landmarkId: { type: string, nullable: true }
         locationPrecision: { $ref: '#/components/schemas/LocationPrecision' }
         techniqueTags:
