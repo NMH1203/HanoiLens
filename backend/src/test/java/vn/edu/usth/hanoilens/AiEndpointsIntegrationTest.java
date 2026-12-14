@@ -222,7 +222,7 @@ class AiEndpointsIntegrationTest extends IntegrationTestBase {
                         .header("Authorization", "Bearer " + explorer.token())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("recognitionId", recognitionId))))
-                .andExpect(status().isOk())
+                .andExpect(status().isCreated())
                 .andExpect(MATCHES_SPEC);
 
         // 5. Focused on-site RAG Q&A on the now-unlocked landmark succeeds and records conversation history
