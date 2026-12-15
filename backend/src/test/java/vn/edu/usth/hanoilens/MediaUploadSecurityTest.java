@@ -5,6 +5,7 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -14,24 +15,35 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.drew.imaging.ImageMetadataReader;
+import com.drew.metadata.Metadata;
+import com.drew.metadata.exif.ExifIFD0Directory;
+import com.drew.metadata.exif.ExifSubIFDDirectory;
+import com.drew.metadata.exif.GpsDirectory;
+import com.drew.metadata.iptc.IptcDirectory;
+import com.drew.metadata.xmp.XmpDirectory;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -78,6 +90,12 @@ class MediaUploadSecurityTest extends IntegrationTestBase {
                 .thenReturn("http://10.0.2.2:9000/presigned-put-url");
         when(storageAdapter.getStorageUri(any()))
                 .thenAnswer(inv -> "s3://hanoilens-media/" + inv.getArgument(0));
+        when(storageAdapter.toPresignedGetUrl(any(), any(Duration.class)))
+                .thenAnswer(inv -> {
+                    String uri = inv.getArgument(0);
+                    String suffix = uri.endsWith("thumb.jpg") ? "thumb" : "preview";
+                    return "http://10.0.2.2:9000/signed-get/" + suffix + "?X-Amz-Signature=mock";
+                });
         when(storageAdapter.headObject(any())).thenReturn(Optional.of(HeadObjectResponse.builder()
                 .contentLength(4096L)
                 .contentType("image/jpeg")
@@ -489,10 +507,82 @@ class MediaUploadSecurityTest extends IntegrationTestBase {
     }
 
     @Test
-    @Disabled("Waiting for T24 thumbnail/EXIF worker: derived thumbnails and previews must strip all GPS and device serial EXIF blocks")
-    @DisplayName("Privacy (T24): Derived thumbnail/preview variants strip GPS & device EXIF metadata")
-    void derivedVariantsStripExifMetadata() {
-        // Will be enabled once T24 PhotoValidated listener renders thumbnails/previews and strips EXIF.
+    @DisplayName("Privacy (T24): Derived thumbnail/preview variants strip GPS, camera Make/Model, and serial EXIF metadata")
+    void derivedVariantsStripExifMetadata() throws Exception {
+        String token = newUserToken();
+        UUID ownerId = subjectOf(token);
+        String visitId = startVisit(token);
+
+        byte[] jpegWithSensitiveExif = createJpegWithSensitiveExif(400, 240, 6);
+        Metadata inputMeta = ImageMetadataReader.readMetadata(new ByteArrayInputStream(jpegWithSensitiveExif));
+        assertThat(inputMeta.getFirstDirectoryOfType(GpsDirectory.class)).isNotNull();
+        assertThat(inputMeta.getFirstDirectoryOfType(GpsDirectory.class).getGeoLocation()).isNotNull();
+        assertThat(inputMeta.getFirstDirectoryOfType(ExifIFD0Directory.class)
+                .getString(ExifIFD0Directory.TAG_MAKE)).isEqualTo("Apple");
+        assertThat(inputMeta.getFirstDirectoryOfType(ExifSubIFDDirectory.class)
+                .getString(ExifSubIFDDirectory.TAG_BODY_SERIAL_NUMBER)).isEqualTo("SECRET-SERIAL-999");
+
+        Map<String, byte[]> storedDerived = new ConcurrentHashMap<>();
+        doAnswer(inv -> {
+            storedDerived.put(inv.getArgument(0), inv.getArgument(1));
+            return null;
+        }).when(storageAdapter).putObjectBytes(any(), any(), any());
+        when(storageAdapter.headObject(any())).thenReturn(Optional.of(HeadObjectResponse.builder()
+                .contentLength((long) jpegWithSensitiveExif.length)
+                .contentType("image/jpeg")
+                .checksumSHA256(VALID_SHA256)
+                .build()));
+        when(storageAdapter.getObjectBytes(any(), anyLong())).thenReturn(Optional.of(jpegWithSensitiveExif));
+
+        String uploadId = createSession(token, visitId, jpegWithSensitiveExif.length);
+        String completeResp = mvc.perform(post("/v1/media/uploads/" + uploadId + "/complete")
+                        .header("Authorization", "Bearer " + token)
+                        .header("Idempotency-Key", "t24-exif-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String photoId = json.readTree(completeResp).at("/data/id").asText();
+
+        JsonNode finalPhoto = awaitReadyPhotoStatus(token, photoId, Duration.ofSeconds(10));
+        assertThat(finalPhoto.get("status").asText()).isEqualTo("READY");
+        assertThat(finalPhoto.get("thumbnailAssetUrl").asText())
+                .startsWith("http://")
+                .doesNotContain("s3://");
+        assertThat(finalPhoto.get("previewAssetUrl").asText())
+                .startsWith("http://")
+                .doesNotContain("s3://");
+        assertThat(finalPhoto.has("errorCode")).isFalse();
+
+        String thumbKey = "photos/" + ownerId + "/derived/" + photoId + "/thumb.jpg";
+        String previewKey = "photos/" + ownerId + "/derived/" + photoId + "/preview.jpg";
+        assertThat(storedDerived).containsOnlyKeys(thumbKey, previewKey);
+
+        byte[] thumbBytes = storedDerived.get(thumbKey);
+        byte[] previewBytes = storedDerived.get(previewKey);
+        assertExifAndSensitiveStringsStripped(thumbBytes);
+        assertExifAndSensitiveStringsStripped(previewBytes);
+
+        // Input 400x240 landscape with Orientation=6 must be rotated upright to portrait (height > width)
+        BufferedImage thumbImg = ImageIO.read(new ByteArrayInputStream(thumbBytes));
+        BufferedImage previewImg = ImageIO.read(new ByteArrayInputStream(previewBytes));
+        assertThat(thumbImg).isNotNull();
+        assertThat(previewImg).isNotNull();
+        assertThat(thumbImg.getHeight()).isGreaterThan(thumbImg.getWidth());
+        assertThat(previewImg.getHeight()).isGreaterThan(previewImg.getWidth());
+
+        // Original asset remains immutable under separate key in DB while derived keys point elsewhere
+        Map<String, Object> dbRow = jdbc.queryForMap(
+                "SELECT original_asset_url, thumbnail_asset_url, preview_asset_url FROM photos WHERE id = ?",
+                UUID.fromString(photoId));
+        assertThat((String) dbRow.get("thumbnail_asset_url"))
+                .endsWith(thumbKey)
+                .isNotEqualTo(dbRow.get("original_asset_url"));
+        assertThat((String) dbRow.get("preview_asset_url"))
+                .endsWith(previewKey)
+                .isNotEqualTo(dbRow.get("original_asset_url"));
+
+        verify(storageAdapter, never()).deleteObject(any());
     }
 
     // =========================================================================
@@ -952,5 +1042,99 @@ class MediaUploadSecurityTest extends IntegrationTestBase {
         png.put(dataBytes);
         png.putInt((int) crc.getValue());
         return png.array();
+    }
+
+    private JsonNode awaitReadyPhotoStatus(String token, String photoId, Duration timeout) throws Exception {
+        Instant deadline = Instant.now().plus(timeout);
+        JsonNode latest = null;
+        while (Instant.now().isBefore(deadline)) {
+            String resp = mvc.perform(get("/v1/photos/" + photoId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            latest = json.readTree(resp).get("data");
+            String status = latest.get("status").asText();
+            if ("READY".equals(status) || "FAILED".equals(status)) {
+                return latest;
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("Photo " + photoId + " did not reach READY/FAILED within " + timeout + "; last=" + latest);
+    }
+
+    private static void assertExifAndSensitiveStringsStripped(byte[] jpegBytes) throws Exception {
+        Metadata metadata = ImageMetadataReader.readMetadata(new ByteArrayInputStream(jpegBytes));
+        assertThat(metadata.getDirectoriesOfType(GpsDirectory.class)).isEmpty();
+        assertThat(metadata.getDirectoriesOfType(ExifIFD0Directory.class)).isEmpty();
+        assertThat(metadata.getDirectoriesOfType(ExifSubIFDDirectory.class)).isEmpty();
+        assertThat(metadata.getDirectoriesOfType(XmpDirectory.class)).isEmpty();
+        assertThat(metadata.getDirectoriesOfType(IptcDirectory.class)).isEmpty();
+
+        String rawAscii = new String(jpegBytes, StandardCharsets.ISO_8859_1);
+        assertThat(rawAscii)
+                .doesNotContain("Apple")
+                .doesNotContain("iPhone 15 Pro")
+                .doesNotContain("SECRET-SERIAL-999")
+                .doesNotContain("Exif\0\0");
+    }
+
+    private static byte[] createJpegWithSensitiveExif(int width, int height, int orientation) throws IOException {
+        byte[] rawJpeg = createSampleJpegBytes(width, height);
+
+        byte[] make = "Apple\0".getBytes(StandardCharsets.US_ASCII);
+        byte[] model = "iPhone 15 Pro\0".getBytes(StandardCharsets.US_ASCII);
+        byte[] serial = "SECRET-SERIAL-999\0".getBytes(StandardCharsets.US_ASCII);
+
+        int ifd0Offset = 8;
+        int exifSubIfdOffset = ifd0Offset + (2 + 5 * 12 + 4);
+        int gpsIfdOffset = exifSubIfdOffset + (2 + 12 + 4);
+        int makeOffset = gpsIfdOffset + (2 + 4 * 12 + 4);
+        int modelOffset = makeOffset + make.length;
+        int serialOffset = modelOffset + model.length;
+        int gpsLatOffset = serialOffset + serial.length;
+        int gpsLonOffset = gpsLatOffset + 24;
+
+        ByteBuffer tiff = ByteBuffer.allocate(gpsLonOffset + 24).order(ByteOrder.BIG_ENDIAN);
+        tiff.put((byte) 'M').put((byte) 'M').putShort((short) 42).putInt(ifd0Offset);
+        tiff.putShort((short) 5);
+        putIfdEntry(tiff, 0x010F, 2, make.length, makeOffset);
+        putIfdEntry(tiff, 0x0110, 2, model.length, modelOffset);
+        putIfdEntry(tiff, 0x0112, 3, 1, (orientation & 0xFFFF) << 16);
+        putIfdEntry(tiff, 0x8769, 4, 1, exifSubIfdOffset);
+        putIfdEntry(tiff, 0x8825, 4, 1, gpsIfdOffset);
+        tiff.putInt(0);
+
+        tiff.putShort((short) 1);
+        putIfdEntry(tiff, 0xA431, 2, serial.length, serialOffset);
+        tiff.putInt(0);
+
+        tiff.putShort((short) 4);
+        putIfdEntry(tiff, 0x0001, 2, 2, ('N' << 24));
+        putIfdEntry(tiff, 0x0002, 5, 3, gpsLatOffset);
+        putIfdEntry(tiff, 0x0003, 2, 2, ('E' << 24));
+        putIfdEntry(tiff, 0x0004, 5, 3, gpsLonOffset);
+        tiff.putInt(0);
+
+        tiff.put(make).put(model).put(serial);
+        tiff.putInt(21).putInt(1).putInt(1).putInt(1).putInt(4260).putInt(100);
+        tiff.putInt(105).putInt(1).putInt(50).putInt(1).putInt(790).putInt(100);
+
+        byte[] tiffBytes = tiff.array();
+        byte[] exifHeader = {'E', 'x', 'i', 'f', 0x00, 0x00};
+        ByteBuffer app1 = ByteBuffer.allocate(4 + exifHeader.length + tiffBytes.length).order(ByteOrder.BIG_ENDIAN);
+        app1.put((byte) 0xFF).put((byte) 0xE1)
+                .putShort((short) (2 + exifHeader.length + tiffBytes.length))
+                .put(exifHeader)
+                .put(tiffBytes);
+
+        ByteArrayOutputStream combined = new ByteArrayOutputStream(rawJpeg.length + app1.capacity());
+        combined.write(rawJpeg, 0, 2);
+        combined.write(app1.array());
+        combined.write(rawJpeg, 2, rawJpeg.length - 2);
+        return combined.toByteArray();
+    }
+
+    private static void putIfdEntry(ByteBuffer buf, int tag, int type, int count, int val) {
+        buf.putShort((short) tag).putShort((short) type).putInt(count).putInt(val);
     }
 }
