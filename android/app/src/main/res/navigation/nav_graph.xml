@@ -133,5 +133,21 @@
         android:name="vn.edu.usth.hanoilens.ui.explore.HeritageExploreFragment"
         android:label="@string/nav_explore" />
 
+        <!-- Events (T30): P12 list, P13 detail (argument eventId), P14 memory page (argument eventId). -->
+    <fragment
+        android:id="@+id/nav_events"
+        android:name="vn.edu.usth.hanoilens.ui.events.EventFeedFragment"
+        android:label="@string/nav_events" />
+
+    <fragment
+        android:id="@+id/nav_event_detail"
+        android:name="vn.edu.usth.hanoilens.ui.events.EventDetailFragment"
+        android:label="@string/nav_events" />
+
+    <fragment
+        android:id="@+id/nav_event_memory"
+        android:name="vn.edu.usth.hanoilens.ui.events.EventMemoryFragment"
+        android:label="@string/nav_events" />
+
     
 </navigation>

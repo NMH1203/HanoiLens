@@ -69,6 +69,14 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
+        <!-- Upcoming events strip (T30). Hides itself when there is nothing to show. -->
+    <androidx.fragment.app.FragmentContainerView
+        android:id="@+id/container_events_section"
+        android:name="vn.edu.usth.hanoilens.ui.events.EventsSectionFragment"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_7" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
