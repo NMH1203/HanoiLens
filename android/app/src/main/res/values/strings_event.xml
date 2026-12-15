@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- [Ninh] Sự kiện (T30): P12 danh sách, P13 chi tiết, P14 kỷ niệm sự kiện, khối trên Explore Hanoi -->
+    <string name="evt_loading">Đang tải sự kiện…</string>
+    <string name="evt_load_error">Không thể tải sự kiện. Vui lòng thử lại.</string>
+    <string name="evt_network_error">Không có kết nối mạng. Kiểm tra mạng rồi thử lại.</string>
+    <string name="evt_gone">Sự kiện này không còn hiển thị.</string>
+    <string name="evt_retry">Thử lại</string>
+    <string name="evt_back">Quay lại</string>
+    <string name="evt_empty">Chưa có sự kiện nào trong 30 ngày tới.</string>
+    <string name="evt_section_title">Sự kiện sắp diễn ra</string>
+    <string name="evt_see_all">Xem tất cả</string>
+
+    <string name="evt_phase_scheduled">Sắp diễn ra</string>
+    <string name="evt_phase_ongoing">Đang diễn ra</string>
+    <string name="evt_phase_ended">Đã kết thúc</string>
+    <string name="evt_venue_unknown">Chưa rõ địa điểm</string>
+    <string name="evt_no_description">Chưa có mô tả cho sự kiện này.</string>
+    <string name="evt_source_unknown">Chưa rõ nguồn sự kiện.</string>
+    <string name="evt_source_line">Nguồn: %1$s · kiểm tra ngày %2$s</string>
+    <string name="evt_open_source">Mở trang nguồn</string>
+    <string name="evt_no_browser">Không tìm thấy ứng dụng để mở liên kết.</string>
+    <string name="evt_directions">Chỉ đường</string>
+    <string name="evt_view_heritage">Xem di sản</string>
+    <string name="evt_create_memory">Tạo kỷ niệm sự kiện</string>
+    <string name="evt_ended_note">Sự kiện đã kết thúc, không thể tạo kỷ niệm mới.</string>
+    <string name="evt_capture">Chụp ảnh</string>
+    <string name="evt_memory_note">Ảnh tự lưu vào Nhật ký.</string>
+    <string name="evt_memory_empty">Chưa có ảnh nào ở sự kiện này.</string>
+</resources>
