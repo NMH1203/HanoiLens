@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <org.osmdroid.views.MapView
+        android:id="@+id/map_visit"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <!-- Fixed action bar (UI_DESIGN P19): Pause = outlined, Finish = filled and wider. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_container_low"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/space_5"
+        android:paddingTop="@dimen/space_4"
+        android:paddingEnd="@dimen/space_5"
+        android:paddingBottom="@dimen/space_4">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_visit_pause"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/button_height_l"
+            android:layout_marginEnd="@dimen/space_3"
+            android:layout_weight="1"
+            android:text="@string/visit_flow_pause" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_visit_finish_here"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/button_height_l"
+            android:layout_weight="1.4"
+            android:text="@string/visit_flow_finish" />
+    </LinearLayout>
+</LinearLayout>
