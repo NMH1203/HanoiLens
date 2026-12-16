@@ -126,6 +126,18 @@
         android:id="@+id/nav_profile"
         android:name="vn.edu.usth.hanoilens.ui.auth.ProfileFragment"
         android:label="@string/nav_profile" />
+
+    <!-- P42 Privacy Settings -->
+    <fragment
+        android:id="@+id/nav_privacy"
+        android:name="vn.edu.usth.hanoilens.ui.auth.PrivacyFragment"
+        android:label="@string/privacy_title" />
+
+    <!-- P43 Application Settings -->
+    <fragment
+        android:id="@+id/nav_settings"
+        android:name="vn.edu.usth.hanoilens.ui.auth.SettingsFragment"
+        android:label="@string/settings_title" />
     
         <!-- On-site heritage page (P18-P25): opened after unlock or "Tiếp tục chuyến"; has its own tab bar. -->
     <fragment

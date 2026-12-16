@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P01 Splash -->
+    <string name="onboarding_splash_tagline">Khám phá di sản Hà Nội bằng kỷ niệm và con tem</string>
+    <string name="onboarding_splash_checking">Đang kiểm tra phiên đăng nhập…</string>
+
+    <!-- P02 Welcome (Stamp Edition) -->
+    <string name="onboarding_stamp_postmark">BƯU ẤN DI SẢN · HÀ NỘI</string>
+    <string name="onboarding_stamp_artwork_caption">CẦU LONG BIÊN · 1902</string>
+    <string name="onboarding_welcome_title">Lưu giữ Hà Nội qua từng con tem di sản</string>
+    <string name="onboarding_welcome_body">Khám phá lịch sử nghìn năm Thăng Long, tự mở khóa tem khi ghé thăm và lưu nhật ký ảnh riêng tư của riêng bạn.</string>
+    <string name="onboarding_welcome_create_account">Tạo tài khoản</string>
+    <string name="onboarding_welcome_have_account">Tôi đã có tài khoản · Đăng nhập</string>
+    <string name="onboarding_welcome_browse_guest">Khám phá danh mục di sản trước</string>
+
+    <!-- P05 Post-registration Landing -->
+    <string name="onboarding_landing_badge">Tài khoản mới sẵn sàng</string>
+    <string name="onboarding_landing_title_format">Chào mừng %1$s đến với Hanoi Lens!</string>
+    <string name="onboarding_landing_title_default">Chào mừng bạn đến với Hanoi Lens!</string>
+    <string name="onboarding_landing_how_title">4 bước trải nghiệm Hanoi Lens</string>
+    <string name="onboarding_step_1_title">1. Xem di sản trước chuyến đi</string>
+    <string name="onboarding_step_1_body">Đọc câu chuyện kiến trúc và hỏi trợ lý lịch sử RAG về từng di sản Hà Nội.</string>
+    <string name="onboarding_step_2_title">2. Đến nơi, tự mở khóa</string>
+    <string name="onboarding_step_2_body">Ứng dụng kiểm tra khu vực tức thời để đóng dấu tem di sản mà không theo dõi lộ trình.</string>
+    <string name="onboarding_step_3_title">3. Chụp &amp; nhận diện công trình</string>
+    <string name="onboarding_step_3_body">Chụp ảnh các kiến trúc tiêu biểu trong di sản để mở khóa tư liệu chuyên sâu.</string>
+    <string name="onboarding_step_4_title">4. Sưu tầm tem &amp; Nhật ký</string>
+    <string name="onboarding_step_4_body">Tự động gom kỷ niệm vào sổ tem và album hành trình cá nhân.</string>
+    <string name="onboarding_passport_title">Sổ tem Hà Nội của bạn đang chờ con dấu đầu tiên</string>
+    <string name="onboarding_landing_privacy_banner">Cam kết riêng tư: Không lưu lộ trình di chuyển, tự xóa tọa độ chính xác ngay sau khi kiểm tra.</string>
+    <string name="onboarding_landing_explore_cta">Khám phá Hà Nội</string>
+    <string name="onboarding_landing_list_cta">Xem danh sách di sản</string>
+
+    <!-- P41 Profile Full -->
+    <string name="profile_stat_heritages">Di sản đã mở</string>
+    <string name="profile_stat_landmarks">Công trình</string>
+    <string name="profile_stat_stamps">Tem sưu tầm</string>
+    <string name="profile_stat_queue">Ảnh chờ tải</string>
+    <string name="profile_menu_section">Tài khoản &amp; Ứng dụng</string>
+    <string name="profile_menu_stamps">Bộ sưu tập tem</string>
+    <string name="profile_menu_stamps_sub">Xem tổng hợp con dấu di sản và công trình đã nhận</string>
+    <string name="profile_menu_privacy">Quyền riêng tư</string>
+    <string name="profile_menu_privacy_sub">Độ chính xác vị trí mặc định, album tự động và quyền hệ thống</string>
+    <string name="profile_menu_settings">Cài đặt</string>
+    <string name="profile_menu_settings_sub">Chế độ tối (Dark Mode), ngôn ngữ, thông báo và phiên bản</string>
+    <string name="profile_stamps_dialog_body">Bạn đã mở khóa %1$d di sản, %2$d công trình và sưu tầm tổng cộng %3$d con tem Hà Nội.</string>
+
+    <!-- P42 Privacy -->
+    <string name="privacy_title">Quyền riêng tư</string>
+    <string name="privacy_architecture_banner">Hanoi Lens không theo dõi lộ trình của bạn. Tọa độ kiểm tra tới nơi chỉ xử lý tức thời trong bộ nhớ và bị xóa ngay sau khi mở khóa di sản.</string>
+    <string name="privacy_precision_heading">Độ chính xác vị trí mặc định trên kỷ niệm</string>
+    <string name="privacy_precision_sub">Áp dụng cho chuyến đi và ảnh mới (Album luôn giới hạn tối đa ở mức Quận/Huyện).</string>
+    <string name="privacy_prec_none">Ẩn vị trí (NONE) — Không gắn địa danh</string>
+    <string name="privacy_prec_destination">Tên di sản (DESTINATION) — Mặc định khuyên dùng</string>
+    <string name="privacy_prec_district">Quận / Huyện (DISTRICT) — Ví dụ: Đống Đa, Hoàn Kiếm</string>
+    <string name="privacy_prec_approximate">Khu vực lân cận (APPROXIMATE)</string>
+    <string name="privacy_prec_exact">Vị trí chi tiết (EXACT)</string>
+    <string name="privacy_auto_album_title">Tự tạo album hành trình</string>
+    <string name="privacy_auto_album_sub">Tự động gom ảnh thành album kỷ niệm mỗi khi kết thúc chuyến tham quan di sản</string>
+    <string name="privacy_save_cta">Lưu tùy chọn quyền riêng tư</string>
+    <string name="privacy_saved_toast">Đã lưu tùy chọn quyền riêng tư lên hồ sơ.</string>
+    <string name="privacy_permissions_heading">Quyền truy cập hệ thống</string>
+    <string name="privacy_perm_location_label">Quyền Vị trí (mở khóa di sản)</string>
+    <string name="privacy_perm_camera_label">Quyền Camera (chụp &amp; nhận diện công trình)</string>
+    <string name="privacy_perm_granted">Trạng thái: Đã cấp quyền</string>
+    <string name="privacy_perm_denied">Trạng thái: Chưa cấp quyền</string>
+    <string name="privacy_perm_request">Xin quyền</string>
+
+    <!-- P43 Settings -->
+    <string name="settings_title">Cài đặt</string>
+    <string name="settings_theme_heading">Giao diện hiển thị</string>
+    <string name="settings_language_heading">Ngôn ngữ hồ sơ</string>
+    <string name="settings_lang_vi">Tiếng Việt (vi-VN)</string>
+    <string name="settings_lang_en">English (en-US)</string>
+    <string name="settings_lang_saved">Đã cập nhật ngôn ngữ hồ sơ.</string>
+    <string name="settings_notifications_heading">Thông báo</string>
+    <string name="settings_notifications_toggle">Thông báo khi tự động mở khóa di sản</string>
+    <string name="settings_about_heading">Thông tin ứng dụng</string>
+    <string name="settings_version_format">Phiên bản Hanoi Lens %1$s</string>
+    <string name="settings_policy_note">Tuân thủ thiết kế bảo mật Privacy-by-Design (ADR 011 / ADR 013).</string>
+    <string name="settings_debug_heading">Công cụ kiểm thử vị trí (Chỉ bản Debug)</string>
+    <string name="settings_debug_body">Mô phỏng lộ trình đi bộ 12 bước tiến vào vùng di sản đang bấm Chỉ đường để kiểm thử mở khóa tự động tại bàn làm việc.</string>
+    <string name="settings_debug_start">Bắt đầu giả lập đi tới di sản</string>
+    <string name="settings_debug_stop">Dừng giả lập vị trí</string>
+    <string name="settings_debug_no_target">Chưa có di sản nào đang theo dõi. Hãy bấm Chỉ đường ở một di sản trước.</string>
+    <string name="settings_debug_started">Đang phát lộ trình giả lập tiến vào vùng di sản…</string>
+
+    <!-- P44 Additional Permission Rationales -->
+    <string name="perm_camera_title">Cho phép dùng Camera</string>
+    <string name="perm_camera_body">Hanoi Lens cần quyền Camera để bạn chụp kỷ niệm trong chuyến tham quan và nhận diện công trình mở khóa tem. Ảnh chụp tự xóa GPS khi xuất.</string>
+    <string name="perm_storage_title">Cho phép lưu ảnh về máy</string>
+    <string name="perm_storage_body">Cần quyền bộ nhớ để lưu bản ảnh kỷ niệm (đã xóa sạch tọa độ GPS) vào thư viện thiết bị của bạn.</string>
+    <string name="perm_notifications_title">Cho phép gửi thông báo</string>
+    <string name="perm_notifications_body">Hanoi Lens chỉ gửi thông báo khi bạn tới khu vực di sản để nhận tem mới — không gửi thông báo quảng cáo.</string>
+</resources>
