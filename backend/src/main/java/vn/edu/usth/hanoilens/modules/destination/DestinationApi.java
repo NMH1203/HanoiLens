@@ -1,6 +1,8 @@
 package vn.edu.usth.hanoilens.modules.destination;
 
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -17,6 +19,10 @@ public interface DestinationApi {
     record LandmarkRef(UUID id, UUID destinationId, String name, boolean checkpoint) {
     }
 
+    /** Public geographic coordinates (WGS84) of a landmark or destination. */
+    record GeoPosition(double latitude, double longitude) {
+    }
+
     /** Only PUBLISHED destinations are visible to other modules and to end users. */
     Optional<DestinationRef> findPublishedDestination(UUID destinationId);
 
@@ -27,7 +33,10 @@ public interface DestinationApi {
     /** Landmarks the user must check in to complete a visit (landmarks.is_checkpoint). */
     List<LandmarkRef> findCheckpoints(UUID destinationId);
 
-    List<PlaceRef> findPublishedPlaces(java.util.Collection<UUID> destinationIds);
+    List<PlaceRef> findPublishedPlaces(Collection<UUID> destinationIds);
+
+    /** Public positions of the given landmarks; landmarks without stored coordinates are omitted. */
+    Map<UUID, GeoPosition> findLandmarkPositions(Collection<UUID> landmarkIds);
 
     /** Ids of published destinations whose geofence is within {@code radiusMeters} of the point, nearest first. */
     List<UUID> findPublishedDestinationIdsNear(double latitude, double longitude, int radiusMeters, int limit);
