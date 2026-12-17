@@ -1,34 +1,225 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/surface"
     android:orientation="vertical">
 
     <include
         android:id="@+id/include_chat_top_bar"
         layout="@layout/view_top_bar_back" />
 
-    <!-- Scope header of P11. The chat itself (composer, sources, "Do AI tạo") belongs to the RAG task. -->
-    <TextView
-        android:id="@+id/tv_chat_scope"
+    <!-- Scope header (P11 heritage scope / P25 on-site heritage + unlocked count) -->
+    <com.google.android.material.card.MaterialCardView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/screen_margin"
-        android:layout_marginTop="@dimen/space_5"
-        android:layout_marginEnd="@dimen/screen_margin"
-        android:background="@color/info_container"
-        android:padding="@dimen/space_4"
-        android:textAppearance="?attr/textAppearanceTitleSmall"
-        android:textColor="@color/on_info_container" />
+        android:layout_marginHorizontal="@dimen/screen_margin"
+        android:layout_marginTop="@dimen/space_3"
+        app:cardBackgroundColor="@color/info_container"
+        app:cardCornerRadius="@dimen/radius_md"
+        app:cardElevation="0dp"
+        app:strokeWidth="0dp">
 
-    <TextView
-        android:id="@+id/tv_chat_placeholder"
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/space_4">
+
+            <TextView
+                android:id="@+id/tv_chat_scope"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceTitleSmall"
+                android:textColor="@color/on_info_container" />
+
+            <TextView
+                android:id="@+id/tv_chat_focused_landmark"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="@color/on_info_container"
+                android:visibility="gone" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Unlocked landmarks selector chips for on-site P25 -->
+    <HorizontalScrollView
+        android:id="@+id/scroll_landmark_chips"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="@dimen/screen_margin"
-        android:layout_marginTop="@dimen/space_5"
-        android:layout_marginEnd="@dimen/screen_margin"
-        android:text="@string/chat_placeholder"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
-        android:textColor="@color/on_surface_variant" />
+        android:layout_marginTop="@dimen/space_2"
+        android:clipToPadding="false"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/chip_group_landmarks"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            app:singleLine="true"
+            app:singleSelection="true" />
+    </HorizontalScrollView>
+
+    <!-- On-site E2 note when 0 landmarks unlocked yet -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_empty_unlocked"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/screen_margin"
+        android:layout_marginTop="@dimen/space_3"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/surface_container_low"
+        app:cardCornerRadius="@dimen/radius_md"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/outline_variant"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="@dimen/space_4">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/ai_chat_empty_unlocked_note"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="@color/on_surface_variant" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_chat_open_camera"
+                style="@style/Widget.HanoiLens.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_chat_open_camera"
+                android:textColor="@color/primary" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Status / 503 / 429 banner -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_chat_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/screen_margin"
+        android:layout_marginTop="@dimen/space_3"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/warning_container"
+        app:cardCornerRadius="@dimen/radius_md"
+        app:cardElevation="0dp"
+        app:strokeWidth="0dp">
+
+        <TextView
+            android:id="@+id/tv_chat_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:padding="@dimen/space_3"
+            android:textAppearance="?attr/textAppearanceBodySmall"
+            android:textColor="@color/on_warning_container" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- E8 Suggested questions (shown when chat is empty) -->
+    <LinearLayout
+        android:id="@+id/layout_chat_suggestions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="@dimen/screen_margin"
+        android:layout_marginTop="@dimen/space_4"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/ai_chat_suggestions_label"
+            android:textAppearance="?attr/textAppearanceLabelMedium"
+            android:textColor="@color/on_surface_variant" />
+
+        <com.google.android.material.chip.ChipGroup
+            android:id="@+id/chip_group_suggestions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2"
+            app:chipSpacingVertical="@dimen/space_2" />
+    </LinearLayout>
+
+    <!-- Chat messages list -->
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_chat_messages"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="@dimen/space_2"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingVertical="@dimen/space_3" />
+
+    <!-- "Đi đâu tiếp?" bar when opened from P24 Landmark Info (UI_DESIGN §11.4 P25) -->
+    <LinearLayout
+        android:id="@+id/layout_next_actions"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_container_low"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:paddingTop="@dimen/space_3"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/ai_chat_next_where"
+            android:textAppearance="?attr/textAppearanceLabelMedium"
+            android:textColor="@color/on_surface_variant" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_next_visit_map"
+            style="@style/Widget.HanoiLens.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_2"
+            android:text="@string/ai_chat_next_visit_map" />
+    </LinearLayout>
+
+    <!-- Sticky bottom composer (Template T6) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_container_low"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:paddingVertical="@dimen/space_3">
+
+        <com.google.android.material.textfield.TextInputEditText
+            android:id="@+id/et_chat_input"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:background="@color/surface_container_lowest"
+            android:hint="@string/ai_chat_input_hint"
+            android:imeOptions="actionSend"
+            android:inputType="textCapSentences|textMultiLine"
+            android:maxLength="1000"
+            android:maxLines="4"
+            android:minHeight="@dimen/touch_min"
+            android:paddingHorizontal="@dimen/space_4"
+            android:paddingVertical="@dimen/space_3"
+            android:textAppearance="?attr/textAppearanceBodyMedium"
+            android:textColor="@color/on_surface" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_chat_send"
+            style="@style/Widget.HanoiLens.Button"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/touch_min"
+            android:layout_marginStart="@dimen/space_3"
+            android:text="@string/ai_chat_send" />
+    </LinearLayout>
 </LinearLayout>

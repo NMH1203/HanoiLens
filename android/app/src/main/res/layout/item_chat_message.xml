@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="@dimen/screen_margin"
+    android:paddingVertical="@dimen/space_2">
+
+    <!-- User message bubble (right aligned) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_user_bubble"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="end"
+        android:layout_marginStart="@dimen/space_9"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/primary_container"
+        app:cardCornerRadius="@dimen/radius_lg"
+        app:cardElevation="0dp"
+        app:strokeWidth="0dp">
+
+        <TextView
+            android:id="@+id/tv_user_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:paddingHorizontal="@dimen/space_4"
+            android:paddingVertical="@dimen/space_3"
+            android:textAppearance="?attr/textAppearanceBodyLarge"
+            android:textColor="@color/on_primary_container" />
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- AI Answer / Typing bubble (left aligned) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_ai_bubble"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="start"
+        android:layout_marginEnd="@dimen/space_6"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/surface_container_low"
+        app:cardCornerRadius="@dimen/radius_lg"
+        app:cardElevation="0dp"
+        app:strokeColor="@color/outline_variant"
+        app:strokeWidth="1dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="@dimen/space_4">
+
+            <!-- "Do AI tạo" attribution badge -->
+            <TextView
+                android:id="@+id/tv_ai_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="@dimen/space_2"
+                android:background="@color/info_container"
+                android:paddingHorizontal="@dimen/space_3"
+                android:paddingVertical="@dimen/space_1"
+                android:text="@string/ai_chat_badge_generated"
+                android:textAppearance="?attr/textAppearanceLabelSmall"
+                android:textColor="@color/on_info_container" />
+
+            <TextView
+                android:id="@+id/tv_ai_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textAppearance="?attr/textAppearanceBodyLarge"
+                android:textColor="@color/on_surface" />
+
+            <TextView
+                android:id="@+id/tv_sources_heading"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_3"
+                android:text="@string/ai_chat_sources_heading"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="@color/on_surface_variant"
+                android:visibility="gone" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chip_group_sources"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:visibility="gone"
+                app:chipSpacingHorizontal="@dimen/space_2"
+                app:chipSpacingVertical="@dimen/space_1" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
+    <!-- Failed send bubble with retry CTA (UI_DESIGN §7.6 F5) -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_failed_bubble"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginEnd="@dimen/space_6"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/error_container"
+        app:cardCornerRadius="@dimen/radius_md"
+        app:cardElevation="0dp"
+        app:strokeWidth="0dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="@dimen/space_4"
+            android:paddingVertical="@dimen/space_3">
+
+            <TextView
+                android:id="@+id/tv_failed_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="@color/on_error_container" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_retry_message"
+                style="@style/Widget.HanoiLens.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/ai_chat_retry_send"
+                android:textColor="@color/on_error_container" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+</LinearLayout>

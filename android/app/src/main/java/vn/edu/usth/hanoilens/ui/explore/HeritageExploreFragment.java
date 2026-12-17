@@ -14,6 +14,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.tabs.TabLayout;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.databinding.FragmentHeritageExploreBinding;
+import vn.edu.usth.hanoilens.ui.ai.HistoricalRagChatFragment;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.camera.CameraCaptureFragment;
 import vn.edu.usth.hanoilens.ui.map.VisitMapFragment;
@@ -28,7 +29,11 @@ import vn.edu.usth.hanoilens.viewmodel.VisitViewModel;
 public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExploreBinding> {
 
     private static final String STATE_TAB = "tab";
-    private static final int TAB_MAP = 1;
+    public static final int TAB_INFO = 0;
+    public static final int TAB_MAP = 1;
+    public static final int TAB_CAMERA = 2;
+    public static final int TAB_LANDMARKS = 3;
+    public static final int TAB_AI = 4;
 
     private VisitViewModel viewModel;
     private int selectedTab = TAB_MAP;       // a resumed or newly unlocked visit lands on the visit map (flow rule)
@@ -103,12 +108,20 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
                 fragment = new HeritageLandmarksFragment();
                 break;
             default:
-                fragment = ComingSoonFragment.newInstance(getString(R.string.heritage_explore_ai_soon));
+                fragment = HistoricalRagChatFragment.newEmbeddedInstance();
                 break;
         }
         getChildFragmentManager().beginTransaction()
                 .replace(R.id.container_heritage_tab, fragment)
                 .commit();
+    }
+
+    public void selectTab(int position) {
+        if (getView() == null) return;
+        TabLayout.Tab tab = getBinding().tabHeritage.getTabAt(position);
+        if (tab != null) {
+            tab.select();
+        }
     }
 
     private void observe() {

@@ -1,40 +1,64 @@
 package vn.edu.usth.hanoilens.data.model;
 
+import androidx.annotation.Nullable;
 import com.google.gson.annotations.SerializedName;
+import java.util.Collections;
 import java.util.List;
 
-/** {@code data} of the {@code POST /ai/qa} response: the answer plus the sources it was built from. */
+/** Response payload of {@code POST /v1/ai/qa} ({@code components.schemas.QaAnswer}). */
 public class QaAnswerDto {
 
-    public static class Source {
+    @SerializedName("answer")
+    private String answer;
+
+    @SerializedName("sources")
+    private List<QaSourceDto> sources;
+
+    @SerializedName("isAiGenerated")
+    private boolean isAiGenerated;
+
+    @SerializedName("generatedAt")
+    private String generatedAt;
+
+    public String getAnswer() {
+        return answer == null ? "" : answer;
+    }
+
+    public List<QaSourceDto> getSources() {
+        return sources == null ? Collections.emptyList() : sources;
+    }
+
+    public boolean isAiGenerated() {
+        return isAiGenerated;
+    }
+
+    @Nullable
+    public String getGeneratedAt() {
+        return generatedAt;
+    }
+
+    public static class QaSourceDto {
         @SerializedName("title")
         private String title;
 
         @SerializedName("url")
         private String url;
 
-        public String getTitle() { return title; }
+        public QaSourceDto() {
+        }
 
-        public String getUrl() { return url; }
+        public QaSourceDto(String title, @Nullable String url) {
+            this.title = title;
+            this.url = url;
+        }
+
+        public String getTitle() {
+            return title == null ? "" : title;
+        }
+
+        @Nullable
+        public String getUrl() {
+            return url;
+        }
     }
-
-    @SerializedName("answer")
-    private String answer;
-
-    @SerializedName("sources")
-    private List<Source> sources;
-
-    @SerializedName("isAiGenerated")
-    private boolean aiGenerated;
-
-    @SerializedName("generatedAt")
-    private String generatedAt;
-
-    public String getAnswer() { return answer; }
-
-    public List<Source> getSources() { return sources; }
-
-    public boolean isAiGenerated() { return aiGenerated; }
-
-    public String getGeneratedAt() { return generatedAt; }
 }

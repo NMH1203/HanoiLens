@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P11 & P25 Historical RAG Chat -->
+    <string name="ai_chat_scope_onsite_format">Hỏi về %1$s · %2$d công trình đã mở</string>
+    <string name="ai_chat_scope_landmark_focus">Đang hỏi riêng về: %1$s</string>
+    <string name="ai_chat_clear_focus">Hỏi chung cả di sản</string>
+    <string name="ai_chat_all_heritage_chip">Toàn bộ di sản</string>
+    <string name="ai_chat_empty_unlocked_note">Chưa mở khóa công trình nào — AI trả lời kiến thức chung của di sản. Chụp và nhận diện công trình để mở thêm tư liệu chuyên sâu.</string>
+    <string name="ai_chat_open_camera">Mở camera</string>
+    <string name="ai_chat_suggestions_label">Câu hỏi gợi ý</string>
+    <string name="ai_chat_suggest_1">Di sản này được xây dựng vào thời kỳ nào?</string>
+    <string name="ai_chat_suggest_2">Đặc điểm kiến trúc nổi bật nhất ở đây là gì?</string>
+    <string name="ai_chat_suggest_3">Ý nghĩa lịch sử và văn hóa của nơi này đối với Hà Nội?</string>
+    <string name="ai_chat_suggest_landmark_1">Công trình %1$s có vai trò gì trong quần thể?</string>
+    <string name="ai_chat_suggest_landmark_2">Chi tiết kiến trúc đặc trưng của %1$s?</string>
+    <string name="ai_chat_suggest_landmark_3">Câu chuyện lịch sử gắn liền với %1$s?</string>
+    <string name="ai_chat_input_hint">Đặt câu hỏi về lịch sử, kiến trúc…</string>
+    <string name="ai_chat_send">Gửi</string>
+    <string name="ai_chat_badge_generated">Do AI tạo</string>
+    <string name="ai_chat_sources_heading">Nguồn trích dẫn xác thực:</string>
+    <string name="ai_chat_no_verified_sources">Chưa có nguồn trích dẫn xác thực cho câu hỏi này.</string>
+    <string name="ai_chat_typing">Đang tra cứu tư liệu lịch sử…</string>
+    <string name="ai_chat_retry_send">Gửi lại</string>
+    <string name="ai_chat_unavailable_503">Trợ lý AI đang tạm nghỉ. Bạn vẫn có thể đọc thông tin lịch sử tĩnh trên trang di sản.</string>
+    <string name="ai_chat_rate_limited_429">Bạn đã hỏi nhiều câu liên tiếp, nghỉ %1$d giây nhé.</string>
+    <string name="ai_chat_landmark_locked_422">Mở khóa công trình này trước khi hỏi AI chi tiết về nó.</string>
+    <string name="ai_chat_offline">Cần kết nối mạng để gửi câu hỏi cho AI.</string>
+    <string name="ai_chat_send_failed">Không gửi được câu hỏi. Chạm Gửi lại để thử lần nữa.</string>
+    <string name="ai_chat_next_where">Đi đâu tiếp?</string>
+    <string name="ai_chat_next_visit_map">Bản đồ tham quan</string>
+    <string name="ai_chat_next_heritage_info">Thông tin di sản</string>
+
+    <!-- P23 Landmark Recognition -->
+    <string name="ai_rec_title">Nhận diện công trình</string>
+    <string name="ai_rec_recognizing">Đang nhận diện công trình…</string>
+    <string name="ai_rec_privacy_caption">Ảnh được xóa siêu dữ liệu GPS trước khi gửi tới mô hình nhận diện.</string>
+    <string name="ai_rec_recognized_badge">Đã nhận diện công trình</string>
+    <string name="ai_rec_unlock_cta_format">Mở khóa %1$s</string>
+    <string name="ai_rec_view_info_cta">Xem thông tin công trình</string>
+    <string name="ai_rec_unlocking">Đang mở khóa và đóng dấu tem…</string>
+    <string name="ai_rec_unknown_title">Chưa nhận ra công trình này</string>
+    <string name="ai_rec_unknown_body">Ảnh của bạn vẫn được lưu an toàn vào Nhật ký hành trình. Bạn có thể chụp góc rõ hơn hoặc quay về bản đồ tham quan.</string>
+    <string name="ai_rec_unavailable_title">Nhận diện đang tạm nghỉ</string>
+    <string name="ai_rec_unavailable_body">Dịch vụ nhận diện tạm thời gián đoạn. Ảnh của bạn vẫn được lưu vào Nhật ký.</string>
+    <string name="ai_rec_back_to_map">Về bản đồ tham quan</string>
+    <string name="ai_rec_retake">Chụp lại</string>
+    <string name="ai_rec_recognition_required">Cần nhận diện công trình hợp lệ trước khi mở khóa.</string>
+
+    <!-- P24 Landmark Info -->
+    <string name="ai_landmark_info_title">Thông tin công trình</string>
+    <string name="ai_confidence_high">Rất chắc chắn</string>
+    <string name="ai_confidence_medium">Khá chắc chắn</string>
+    <string name="ai_confidence_low">Độ tin cậy vừa phải</string>
+    <string name="ai_landmark_stamp_new">Vừa nhận tem công trình mới!</string>
+    <string name="ai_landmark_stamp_collected">Đã sưu tầm tem công trình</string>
+    <string name="ai_landmark_stamp_subtitle">Tem đã lưu vào Bộ sưu tập tem di sản của bạn.</string>
+    <string name="ai_landmark_section_summary">Giới thiệu</string>
+    <string name="ai_landmark_section_history">Lịch sử &amp; Kiến trúc</string>
+    <string name="ai_landmark_ask_ai">Hỏi AI về công trình này</string>
+    <string name="ai_landmark_not_found">Không tìm thấy thông tin công trình này.</string>
+
+    <!-- P20 & P21 Recognition Entry Helpers -->
+    <string name="ai_locked_sheet_title">Mở khóa %1$s</string>
+    <string name="ai_locked_sheet_body">Chụp và nhận diện công trình này tại di sản để mở khóa thông tin chuyên sâu, nhận tem sưu tầm và hỏi AI.</string>
+    <string name="ai_camera_recognize_card_title">Nhận diện công trình trong chuyến đi</string>
+    <string name="ai_camera_recognize_card_body">Nhận diện công trình là không bắt buộc. Nhập mã ảnh đã tải lên trong chuyến tham quan để kiểm tra luồng nhận diện AI và mở khóa tem công trình.</string>
+    <string name="ai_camera_photo_id_hint">Mã ảnh đã tải lên (photoId UUID)</string>
+    <string name="ai_camera_start_recognition">Nhận diện công trình</string>
+    <string name="ai_camera_photo_id_required">Vui lòng nhập mã ảnh hợp lệ để nhận diện.</string>
+</resources>
