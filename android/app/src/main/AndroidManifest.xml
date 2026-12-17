@@ -2,11 +2,17 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Only requested after the P44b explanation, when the user taps "Chỉ đường" (ADR 013). -->
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
 
     <application
         android:name=".HanoiLensApplication"
@@ -18,15 +24,43 @@
         android:theme="@style/Theme.HanoiLens"
         android:networkSecurityConfig="@xml/network_security_config">
 
+        <!-- P01 Splash & Session Check Launcher -->
         <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTop">
+            android:name=".ui.auth.SplashActivity"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- P02 Welcome -->
+        <activity
+            android:name=".ui.auth.WelcomeActivity"
+            android:exported="false" />
+
+        <!-- P03 Login -->
+        <activity
+            android:name=".ui.auth.LoginActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- P04 Register -->
+        <activity
+            android:name=".ui.auth.RegisterActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- P05 Post-registration Landing -->
+        <activity
+            android:name=".ui.auth.LandingActivity"
+            android:exported="false" />
+
+        <!-- P06 Main Navigation Shell -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop" />
 
         <!-- Play Services delivers the on-device geofence ENTER event here (ADR 013). -->
         <receiver

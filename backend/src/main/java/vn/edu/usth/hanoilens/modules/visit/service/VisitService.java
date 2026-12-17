@@ -12,6 +12,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
+import vn.edu.usth.hanoilens.modules.destination.StampCatalogueApi;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.DestinationRef;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.LandmarkRef;
 import vn.edu.usth.hanoilens.modules.visit.RecognitionLookup;
@@ -22,7 +23,11 @@ import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndVisitRequest;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndVisitResponse;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndedVisit;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.RecapRef;
+import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.CollectedStamp;
+import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.DestinationStampsView;
+import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.StampRef;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.StartVisitRequest;
+import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.StartVisitResponse;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.UnlockLandmarkResponse;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.UnlockedLandmark;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.VisitDetail;
@@ -54,22 +59,25 @@ public class VisitService {
     private final VisitQueryRepository queries;
     private final VisitJdbcRepository jdbc;
     private final DestinationApi destinations;
+    private final StampCatalogueApi stamps;
     private final RecognitionLookup recognitions;
     private final ApplicationEventPublisher events;
 
     VisitService(VisitRepository visits, VisitQueryRepository queries, VisitJdbcRepository jdbc,
-            DestinationApi destinations, RecognitionLookup recognitions, ApplicationEventPublisher events) {
+            DestinationApi destinations, StampCatalogueApi stamps, RecognitionLookup recognitions,
+            ApplicationEventPublisher events) {
         this.visits = visits;
         this.queries = queries;
         this.jdbc = jdbc;
         this.destinations = destinations;
+        this.stamps = stamps;
         this.recognitions = recognitions;
         this.events = events;
     }
 
     // ---- start -------------------------------------------------------------------------------------
 
-    public VisitView start(UUID userId, StartVisitRequest request) {
+    public StartVisitResponse start(UUID userId, StartVisitRequest request) {
         destinations.findPublishedDestination(request.destinationId())
                 .orElseThrow(() -> ApiException.notFound("Destination not found."));
         if (visits.findFirstByUserIdAndStatusIn(userId, OPEN).isPresent()) {
@@ -80,7 +88,37 @@ public class VisitService {
         Visit visit = visits.saveAndFlush(new Visit(Ids.newId(), userId, request.destinationId(),
                 request.locationPrecision().name(), Instant.now()));
         destinations.consumeArrivalCheck(userId, request.destinationId(), request.arrivalCheckId(), visit.getId());
-        return view(visit, 0, lookupDestinations(List.of(visit)));
+        // The heritage stamp is collected when the visit is created (ADR 011); null if the user already owns it.
+        StampRef collected = collect(userId, visit.getId(), stamps.heritageStamp(request.destinationId()));
+        return StartVisitResponse.of(view(visit, 0, lookupDestinations(List.of(visit))), collected);
+    }
+
+    /** Collects a catalogue stamp for the user; returns it only when it was newly collected. */
+    private StampRef collect(UUID userId, UUID visitId, Optional<StampCatalogueApi.StampRef> stamp) {
+        if (stamp.isEmpty() || !jdbc.collectStamp(userId, stamp.get().id(), visitId)) {
+            return null;
+        }
+        StampCatalogueApi.StampRef s = stamp.get();
+        return new StampRef(s.id(), s.kind(), s.landmarkId(), s.artworkUrl());
+    }
+
+    // ---- stamp collection --------------------------------------------------------------------------
+
+    /**
+     * The caller's stamp collection (GET /me/stamps): every published destination with its heritage stamp and landmark
+     * stamps, each marked collected or not for THIS user only.
+     */
+    public List<DestinationStampsView> stampCollection(UUID userId) {
+        Map<UUID, Instant> owned = jdbc.findCollectedStamps(userId);
+        return stamps.catalogue().stream().map(d -> new DestinationStampsView(
+                new DestinationBrief(d.destinationId(), d.destinationName()),
+                collectedStamp(d.heritageStamp(), owned),
+                d.landmarkStamps().stream().map(l -> collectedStamp(l, owned)).toList())).toList();
+    }
+
+    private static CollectedStamp collectedStamp(StampCatalogueApi.StampRef stamp, Map<UUID, Instant> owned) {
+        Instant at = owned.get(stamp.id());
+        return new CollectedStamp(stamp.id(), stamp.landmarkId(), at != null, at, stamp.artworkUrl());
     }
 
     // ---- reads -------------------------------------------------------------------------------------
@@ -184,9 +222,10 @@ public class VisitService {
         }
 
         boolean created = jdbc.insertLandmarkVisit(j.getId(), landmark.id(), recognition.id(), Instant.now());
-        // stampCollected stays null until T38 collects landmark stamps.
+        // The landmark stamp is collected the first time the user unlocks this landmark (null if already owned).
+        StampRef collected = created ? collect(userId, j.getId(), stamps.landmarkStamp(landmark.id())) : null;
         return new UnlockResult(new UnlockLandmarkResponse(
-                new UnlockedLandmark(landmark.id(), landmark.destinationId(), landmark.name()), null), created);
+                new UnlockedLandmark(landmark.id(), landmark.destinationId(), landmark.name()), collected), created);
     }
 
     public record UnlockResult(UnlockLandmarkResponse body, boolean created) {

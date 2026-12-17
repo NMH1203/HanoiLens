@@ -5,7 +5,11 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "photos")
@@ -57,6 +61,10 @@ public class Photo {
 
     @Column(name = "preview_asset_url")
     private String previewAssetUrl;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "technique_tags", nullable = false, columnDefinition = "jsonb")
+    private List<String> techniqueTags = new ArrayList<>();
 
     protected Photo() {
     }
@@ -128,6 +136,29 @@ public class Photo {
 
     public String getPreviewAssetUrl() {
         return previewAssetUrl;
+    }
+
+    public List<String> getTechniqueTags() {
+        return techniqueTags == null ? List.of() : List.copyOf(techniqueTags);
+    }
+
+    public void updateCaption(String caption) {
+        this.caption = caption;
+    }
+
+    public void updateLandmarkId(UUID landmarkId) {
+        this.landmarkId = landmarkId;
+    }
+
+    public void updateLocationPrecision(String locationPrecision) {
+        if (locationPrecision == null || locationPrecision.isBlank()) {
+            throw new IllegalArgumentException("locationPrecision must not be blank.");
+        }
+        this.locationPrecision = locationPrecision;
+    }
+
+    public void updateTechniqueTags(List<String> techniqueTags) {
+        this.techniqueTags = techniqueTags == null ? new ArrayList<>() : new ArrayList<>(techniqueTags);
     }
 
     private static final int MAX_ERROR_CODE_LENGTH = 60;

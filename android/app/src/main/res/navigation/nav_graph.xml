@@ -110,7 +110,11 @@
     <fragment
         android:id="@+id/nav_map"
         android:name="vn.edu.usth.hanoilens.ui.map.CombinedMapFragment"
-        android:label="@string/nav_map" />
+        android:label="@string/nav_map">
+        <action
+            android:id="@+id/action_map_to_heritage_preview"
+            app:destination="@id/nav_heritage_preview" />
+    </fragment>
 
     <fragment
         android:id="@+id/nav_camera"
@@ -126,12 +130,40 @@
         android:id="@+id/nav_profile"
         android:name="vn.edu.usth.hanoilens.ui.auth.ProfileFragment"
         android:label="@string/nav_profile" />
+
+    <!-- P42 Privacy Settings -->
+    <fragment
+        android:id="@+id/nav_privacy"
+        android:name="vn.edu.usth.hanoilens.ui.auth.PrivacyFragment"
+        android:label="@string/privacy_title" />
+
+    <!-- P43 Application Settings -->
+    <fragment
+        android:id="@+id/nav_settings"
+        android:name="vn.edu.usth.hanoilens.ui.auth.SettingsFragment"
+        android:label="@string/settings_title" />
     
         <!-- On-site heritage page (P18-P25): opened after unlock or "Tiếp tục chuyến"; has its own tab bar. -->
     <fragment
         android:id="@+id/nav_heritage_explore"
         android:name="vn.edu.usth.hanoilens.ui.explore.HeritageExploreFragment"
         android:label="@string/nav_explore" />
+
+        <!-- Events (T30): P12 list, P13 detail (argument eventId), P14 memory page (argument eventId). -->
+    <fragment
+        android:id="@+id/nav_events"
+        android:name="vn.edu.usth.hanoilens.ui.events.EventFeedFragment"
+        android:label="@string/nav_events" />
+
+    <fragment
+        android:id="@+id/nav_event_detail"
+        android:name="vn.edu.usth.hanoilens.ui.events.EventDetailFragment"
+        android:label="@string/nav_events" />
+
+    <fragment
+        android:id="@+id/nav_event_memory"
+        android:name="vn.edu.usth.hanoilens.ui.events.EventMemoryFragment"
+        android:label="@string/nav_events" />
 
     
 </navigation>

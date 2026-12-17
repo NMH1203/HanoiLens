@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="chat_greeting_format">Xin chào! Mình là trợ lý lịch sử của %1$s. Bạn muốn biết điều gì về nơi này?</string>
+    <string name="chat_greeting_generic">Xin chào! Mình là trợ lý lịch sử Hà Nội. Bạn muốn biết điều gì?</string>
+    <string name="chat_input_hint">Hỏi về lịch sử, kiến trúc…</string>
+    <string name="chat_send">Gửi câu hỏi</string>
+    <string name="chat_sources">Nguồn tham khảo</string>
+    <string name="chat_ai_generated_format">Do AI tạo · %1$s</string>
+    <string name="chat_typing">Trợ lý đang trả lời</string>
+    <string name="chat_error_network">Không kết nối được. Kiểm tra mạng rồi thử lại nhé.</string>
+    <string name="chat_error_unavailable">Trợ lý AI tạm thời không khả dụng. Bạn vẫn có thể đọc lịch sử ở trang di sản.</string>
+    <string name="chat_error_rate_limit">Bạn hỏi hơi nhanh. Chờ một chút rồi thử lại nhé.</string>
+    <string name="chat_error_locked">Công trình này chưa được mở khóa nên chưa thể hỏi riêng về nó.</string>
+    <string name="chat_error_invalid">Câu hỏi chưa hợp lệ. Bạn thử diễn đạt lại nhé.</string>
+    <string name="chat_error_not_found">Không tìm thấy di sản này.</string>
+    <string name="chat_error_generic">Có lỗi xảy ra khi trả lời. Vui lòng thử lại.</string>
+    <string name="chat_open_source_failed">Không mở được liên kết.</string>
+    <string-array name="chat_suggestions">
+        <item>Lịch sử hình thành</item>
+        <item>Kiến trúc nổi bật</item>
+        <item>Ý nghĩa văn hóa</item>
+        <item>Nên tham quan lúc nào?</item>
+    </string-array>
+</resources>
