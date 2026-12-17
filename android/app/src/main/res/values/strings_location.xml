@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="map_my_location">Vị trí của tôi</string>
+    <string name="map_location_denied">Cho phép vị trí để thấy bạn trên bản đồ.</string>
+    <string name="visit_map_here">%1$s · bạn ở đây</string>
+    <string name="visit_map_distance_m">%1$s · cách bạn %2$d m</string>
+    <string name="visit_map_distance_km">%1$s · cách bạn %2$s km</string>
+</resources>

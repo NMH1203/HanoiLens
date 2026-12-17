@@ -1,10 +1,12 @@
 package vn.edu.usth.hanoilens.modules.visit.service;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.usth.hanoilens.modules.visit.VisitApi;
+import vn.edu.usth.hanoilens.modules.visit.repository.VisitJdbcRepository;
 import vn.edu.usth.hanoilens.modules.visit.repository.VisitRepository;
 
 @Service
@@ -13,8 +15,16 @@ class VisitApiImpl implements VisitApi {
 
     private final VisitRepository visits;
 
-    VisitApiImpl(VisitRepository visits) {
+    private final VisitJdbcRepository jdbc;
+
+    VisitApiImpl(VisitRepository visits, VisitJdbcRepository jdbc) {
         this.visits = visits;
+        this.jdbc = jdbc;
+    }
+
+    @Override
+    public Set<UUID> findUnlockedLandmarkIds(UUID userId, UUID destinationId) {
+        return jdbc.findUnlockedLandmarkIds(userId, destinationId);
     }
 
     @Override

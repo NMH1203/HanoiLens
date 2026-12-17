@@ -1,7 +1,9 @@
 package vn.edu.usth.hanoilens.modules.destination.service;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -10,6 +12,7 @@ import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
 import vn.edu.usth.hanoilens.modules.destination.entity.Destination;
 import vn.edu.usth.hanoilens.modules.destination.repository.DestinationGeoRepository;
 import vn.edu.usth.hanoilens.modules.destination.repository.DestinationRepository;
+import vn.edu.usth.hanoilens.modules.destination.repository.LandmarkGeoRepository;
 import vn.edu.usth.hanoilens.modules.destination.repository.LandmarkRepository;
 
 @Service
@@ -17,13 +20,15 @@ class DestinationApiImpl implements DestinationApi {
 
     private final DestinationRepository destinations;
     private final LandmarkRepository landmarks;
+    private final LandmarkGeoRepository landmarkGeo;
     private final ArrivalService arrivals;
     private final DestinationGeoRepository geo;
 
-    DestinationApiImpl(DestinationRepository destinations, LandmarkRepository landmarks, ArrivalService arrivals,
-            DestinationGeoRepository geo) {
+    DestinationApiImpl(DestinationRepository destinations, LandmarkRepository landmarks,
+            LandmarkGeoRepository landmarkGeo, ArrivalService arrivals, DestinationGeoRepository geo) {
         this.destinations = destinations;
         this.landmarks = landmarks;
+        this.landmarkGeo = landmarkGeo;
         this.arrivals = arrivals;
         this.geo = geo;
     }
@@ -55,6 +60,18 @@ class DestinationApiImpl implements DestinationApi {
                         d.getCenterLat() == null ? null : d.getCenterLat().doubleValue(),
                         d.getCenterLng() == null ? null : d.getCenterLng().doubleValue()))
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, GeoPosition> findLandmarkPositions(Collection<UUID> landmarkIds) {
+        if (landmarkIds == null || landmarkIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, GeoPosition> positions = new HashMap<>();
+        landmarkGeo.positionsOf(landmarkIds).forEach((id, pos) ->
+                positions.put(id, new GeoPosition(pos.latitude().doubleValue(), pos.longitude().doubleValue())));
+        return positions;
     }
 
     @Override

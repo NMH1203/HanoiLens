@@ -1,5 +1,6 @@
 package vn.edu.usth.hanoilens.modules.visit.dto;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -56,11 +57,34 @@ public final class VisitDtos {
     public record UnlockedLandmark(UUID id, UUID destinationId, String name) {
     }
 
-    /** openapi StampRef; filled by T38 when stamps are collected. */
+    /** openapi StampRef: a stamp just collected. landmarkId and artworkUrl are left out when absent. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     public record StampRef(UUID id, String kind, UUID landmarkId, String artworkUrl) {
     }
 
     /** openapi UnlockLandmarkEnvelope data; {@code stampCollected} is null when the stamp was already owned. */
     public record UnlockLandmarkResponse(UnlockedLandmark landmark, StampRef stampCollected) {
+    }
+
+    /** openapi StartVisitEnvelope data: the Visit fields plus the heritage stamp collected by this visit (or null). */
+    public record StartVisitResponse(UUID id, DestinationBrief destination, String status, Instant startedAt,
+            Instant pausedAt, Instant endedAt, int unlockedLandmarkCount, LocationPrecision locationPrecision,
+            Instant createdAt, Instant updatedAt, StampRef stampCollected) {
+
+        public static StartVisitResponse of(VisitView v, StampRef stampCollected) {
+            return new StartVisitResponse(v.id(), v.destination(), v.status(), v.startedAt(), v.pausedAt(),
+                    v.endedAt(), v.unlockedLandmarkCount(), v.locationPrecision(), v.createdAt(), v.updatedAt(),
+                    stampCollected);
+        }
+    }
+
+    /** openapi CollectedStamp (null fields are left out). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record CollectedStamp(UUID id, UUID landmarkId, boolean collected, Instant collectedAt, String artworkUrl) {
+    }
+
+    /** One element of the StampCollectionEnvelope: a destination with its heritage and landmark stamps. */
+    public record DestinationStampsView(DestinationBrief destination, CollectedStamp heritageStamp,
+            List<CollectedStamp> landmarkStamps) {
     }
 }
