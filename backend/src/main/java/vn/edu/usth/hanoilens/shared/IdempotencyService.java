@@ -24,6 +24,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class IdempotencyService {
 
+    public static final String HEADER = "Idempotency-Key";
+    public static final int DEFAULT_RETRY_AFTER_SECONDS = 2;
+
     private static final Pattern KEY_FORMAT = Pattern.compile("^[A-Za-z0-9._:-]{8,128}$");
 
     /** What an action produced: HTTP status plus the full response envelope. */
@@ -31,6 +34,10 @@ public class IdempotencyService {
     }
 
     public record StoredResponse(int status, JsonNode body) {
+
+        public org.springframework.http.ResponseEntity<JsonNode> toResponseEntity() {
+            return org.springframework.http.ResponseEntity.status(status).body(body);
+        }
     }
 
     private final JdbcTemplate jdbc;
@@ -83,7 +90,8 @@ public class IdempotencyService {
                 """, userId, key);
         if (rows.isEmpty()) {
             // The competing transaction rolled back between our insert and select: ask the client to retry.
-            throw ApiException.conflict("REQUEST_IN_PROGRESS", "An identical request is already in progress.");
+            throw ApiException.conflictWithRetryAfter("REQUEST_IN_PROGRESS",
+                    "An identical request is already in progress.", DEFAULT_RETRY_AFTER_SECONDS);
         }
         Map<String, Object> row = rows.get(0);
         if (!requestHash.equals(row.get("request_hash"))) {
@@ -91,7 +99,8 @@ public class IdempotencyService {
                     "This Idempotency-Key was already used with a different request.");
         }
         if (!"COMPLETED".equals(row.get("status"))) {
-            throw ApiException.conflict("REQUEST_IN_PROGRESS", "An identical request is already in progress.");
+            throw ApiException.conflictWithRetryAfter("REQUEST_IN_PROGRESS",
+                    "An identical request is already in progress.", DEFAULT_RETRY_AFTER_SECONDS);
         }
         try {
             return new StoredResponse(((Number) row.get("response_status")).intValue(),
