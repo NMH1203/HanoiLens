@@ -73,17 +73,27 @@ public class PhotoProcessingListener {
             ProcessedVariants variants = processingService.process(
                     originalBytes.get(), event.detectedContentType());
 
+            // Fast-path guard: skip S3 uploads if the photo was deleted during download/decode/resize.
+            if (!stateService.isProcessing(event.photoId())) {
+                return;
+            }
+
             storageAdapter.putObjectBytes(thumbKey, variants.thumbnailBytes(), variants.outputContentType());
             thumbUploaded = true;
             storageAdapter.putObjectBytes(previewKey, variants.previewBytes(), variants.outputContentType());
             previewUploaded = true;
 
-            stateService.markReady(
+            boolean transitioned = stateService.markReady(
                     event.photoId(),
                     storageAdapter.getStorageUri(thumbKey),
                     storageAdapter.getStorageUri(previewKey),
                     Instant.now()
             );
+            if (!transitioned) {
+                cleanupPartialDerivedObjects(event.photoId(), thumbKey, thumbUploaded, previewKey, previewUploaded);
+                log.info("Photo deleted or no longer processing before READY; cleaned up derived objects: photoId={}",
+                        event.photoId());
+            }
         } catch (ImageValidationException ex) {
             cleanupPartialDerivedObjects(event.photoId(), thumbKey, thumbUploaded, previewKey, previewUploaded);
             stateService.markFailed(event.photoId(), ex.getErrorCode(), Instant.now());

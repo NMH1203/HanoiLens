@@ -21,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
 import vn.edu.usth.hanoilens.modules.media.PhotoUploaded;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
@@ -45,6 +46,9 @@ class MediaServiceTest {
 
     @Mock
     private VisitApi visitApi;
+
+    @Mock
+    private DestinationApi destinationApi;
 
     @Mock
     private UploadSessionRepository uploadSessions;
@@ -72,7 +76,16 @@ class MediaServiceTest {
         properties.setBucket("hanoilens-media");
         properties.setPresignedExpiryMinutes(10);
         mediaProperties = new MediaProperties();
-        mediaService = new MediaService(visitApi, uploadSessions, photos, storageAdapter, properties, mediaProperties, events);
+        mediaService = new MediaService(
+                visitApi,
+                destinationApi,
+                uploadSessions,
+                photos,
+                storageAdapter,
+                properties,
+                mediaProperties,
+                new PhotoLocationPolicy(),
+                events);
     }
 
     @Test
@@ -495,5 +508,47 @@ class MediaServiceTest {
 
         verify(uploadSessions, never()).save(any());
         verify(storageAdapter, never()).generatePresignedPutUrl(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("T47: Create upload rejects locationPrecision finer than the parent visit with 422 PRECISION_ESCALATION")
+    void createUpload_rejectsPrecisionEscalationBeyondVisitPrecision() {
+        when(visitApi.findOwnedVisit(userId, visitId))
+                .thenReturn(Optional.of(new VisitRef(visitId, userId, destinationId, "ACTIVE", "DISTRICT")));
+
+        CreateUploadRequest request = new CreateUploadRequest(
+                visitId, "exact.jpg", "image/jpeg", 1024L, SHA256_BASE64, Instant.now(),
+                LocationPrecision.EXACT);
+
+        assertThatThrownBy(() -> mediaService.createUpload(userId, request))
+                .isInstanceOf(ApiException.class)
+                .satisfies(e -> {
+                    ApiException ae = (ApiException) e;
+                    assertThat(ae.status().value()).isEqualTo(422);
+                    assertThat(ae.code()).isEqualTo("PRECISION_ESCALATION");
+                });
+
+        verify(uploadSessions, never()).save(any());
+        verify(storageAdapter, never()).generatePresignedPutUrl(any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("T47: Create upload allows downgrading locationPrecision below the parent visit precision")
+    void createUpload_allowsPrecisionDowngradeRelativeToVisit() {
+        when(visitApi.findOwnedVisit(userId, visitId))
+                .thenReturn(Optional.of(new VisitRef(visitId, userId, destinationId, "ACTIVE", "EXACT")));
+        when(storageAdapter.generatePresignedPutUrl(any(), eq("image/jpeg"), eq(SHA256_BASE64), any(Duration.class)))
+                .thenReturn("https://minio.local/presigned-put");
+
+        CreateUploadRequest request = new CreateUploadRequest(
+                visitId, "coarser.jpg", "image/jpeg", 1024L, SHA256_BASE64, Instant.now(),
+                LocationPrecision.DISTRICT);
+
+        UploadSessionResponse response = mediaService.createUpload(userId, request);
+
+        assertThat(response.uploadUrl()).isEqualTo("https://minio.local/presigned-put");
+        ArgumentCaptor<UploadSession> captor = ArgumentCaptor.forClass(UploadSession.class);
+        verify(uploadSessions).save(captor.capture());
+        assertThat(captor.getValue().getLocationPrecision()).isEqualTo("DISTRICT");
     }
 }

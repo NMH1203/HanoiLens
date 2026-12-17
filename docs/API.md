@@ -589,13 +589,13 @@ Confirms that the client uploaded the file. Requires `Idempotency-Key`, ownershi
 
 ### `GET /photos/{photoId}`
 
-Returns photo metadata, processing status, optional machine `errorCode` (when `status = FAILED`), privacy-safe location, and short-lived presigned GET URLs for available variants after an ownership check. Private object keys (`s3://...`) are never returned.
+Returns photo metadata, processing status, optional machine `errorCode` (when `status = FAILED`), privacy-safe location, and short-lived presigned GET URLs (`300–600s` TTL) for available derived variants (`THUMBNAIL`, `PREVIEW`) after an ownership check. Short-lived signed URLs are the approved temporary-access mechanism for derived variants (`SECURITY.md` §5); raw storage URIs (`s3://...`), standalone `objectKey` fields, and the immutable original asset's key are never returned.
 
 ### `GET /visits/{visitId}/photos`
 
-Lists photos in capture order. Supports `cursor` and `limit`.
+Lists photos in capture order (`capturedAt ASC, id ASC`). Supports `cursor` and `limit`. Enforces the same ownership, `locationPrecision`, and short-lived signed URL rules as `GET /photos/{photoId}`.
 
-All thumbnails, previews, recap assets, watermarked images, and shared exports strip original EXIF metadata by default. Location shown in a response or generated asset is produced from the server-side `locationPrecision` policy; original GPS EXIF is never copied into a derived file.
+All thumbnails, previews, recap assets, watermarked images, and shared exports strip original EXIF metadata by default. Location shown in a response or generated asset is produced from the server-side `locationPrecision` policy; original GPS EXIF is never copied into a derived file. Requesting a `locationPrecision` finer than the parent visit's precision in `POST /media/uploads` or finer than the photo/visit ceiling in `PATCH /photos/{photoId}` is rejected with `422 PRECISION_ESCALATION`.
 
 ### `PATCH /photos/{photoId}`
 

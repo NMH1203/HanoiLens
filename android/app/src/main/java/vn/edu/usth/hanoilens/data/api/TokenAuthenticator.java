@@ -14,6 +14,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okhttp3.Route;
+import vn.edu.usth.hanoilens.data.local.SessionEvents;
 import vn.edu.usth.hanoilens.data.local.TokenManager;
 import vn.edu.usth.hanoilens.data.model.ApiResponse;
 import vn.edu.usth.hanoilens.data.model.AuthResponseDto;
@@ -28,12 +29,19 @@ public final class TokenAuthenticator implements Authenticator {
     private final String baseUrl;
     private final TokenManager tokenManager;
     private final OkHttpClient refreshClient;
+    private final Runnable onSessionExpired;
     private final Gson gson = new GsonBuilder().create();
 
     public TokenAuthenticator(Context context, String baseUrl) {
-        this.baseUrl = baseUrl;
-        this.tokenManager = TokenManager.getInstance(context.getApplicationContext());
+        this(TokenManager.getInstance(context.getApplicationContext()), baseUrl,
+                () -> SessionEvents.get().notifySessionExpired());
+    }
+
+    public TokenAuthenticator(TokenManager tokenManager, String baseUrl, @Nullable Runnable onSessionExpired) {
+        this.baseUrl = baseUrl.endsWith("/") ? baseUrl : baseUrl + "/";
+        this.tokenManager = tokenManager;
         this.refreshClient = new OkHttpClient.Builder().build();
+        this.onSessionExpired = onSessionExpired;
     }
 
     @Nullable
@@ -43,7 +51,7 @@ public final class TokenAuthenticator implements Authenticator {
 
         String path = response.request().url().encodedPath();
         if (path.endsWith("/auth/login") || path.endsWith("/auth/register")
-                || path.endsWith("/auth/refresh")) return null;
+                || path.endsWith("/auth/refresh") || path.endsWith("/auth/logout")) return null;
 
         String currentAccessToken = tokenManager.getAccessToken();
         String failedAuthorization = response.request().header("Authorization");
@@ -68,6 +76,9 @@ public final class TokenAuthenticator implements Authenticator {
         try (Response refreshResponse = refreshClient.newCall(refreshRequest).execute()) {
             if (refreshResponse.code() == 401) {
                 tokenManager.clearTokens();
+                if (onSessionExpired != null) {
+                    onSessionExpired.run();
+                }
                 return null;
             }
             if (!refreshResponse.isSuccessful() || refreshResponse.body() == null) return null;
@@ -78,7 +89,7 @@ public final class TokenAuthenticator implements Authenticator {
                 return null;
             }
 
-            tokenManager.saveTokens(tokens.getAccessToken(), tokens.getRefreshToken());
+            tokenManager.saveTokens(tokens.getAccessToken(), tokens.getRefreshToken(), tokens.getExpiresAt());
             return response.request().newBuilder()
                     .header("Authorization", "Bearer " + tokens.getAccessToken())
                     .build();
