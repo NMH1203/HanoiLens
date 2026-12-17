@@ -32,6 +32,23 @@ public class VisitJdbcRepository {
                 """, visitId, landmarkId, recognitionId, Timestamp.from(visitedAt)) == 1;
     }
 
+    /** @return true if the stamp was newly collected, false if the user already owned it. */
+    public boolean collectStamp(UUID userId, UUID stampId, UUID visitId) {
+        return jdbc.update("""
+                INSERT INTO user_stamps (user_id, stamp_id, visit_id, awarded_at) VALUES (?, ?, ?, now())
+                ON CONFLICT (user_id, stamp_id) DO NOTHING
+                """, userId, stampId, visitId) == 1;
+    }
+
+    /** The stamps one user owns: stampId -> when it was collected. */
+    public java.util.Map<UUID, Instant> findCollectedStamps(UUID userId) {
+        java.util.Map<UUID, Instant> collected = new java.util.HashMap<>();
+        jdbc.query("SELECT stamp_id, awarded_at FROM user_stamps WHERE user_id = ?", rs -> {
+            collected.put(rs.getObject("stamp_id", UUID.class), rs.getTimestamp("awarded_at").toInstant());
+        }, userId);
+        return collected;
+    }
+
     public record LandmarkVisit(UUID landmarkId, UUID recognitionId, Instant visitedAt) {
     }
 
