@@ -10,10 +10,12 @@ import androidx.room.RoomDatabase;
  * Security notice: Raw GPS coordinates from FusedLocationProviderClient
  * must never be persisted in this database.
  */
-@Database(entities = {DestinationEntity.class}, version = 2, exportSchema = false)
+@Database(entities = {DestinationEntity.class, PendingUploadEntity.class}, version = 3, exportSchema = false)
 public abstract class AppDatabase extends RoomDatabase {
 
     public abstract DestinationDao destinationDao();
+
+    public abstract PendingUploadDao pendingUploadDao();
 
     private static volatile AppDatabase INSTANCE;
 

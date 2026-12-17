@@ -378,9 +378,11 @@ class VisitFlowTest extends IntegrationTestBase {
         unlock(token, visitId, checkpointId, rec).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.data.landmark.id").value(checkpointId.toString()))
                 .andExpect(jsonPath("$.data.landmark.destinationId").value(destinationId.toString()))
-                .andExpect(jsonPath("$.data.stampCollected").isEmpty());
+                .andExpect(jsonPath("$.data.stampCollected.kind").value("LANDMARK"))       // T38: first unlock = stamp
+                .andExpect(jsonPath("$.data.stampCollected.landmarkId").value(checkpointId.toString()));
         unlock(token, visitId, checkpointId, rec).andExpect(status().isOk())            // same record, 200
-                .andExpect(jsonPath("$.data.landmark.id").value(checkpointId.toString()));
+                .andExpect(jsonPath("$.data.landmark.id").value(checkpointId.toString()))
+                .andExpect(jsonPath("$.data.stampCollected").isEmpty());                    // already owned: nothing new
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM visit_landmarks WHERE visit_id = ?::uuid",
                 Integer.class, visitId)).isEqualTo(1);

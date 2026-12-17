@@ -22,14 +22,20 @@ import androidx.navigation.NavDestination;
 import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import vn.edu.usth.hanoilens.data.local.SessionEvents;
 import vn.edu.usth.hanoilens.location.ArrivalEvents;
 import vn.edu.usth.hanoilens.location.ArrivalProcessor;
 import vn.edu.usth.hanoilens.location.GeofenceManager;
 import vn.edu.usth.hanoilens.location.UnlockResult;
+import vn.edu.usth.hanoilens.ui.auth.LoginActivity;
+import vn.edu.usth.hanoilens.ui.common.SessionExpiredDialogHelper;
 import vn.edu.usth.hanoilens.databinding.ActivityMainBinding;
 import vn.edu.usth.hanoilens.databinding.ItemBottomNavBinding;
 
 public class MainActivity extends AppCompatActivity {
+
+    public static final String EXTRA_INITIAL_NAV_ID =
+            "vn.edu.usth.hanoilens.extra.INITIAL_NAV_ID";
 
     private ActivityMainBinding binding;
     private ItemBottomNavBinding[] navItems;
@@ -62,6 +68,8 @@ public class MainActivity extends AppCompatActivity {
             navController.addOnDestinationChangedListener((controller, destination, arguments) ->
                     updateSelectedDestination(destination));
             observeArrivalEvents();
+            observeSessionEvents();
+            handleInitialDestinationIntent(getIntent());
             handleUnlockIntent(getIntent());
         }
     }
@@ -80,6 +88,25 @@ public class MainActivity extends AppCompatActivity {
         // an unlock that could not finish earlier (offline). Reads one fix, uses it in memory, keeps nothing.
         if (GeofenceManager.getInstance(this).getActive() != null) {
             ArrivalProcessor.getInstance(this).processFromDevice(this, null);
+        }
+    }
+
+    private void observeSessionEvents() {
+        SessionEvents.get().getSessionExpired().observe(this, event -> {
+            if (event == null || !Boolean.TRUE.equals(event.getContentIfNotHandled())) {
+                return;
+            }
+            SessionExpiredDialogHelper.showBlockingDialog(this, () ->
+                    startActivity(LoginActivity.newIntent(this, true)));
+        });
+    }
+
+    private void handleInitialDestinationIntent(Intent intent) {
+        if (intent == null || navController == null) return;
+        int navId = intent.getIntExtra(EXTRA_INITIAL_NAV_ID, 0);
+        if (navId != 0) {
+            intent.removeExtra(EXTRA_INITIAL_NAV_ID);
+            navController.navigate(navId);
         }
     }
 
@@ -159,6 +186,9 @@ public class MainActivity extends AppCompatActivity {
                 || id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked
                 || id == R.id.nav_landmark_recognition || id == R.id.nav_landmark_info) {
             return R.id.nav_explore;
+        }
+        if (id == R.id.nav_privacy || id == R.id.nav_settings) {
+            return R.id.nav_profile;
         }
         return id;
     }
