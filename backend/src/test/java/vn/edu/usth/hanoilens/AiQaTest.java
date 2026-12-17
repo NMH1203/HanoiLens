@@ -9,6 +9,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,6 +93,27 @@ class AiQaTest extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON).content(body(lockedLandmarkId.toString())))
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("LANDMARK_LOCKED"));
+    }
+
+    @Test
+    void landmarkUnlockedOnAnEarlierVisitCanBeFocused() throws Exception {
+        String token = newUserToken();
+        String claims = new String(Base64.getUrlDecoder().decode(token.split("\\.")[1]), StandardCharsets.UTF_8);
+        UUID userId = UUID.fromString(json.readTree(claims).get("sub").asText());
+        UUID visitId = UUID.randomUUID();
+        jdbc.update("INSERT INTO visits (id, user_id, destination_id, status, ended_at, location_precision) "
+                        + "VALUES (?, ?, ?, 'ENDED', now(), 'NONE')",
+                visitId, userId, destinationId);
+        jdbc.update("INSERT INTO visit_landmarks (visit_id, landmark_id) VALUES (?, ?)", visitId, lockedLandmarkId);
+
+        mvc.perform(post("/v1/ai/qa").header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body(lockedLandmarkId.toString())))
+                .andExpect(status().isOk());
+
+        ArgumentCaptor<GroundedRequest> sent = ArgumentCaptor.forClass(GroundedRequest.class);
+        verify(runtime).answer(sent.capture());
+        assertThat(sent.getValue().evidence()).extracting(AiRuntimeClient.Evidence::chunkId)
+                .contains(lockedChunkId.toString());
     }
 
     @Test

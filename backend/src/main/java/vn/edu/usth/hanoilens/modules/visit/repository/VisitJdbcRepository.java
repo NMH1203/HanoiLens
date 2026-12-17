@@ -66,6 +66,16 @@ public class VisitJdbcRepository {
                 (rs, i) -> rs.getObject("landmark_id", UUID.class), visitId).stream().collect(Collectors.toSet());
     }
 
+    /** Landmarks one user has unlocked at one destination, across all of their visits there. */
+    public Set<UUID> findUnlockedLandmarkIds(UUID userId, UUID destinationId) {
+        return jdbc.query("""
+                SELECT DISTINCT vl.landmark_id FROM visit_landmarks vl
+                  JOIN visits v ON v.id = vl.visit_id
+                 WHERE v.user_id = ? AND v.destination_id = ?
+                """, (rs, i) -> rs.getObject("landmark_id", UUID.class), userId, destinationId)
+                .stream().collect(Collectors.toSet());
+    }
+
     /** Visited-landmark counts for a page of visits: rows of visitId -> count. */
     public java.util.Map<UUID, Integer> countVisitedLandmarks(Collection<UUID> visitIds) {
         java.util.Map<UUID, Integer> counts = new java.util.HashMap<>();
