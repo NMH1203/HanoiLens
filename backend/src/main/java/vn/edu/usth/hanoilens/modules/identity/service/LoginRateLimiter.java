@@ -45,8 +45,7 @@ class LoginRateLimiter {
             });
         }
         if (exceeded) {
-            throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMITED",
-                    "Too many attempts. Try again later.");
+            throw ApiException.tooManyRequests("Too many attempts. Try again later.", (int) WINDOW.toSeconds());
         }
     }
 }
