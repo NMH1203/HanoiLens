@@ -1,8 +1,8 @@
 package vn.edu.usth.hanoilens.modules.media.controller;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.UUID;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,14 +32,16 @@ class LandmarkRecognitionController {
     }
 
     @PostMapping("/recognize-landmark")
-    ResponseEntity<ApiResponse<RecognitionView>> recognizeLandmark(
+    ApiResponse<RecognitionView> recognizeLandmark(
             @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody RecognizeLandmarkRequest request) {
+            @Valid @RequestBody RecognizeLandmarkRequest request,
+            HttpServletResponse response) {
         UUID userId = Principals.userId(jwt);
         AiRateLimiter.Quota quota = rateLimiter.checkOrThrow(userId);
+        response.setHeader(AiRateLimiter.HEADER_LIMIT, String.valueOf(quota.limit()));
+        response.setHeader(AiRateLimiter.HEADER_REMAINING, String.valueOf(quota.remaining()));
+        response.setHeader(AiRateLimiter.HEADER_RESET, String.valueOf(quota.resetSeconds()));
         RecognitionView result = recognitionService.recognize(userId, request.photoId());
-        return ResponseEntity.ok()
-                .headers(quota.toHeaders())
-                .body(ApiResponse.of(result));
+        return ApiResponse.of(result);
     }
 }

@@ -35,13 +35,16 @@ public class AiExceptionHandler {
     }
 
     @ExceptionHandler(AiRateLimiter.ExceededException.class)
-    ResponseEntity<ErrorResponse> handleRateLimit(AiRateLimiter.ExceededException ex) {
+    ResponseEntity<ErrorResponse> handleRateLimit(
+            AiRateLimiter.ExceededException ex,
+            jakarta.servlet.http.HttpServletResponse servletResponse) {
         ensureRequestId();
         AiRateLimiter.Quota q = ex.quota();
-        HttpHeaders headers = q.toHeaders();
-        headers.set(HttpHeaders.RETRY_AFTER, String.valueOf(q.resetSeconds()));
+        servletResponse.setHeader(AiRateLimiter.HEADER_LIMIT, String.valueOf(q.limit()));
+        servletResponse.setHeader(AiRateLimiter.HEADER_REMAINING, String.valueOf(q.remaining()));
+        servletResponse.setHeader(AiRateLimiter.HEADER_RESET, String.valueOf(q.resetSeconds()));
+        servletResponse.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(q.resetSeconds()));
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
-                .headers(headers)
                 .body(ErrorResponse.of("RATE_LIMITED", ex.getMessage(), List.of()));
     }
 

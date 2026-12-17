@@ -1,8 +1,8 @@
 package vn.edu.usth.hanoilens.modules.destination.controller;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import java.util.UUID;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,14 +32,16 @@ class HistoricalQaController {
     }
 
     @PostMapping("/qa")
-    ResponseEntity<ApiResponse<QaAnswerView>> askHistoricalQuestion(
+    ApiResponse<QaAnswerView> askHistoricalQuestion(
             @AuthenticationPrincipal Jwt jwt,
-            @Valid @RequestBody QaRequest request) {
+            @Valid @RequestBody QaRequest request,
+            HttpServletResponse response) {
         UUID userId = Principals.userId(jwt);
         AiRateLimiter.Quota quota = rateLimiter.checkOrThrow(userId);
+        response.setHeader(AiRateLimiter.HEADER_LIMIT, String.valueOf(quota.limit()));
+        response.setHeader(AiRateLimiter.HEADER_REMAINING, String.valueOf(quota.remaining()));
+        response.setHeader(AiRateLimiter.HEADER_RESET, String.valueOf(quota.resetSeconds()));
         QaAnswerView answer = qaService.ask(userId, request);
-        return ResponseEntity.ok()
-                .headers(quota.toHeaders())
-                .body(ApiResponse.of(answer));
+        return ApiResponse.of(answer);
     }
 }

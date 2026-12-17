@@ -44,7 +44,7 @@ import vn.edu.usth.hanoilens.modules.media.adapter.VisionInferenceClient.VisionP
 
 /**
  * Full Spring Boot + PostgreSQL 16 + PostGIS + pgvector integration test for T36:
- * verifies seeded pgvector retrieval (V17), preview vs on-site unlocked landmark scoping,
+ * verifies seeded pgvector retrieval (V18), preview vs on-site unlocked landmark scoping,
  * landmark recognition -> T20 visit landmark unlock -> focused RAG Q&A, BOLA 404 isolation,
  * and OpenAPI 3.0 contract compliance.
  */
