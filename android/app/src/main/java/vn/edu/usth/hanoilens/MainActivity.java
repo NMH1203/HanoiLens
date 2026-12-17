@@ -193,10 +193,11 @@ public class MainActivity extends AppCompatActivity {
         return id;
     }
 
-    /** Detail screens (heritage preview, AI chat, landmark recognition/info, unlocked heritage) have their own bottom action bar instead of the tab pill. */
+    /** Detail screens (heritage preview, AI chat, landmark recognition/info, unlocked heritage, privacy/settings forms) have their own top/bottom bar instead of the tab pill. */
     private boolean hidesBottomNav(@NonNull NavDestination destination) {
         int id = destination.getId();
         return id == R.id.nav_heritage_preview || id == R.id.nav_ai_chat || id == R.id.nav_unlocked
+                || id == R.id.nav_privacy || id == R.id.nav_settings
                 || id == R.id.nav_landmark_recognition || id == R.id.nav_landmark_info;
     }
 
