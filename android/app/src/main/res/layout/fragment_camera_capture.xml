@@ -1,80 +1,317 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root_camera_capture"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/surface"
-    android:fillViewport="true">
+    android:background="#000000">
 
+    <!-- Full-bleed CameraX live preview -->
+    <androidx.camera.view.PreviewView
+        android:id="@+id/preview_camera_viewfinder"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:implementationMode="compatible"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:scaleType="fillCenter" />
+
+    <!-- Top info pill matching P21 mockup -->
     <LinearLayout
-        android:layout_width="match_parent"
+        android:id="@+id/layout_camera_top_pill"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_camera_pill_dark"
         android:gravity="center_vertical"
-        android:orientation="vertical"
-        android:paddingHorizontal="@dimen/screen_margin"
-        android:paddingVertical="@dimen/space_6">
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="8dp"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_camera_info" />
 
         <TextView
-            android:id="@+id/tv_camera_title"
-            android:layout_width="match_parent"
+            android:id="@+id/tv_camera_hint"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/nav_camera"
-            android:textAppearance="?attr/textAppearanceHeadlineMedium"
-            android:textColor="@color/on_surface" />
+            android:layout_marginStart="8dp"
+            android:text="@string/camera_optional_recognition_hint"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- Transient upload / processing / error status pill -->
+    <TextView
+        android:id="@+id/tv_camera_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_camera_pill_dark"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:textColor="#FFFFFF"
+        android:textSize="12sp"
+        android:visibility="gone"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layout_camera_top_pill" />
+
+    <!-- Bottom control overlay with subtle scrim -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/layout_camera_controls"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_camera_bottom_scrim"
+        android:paddingTop="24dp"
+        android:paddingBottom="28dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- Latest uploaded photo thumbnail (with upload/poll spinner) -->
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_camera_thumbnail"
+            android:layout_width="52dp"
+            android:layout_height="52dp"
+            android:layout_marginStart="16dp"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone"
+            app:cardBackgroundColor="#CC1E1E1E"
+            app:cardCornerRadius="12dp"
+            app:cardElevation="2dp"
+            app:layout_constraintBottom_toBottomOf="@id/layout_camera_zoom_bar"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@id/layout_camera_zoom_bar"
+            app:strokeColor="#FFFFFF"
+            app:strokeWidth="2dp">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <ImageView
+                    android:id="@+id/iv_camera_thumbnail"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/camera_thumbnail_cd"
+                    android:scaleType="centerCrop" />
+
+                <ProgressBar
+                    android:id="@+id/progress_camera_upload"
+                    style="?android:attr/progressBarStyleSmall"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:layout_gravity="center"
+                    android:indeterminateTint="#FFFFFF"
+                    android:visibility="gone" />
+            </FrameLayout>
+        </com.google.android.material.card.MaterialCardView>
+
+        <!-- Zoom preset pills (0.5x, 1x, 2x) matching P21 mockup -->
+        <LinearLayout
+            android:id="@+id/layout_camera_zoom_bar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <TextView
+                android:id="@+id/btn_zoom_05x"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_camera_zoom_unselected"
+                android:gravity="center"
+                android:minWidth="46dp"
+                android:paddingHorizontal="12dp"
+                android:text="@string/camera_zoom_05x"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn_zoom_1x"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_marginHorizontal="8dp"
+                android:background="@drawable/bg_camera_zoom_selected"
+                android:gravity="center"
+                android:minWidth="42dp"
+                android:paddingHorizontal="12dp"
+                android:text="@string/camera_zoom_1x"
+                android:textColor="#1F1B17"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btn_zoom_2x"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:background="@drawable/bg_camera_zoom_unselected"
+                android:gravity="center"
+                android:minWidth="42dp"
+                android:paddingHorizontal="12dp"
+                android:text="@string/camera_zoom_2x"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Optional AI recognition shortcut pill once photo is READY -->
+        <LinearLayout
+            android:id="@+id/btn_camera_recognize"
+            android:layout_width="wrap_content"
+            android:layout_height="34dp"
+            android:layout_marginEnd="16dp"
+            android:background="@drawable/bg_camera_pill_dark"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:visibility="gone"
+            app:layout_constraintBottom_toBottomOf="@id/layout_camera_zoom_bar"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/layout_camera_zoom_bar">
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_ai_sparkle"
+                app:tint="#FFFFFF" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:text="@string/camera_recognize_action"
+                android:textColor="#FFFFFF"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Flash toggle (left) -->
+        <ImageButton
+            android:id="@+id/btn_camera_flash"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/camera_flash_off_cd"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_camera_flash_off"
+            app:layout_constraintBottom_toBottomOf="@id/btn_camera_shutter"
+            app:layout_constraintEnd_toStartOf="@id/btn_camera_shutter"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@id/btn_camera_shutter" />
+
+        <!-- Primary circular shutter button (center) -->
+        <ImageButton
+            android:id="@+id/btn_camera_shutter"
+            android:layout_width="78dp"
+            android:layout_height="78dp"
+            android:layout_marginTop="22dp"
+            android:background="@drawable/bg_camera_shutter"
+            android:contentDescription="@string/camera_shutter_cd"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@id/layout_camera_zoom_bar" />
+
+        <!-- Switch front/back camera (right) -->
+        <ImageButton
+            android:id="@+id/btn_camera_switch"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/camera_switch_lens_cd"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_camera_switch"
+            app:layout_constraintBottom_toBottomOf="@id/btn_camera_shutter"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toEndOf="@id/btn_camera_shutter"
+            app:layout_constraintTop_toTopOf="@id/btn_camera_shutter" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Permission required / No active visit blocking overlay -->
+    <FrameLayout
+        android:id="@+id/layout_camera_empty_state"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/surface"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
 
         <com.google.android.material.card.MaterialCardView
             style="@style/Widget.HanoiLens.Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_5">
+            android:layout_gravity="center">
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
                 android:orientation="vertical"
-                android:padding="@dimen/space_5">
+                android:padding="@dimen/space_6">
+
+                <ImageView
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_nav_camera"
+                    app:tint="@color/primary" />
 
                 <TextView
+                    android:id="@+id/tv_camera_empty_title"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="@string/ai_camera_recognize_card_title"
+                    android:layout_marginTop="@dimen/space_4"
+                    android:gravity="center"
+                    android:text="@string/camera_permission_needed_title"
                     android:textAppearance="?attr/textAppearanceTitleLarge"
                     android:textColor="@color/on_surface" />
 
                 <TextView
+                    android:id="@+id/tv_camera_empty_body"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_2"
-                    android:text="@string/ai_camera_recognize_card_body"
+                    android:gravity="center"
+                    android:text="@string/camera_permission_needed_body"
                     android:textAppearance="?attr/textAppearanceBodyMedium"
                     android:textColor="@color/on_surface_variant" />
 
-                <com.google.android.material.textfield.TextInputLayout
-                    android:id="@+id/til_camera_photo_id"
-                    style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_4"
-                    android:hint="@string/ai_camera_photo_id_hint"
-                    app:errorEnabled="true">
-
-                    <com.google.android.material.textfield.TextInputEditText
-                        android:id="@+id/et_camera_photo_id"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:imeOptions="actionDone"
-                        android:inputType="textNoSuggestions"
-                        android:maxLines="1" />
-                </com.google.android.material.textfield.TextInputLayout>
-
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/btn_camera_recognize"
+                    android:id="@+id/btn_camera_empty_action"
                     style="@style/Widget.HanoiLens.Button.Large"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_3"
-                    android:text="@string/ai_camera_start_recognition" />
+                    android:layout_marginTop="@dimen/space_5"
+                    android:text="@string/camera_permission_grant_action" />
             </LinearLayout>
         </com.google.android.material.card.MaterialCardView>
-    </LinearLayout>
-</ScrollView>
+    </FrameLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>
