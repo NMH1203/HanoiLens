@@ -16,7 +16,7 @@ public interface RecapPhotoRepository extends JpaRepository<RecapPhoto, RecapPho
 
     List<RecapPhoto> findByIdRecapIdInOrderByIdRecapIdAscSortOrderAsc(Collection<UUID> recapIds);
 
-    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Modifying(flushAutomatically = true)
     @Query("DELETE FROM RecapPhoto rp WHERE rp.id.recapId = :recapId")
     void deleteByRecapId(@Param("recapId") UUID recapId);
 }

@@ -22,6 +22,8 @@ public class RecapAsyncConfig {
         executor.setQueueCapacity(50);
         executor.setThreadNamePrefix("recap-gen-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(15);
         executor.initialize();
         return executor;
     }

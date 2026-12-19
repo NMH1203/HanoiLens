@@ -22,6 +22,7 @@ import vn.edu.usth.hanoilens.shared.ApiResponse;
 import vn.edu.usth.hanoilens.shared.IdempotencyService;
 import vn.edu.usth.hanoilens.shared.Ids;
 import vn.edu.usth.hanoilens.shared.PagedResponse;
+import vn.edu.usth.hanoilens.shared.Principals;
 
 /**
  * Authenticated private recap management endpoints (docs/API.md &amp; openapi.yaml, Task T39).
@@ -45,7 +46,7 @@ public class RecapController {
             @RequestParam(required = false) String status,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer limit) {
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = Principals.userId(jwt);
         return recaps.listRecaps(userId, type, status, cursor, limit);
     }
 
@@ -53,7 +54,7 @@ public class RecapController {
     public ApiResponse<RecapView> getRecap(
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable String recapId) {
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = Principals.userId(jwt);
         return ApiResponse.of(recaps.getRecap(userId, Ids.parseOrNotFound(recapId)));
     }
 
@@ -62,7 +63,7 @@ public class RecapController {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable String recapId,
             @Valid @RequestBody UpdateRecapRequest body) {
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = Principals.userId(jwt);
         return ApiResponse.of(recaps.updateRecap(userId, Ids.parseOrNotFound(recapId), body));
     }
 
@@ -71,7 +72,7 @@ public class RecapController {
             @AuthenticationPrincipal Jwt jwt,
             @PathVariable String recapId,
             @RequestHeader(value = IdempotencyService.HEADER, required = false) String idempotencyKey) {
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = Principals.userId(jwt);
         UUID id = Ids.parseOrNotFound(recapId);
         return idempotency.execute(
                 userId,

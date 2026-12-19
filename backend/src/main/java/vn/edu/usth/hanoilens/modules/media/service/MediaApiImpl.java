@@ -67,4 +67,30 @@ class MediaApiImpl implements MediaApi {
         Set<UUID> uniqueIds = new HashSet<>(photoIds);
         return photos.findByUserIdAndIdIn(userId, uniqueIds).size() == uniqueIds.size();
     }
+
+    @Override
+    public boolean allReadyForRecap(UUID userId, UUID requiredVisitId, Collection<UUID> photoIds) {
+        if (photoIds == null || photoIds.isEmpty()) {
+            return true;
+        }
+        Set<UUID> uniqueIds = new HashSet<>(photoIds);
+        List<Photo> owned = photos.findByUserIdAndIdIn(userId, uniqueIds);
+        if (owned.size() != uniqueIds.size()) {
+            return false;
+        }
+        for (Photo photo : owned) {
+            if (!Photo.STATUS_READY.equals(photo.getProcessingStatus())) {
+                return false;
+            }
+            boolean hasDerived = (photo.getPreviewAssetUrl() != null && !photo.getPreviewAssetUrl().isBlank())
+                    || (photo.getThumbnailAssetUrl() != null && !photo.getThumbnailAssetUrl().isBlank());
+            if (!hasDerived) {
+                return false;
+            }
+            if (requiredVisitId != null && !requiredVisitId.equals(photo.getVisitId())) {
+                return false;
+            }
+        }
+        return true;
+    }
 }

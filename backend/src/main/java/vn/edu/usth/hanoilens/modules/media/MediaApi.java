@@ -32,4 +32,11 @@ public interface MediaApi {
      * Returns {@code true} iff every photo ID in {@code photoIds} exists and is owned by {@code userId}.
      */
     boolean allOwnedByUser(UUID userId, Collection<UUID> photoIds);
+
+    /**
+     * Returns {@code true} iff every photo ID in {@code photoIds} is owned by {@code userId}, has
+     * {@code processing_status = READY} with a derived preview/thumbnail asset, and (when
+     * {@code requiredVisitId} is non-null) belongs to {@code requiredVisitId}.
+     */
+    boolean allReadyForRecap(UUID userId, UUID requiredVisitId, Collection<UUID> photoIds);
 }

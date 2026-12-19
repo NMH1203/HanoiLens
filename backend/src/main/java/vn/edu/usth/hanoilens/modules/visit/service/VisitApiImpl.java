@@ -51,9 +51,22 @@ class VisitApiImpl implements VisitApi {
         }
         Set<UUID> uniqueIds = new HashSet<>(visitIds);
         List<Visit> found = visits.findByUserIdAndIdIn(userId, uniqueIds);
+        if (found.isEmpty()) {
+            return Map.of();
+        }
+        List<UUID> foundIds = found.stream().map(Visit::getId).toList();
+        Map<UUID, List<UUID>> landmarksByVisit = jdbc.findVisitedLandmarkIdsByVisitIds(foundIds);
         Map<UUID, VisitRecapContext> out = new HashMap<>();
         for (Visit visit : found) {
-            out.put(visit.getId(), toRecapContext(visit));
+            out.put(visit.getId(), new VisitRecapContext(
+                    visit.getId(),
+                    visit.getUserId(),
+                    visit.getDestinationId(),
+                    visit.getStartedAt(),
+                    visit.getEndedAt(),
+                    visit.getEndNote(),
+                    landmarksByVisit.getOrDefault(visit.getId(), List.of())
+            ));
         }
         return out;
     }

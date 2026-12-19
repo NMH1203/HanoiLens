@@ -255,6 +255,55 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"photoIds\":[\"" + foreignPhoto + "\"]}"))
                 .andExpect(status().isNotFound());
+
+        // Attempting to include an owned photo that is not yet READY returns 422
+        UUID processingPhoto = Ids.newId();
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status)
+                VALUES (?, ?, ?, ?, ?, now(), 'DESTINATION', 'PROCESSING')
+                """, processingPhoto, owner.userId(), visitId, destinationId,
+                "s3://hanoilens-media/photos/" + owner.userId() + "/2026/12/proc-" + processingPhoto + ".jpg");
+        mvc.perform(patch("/v1/recaps/" + recapId)
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photoIds\":[\"" + processingPhoto + "\"]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+        // Attempting to include an owned READY photo from a different visit returns 422
+        UUID secondVisitId = insertActiveVisit(owner.userId(), destinationId);
+        UUID otherVisitPhoto = insertReadyPhoto(owner.userId(), secondVisitId, destinationId, Instant.now());
+        mvc.perform(patch("/v1/recaps/" + recapId)
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photoIds\":[\"" + otherVisitPhoto + "\"]}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    @DisplayName("T39: POST /v1/recaps/{id}/regenerate rejects MONTHLY recaps with 409 without corrupting READY status")
+    void regenerateRecap_rejectsMonthlyRecapWithoutCorruptingStatus() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID monthlyRecapId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO recaps (id, user_id, visit_id, recap_type, monthly_period, summary_text,
+                                    generated_at, status, created_at)
+                VALUES (?, ?, NULL, 'MONTHLY', DATE '2026-12-01', 'December monthly recap.', now(), 'READY', now())
+                """, monthlyRecapId, owner.userId());
+
+        mvc.perform(post("/v1/recaps/" + monthlyRecapId + "/regenerate")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "regen-monthly-" + UUID.randomUUID()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("RECAP_REGENERATE_UNSUPPORTED"));
+
+        mvc.perform(get("/v1/recaps/" + monthlyRecapId)
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.type").value("MONTHLY"))
+                .andExpect(jsonPath("$.data.status").value("READY"));
     }
 
     @Test

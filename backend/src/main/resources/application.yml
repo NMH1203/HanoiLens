@@ -66,3 +66,5 @@ hanoilens:
     preview-max-edge: ${MEDIA_PREVIEW_MAX_EDGE:1280}
     jpeg-quality: ${MEDIA_JPEG_QUALITY:0.85}
     async-processing-enabled: ${MEDIA_ASYNC_PROCESSING_ENABLED:true}
+  recap:
+    async-enabled: ${RECAP_ASYNC_ENABLED:true}

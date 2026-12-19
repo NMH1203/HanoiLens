@@ -139,6 +139,10 @@ public class RecapService {
                 // BOLA: another user's photo is indistinguishable from a missing one (404).
                 throw ApiException.notFound("Photo not found.");
             }
+            if (!mediaApi.allReadyForRecap(userId, recap.getVisitId(), deduplicated)) {
+                throw ApiException.invalidField("photoIds",
+                        "All selected photos must be READY and belong to this visit.");
+            }
             recapPhotos.deleteByRecapId(recap.getId());
             int order = 1;
             for (UUID photoId : deduplicated) {
@@ -153,6 +157,10 @@ public class RecapService {
     public RecapView regenerateRecap(UUID userId, UUID recapId) {
         Recap recap = recaps.findByIdAndUserId(recapId, userId)
                 .orElseThrow(() -> ApiException.notFound("Recap not found."));
+        if (!Recap.TYPE_JOURNEY.equals(recap.getRecapType()) || recap.getVisitId() == null) {
+            throw ApiException.conflict("RECAP_REGENERATE_UNSUPPORTED",
+                    "Only destination journey recaps can be regenerated.");
+        }
         if (Recap.STATUS_PROCESSING.equals(recap.getStatus())) {
             throw ApiException.conflict("RECAP_ALREADY_PROCESSING",
                     "Recap regeneration is already in progress.");
