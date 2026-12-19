@@ -22,6 +22,12 @@ public interface MediaApi {
     List<VisitPhotoRef> findReadyVisitPhotos(UUID userId, UUID visitId);
 
     /**
+     * Returns {@code true} if the visit still has any photos in {@code PENDING} or {@code PROCESSING}
+     * state so recap generation can wait briefly before composing the album.
+     */
+    boolean hasInFlightVisitPhotos(UUID userId, UUID visitId);
+
+    /**
      * Signs short-lived HTTP(S) GET URLs for the derived {@code PREVIEW} (fallback {@code THUMBNAIL})
      * variants of photos owned by {@code userId}. Never uses immutable EXIF-bearing original assets
      * and never returns raw {@code s3://} storage URIs.

@@ -4,12 +4,15 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /**
- * Dedicated bounded thread pool for asynchronous journey recap generation (Task T39).
+ * Dedicated bounded thread pool for asynchronous journey recap generation and scheduled stuck-job
+ * recovery (Task T39).
  */
 @Configuration
+@EnableScheduling
 public class RecapAsyncConfig {
 
     public static final String RECAP_TASK_EXECUTOR = "recapTaskExecutor";

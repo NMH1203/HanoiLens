@@ -1,8 +1,12 @@
 package vn.edu.usth.hanoilens.modules.recap.repository;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
@@ -65,4 +69,38 @@ public interface RecapRepository extends JpaRepository<Recap, UUID> {
             @Param("userId") UUID userId,
             @Param("pendingStatus") String pendingStatus,
             @Param("processingStatus") String processingStatus);
+
+    /**
+     * Finds interrupted journey recaps stuck in {@code PENDING} or {@code PROCESSING} older than
+     * {@code createdBefore}, leveraging the partial index {@code idx_recaps_pending}.
+     */
+    @Query("""
+            SELECT r FROM Recap r
+             WHERE r.status IN :statuses
+               AND r.recapType = 'JOURNEY'
+               AND r.visitId IS NOT NULL
+               AND r.createdAt <= :createdBefore
+             ORDER BY r.createdAt ASC, r.id ASC
+            """)
+    List<Recap> findInterruptedJourneyRecaps(
+            @Param("statuses") Collection<String> statuses,
+            @Param("createdBefore") Instant createdBefore,
+            Pageable pageable);
+
+    /**
+     * Atomically reclaims an abandoned {@code PROCESSING} recap back to {@code PENDING} so the
+     * normal {@link #markProcessingIfPending} claim path can safely re-run it.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Recap r
+               SET r.status = :pendingStatus,
+                   r.errorCode = null
+             WHERE r.id = :id
+               AND r.status = :processingStatus
+            """)
+    int reclaimProcessingToPending(
+            @Param("id") UUID id,
+            @Param("processingStatus") String processingStatus,
+            @Param("pendingStatus") String pendingStatus);
 }

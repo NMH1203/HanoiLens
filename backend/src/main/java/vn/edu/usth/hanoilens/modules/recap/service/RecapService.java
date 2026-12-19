@@ -108,9 +108,10 @@ public class RecapService {
         Recap recap = recaps.findByIdAndUserIdForUpdate(recapId, userId)
                 .orElseThrow(() -> ApiException.notFound("Recap not found."));
 
-        if (Recap.STATUS_PROCESSING.equals(recap.getStatus())) {
-            throw ApiException.conflict("RECAP_PROCESSING",
-                    "Recap cannot be modified while generation is in progress.");
+        if (Recap.STATUS_PENDING.equals(recap.getStatus())
+                || Recap.STATUS_PROCESSING.equals(recap.getStatus())) {
+            throw ApiException.conflict("RECAP_GENERATION_IN_PROGRESS",
+                    "Recap cannot be modified while generation is pending or in progress.");
         }
 
         if (request == null || !request.hasAnyField()) {

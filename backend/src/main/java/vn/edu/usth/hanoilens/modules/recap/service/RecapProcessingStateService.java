@@ -33,6 +33,12 @@ public class RecapProcessingStateService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean reclaimProcessingToPending(UUID recapId) {
+        return recaps.reclaimProcessingToPending(
+                recapId, Recap.STATUS_PROCESSING, Recap.STATUS_PENDING) > 0;
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markReady(UUID recapId, String summaryText, List<UUID> selectedPhotoIds, Instant generatedAt) {
         Recap recap = recaps.findByIdForUpdate(recapId).orElse(null);
         if (recap == null || !Recap.STATUS_PROCESSING.equals(recap.getStatus())) {

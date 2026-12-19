@@ -14,8 +14,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +28,8 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.usth.hanoilens.modules.recap.service.RecapComposer;
+import vn.edu.usth.hanoilens.modules.recap.service.RecapOnVisitEnded;
+import vn.edu.usth.hanoilens.modules.recap.service.RecapRecoveryService;
 import vn.edu.usth.hanoilens.shared.Ids;
 
 /**
@@ -43,8 +47,10 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    @Autowired RecapRecoveryService recapRecoveryService;
 
     @SpyBean RecapComposer recapComposer;
+    @SpyBean RecapOnVisitEnded recapOnVisitEnded;
 
     private UUID destinationId;
 
@@ -62,6 +68,7 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     @AfterEach
     void tearDown() {
         reset(recapComposer);
+        reset(recapOnVisitEnded);
     }
 
     @Test
@@ -307,22 +314,161 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("T39: PATCH /v1/recaps/{id} rejects edits while PROCESSING with 409 RECAP_PROCESSING")
-    void updateRecap_whileProcessing_rejectedWith409() throws Exception {
+    @DisplayName("T39: PATCH /v1/recaps/{id} rejects edits while PENDING or PROCESSING with 409 RECAP_GENERATION_IN_PROGRESS")
+    void updateRecap_whilePendingOrProcessing_rejectedWith409() throws Exception {
         UserSession owner = registerAndLogin();
         UUID visitId = insertActiveVisit(owner.userId(), destinationId);
-        UUID processingRecapId = Ids.newId();
+
+        for (String inProgressStatus : new String[] {"PENDING", "PROCESSING"}) {
+            UUID recapId = Ids.newId();
+            jdbc.update("""
+                    INSERT INTO recaps (id, user_id, visit_id, recap_type, status, created_at)
+                    VALUES (?, ?, ?, 'JOURNEY', ?, now())
+                    """, recapId, owner.userId(), visitId, inProgressStatus);
+
+            mvc.perform(patch("/v1/recaps/" + recapId)
+                            .header("Authorization", "Bearer " + owner.token())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"title\":\"Too early\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("RECAP_GENERATION_IN_PROGRESS"));
+        }
+    }
+
+    @Test
+    @DisplayName("T39: Synchronous failure inserting PENDING recap does NOT roll back visit end")
+    void pendingRecapInsertFailure_doesNotRollBackEndedVisit() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+
+        doThrow(new RuntimeException("Simulated PENDING insert DB failure"))
+                .when(recapOnVisitEnded).insertPendingRecap(any());
+
+        mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-pending-fail-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.visit.status").value("ENDED"));
+
+        String dbVisitStatus = jdbc.queryForObject(
+                "SELECT status FROM visits WHERE id = ?", String.class, visitId);
+        assertThat(dbVisitStatus).isEqualTo("ENDED");
+
+        Integer recapCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM recaps WHERE visit_id = ?", Integer.class, visitId);
+        assertThat(recapCount).isZero();
+    }
+
+    @Test
+    @DisplayName("T39: RecapRecoveryService resumes interrupted PENDING and PROCESSING recaps safely to READY")
+    void recoveryService_resumesInterruptedPendingAndProcessingRecapsToReady() throws Exception {
+        UserSession owner = registerAndLogin();
+
+        UUID visit1 = insertEndedVisit(owner.userId(), destinationId);
+        UUID photo1 = insertReadyPhoto(owner.userId(), visit1, destinationId, Instant.now().minusSeconds(600));
+        UUID stuckPendingId = Ids.newId();
         jdbc.update("""
                 INSERT INTO recaps (id, user_id, visit_id, recap_type, status, created_at)
-                VALUES (?, ?, ?, 'JOURNEY', 'PROCESSING', now())
-                """, processingRecapId, owner.userId(), visitId);
+                VALUES (?, ?, ?, 'JOURNEY', 'PENDING', now() - interval '10 minutes')
+                """, stuckPendingId, owner.userId(), visit1);
 
-        mvc.perform(patch("/v1/recaps/" + processingRecapId)
+        UUID visit2 = insertEndedVisit(owner.userId(), destinationId);
+        UUID photo2 = insertReadyPhoto(owner.userId(), visit2, destinationId, Instant.now().minusSeconds(600));
+        UUID stuckProcessingId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO recaps (id, user_id, visit_id, recap_type, status, created_at)
+                VALUES (?, ?, ?, 'JOURNEY', 'PROCESSING', now() - interval '10 minutes')
+                """, stuckProcessingId, owner.userId(), visit2);
+
+        int dispatched = recapRecoveryService.recoverInterruptedRecaps(Duration.ofMinutes(2));
+        assertThat(dispatched).isGreaterThanOrEqualTo(2);
+
+        JsonNode recovered1 = pollRecapUntilTerminal(owner.token(), stuckPendingId.toString());
+        assertThat(recovered1.get("status").asText()).isEqualTo("READY");
+        assertThat(recovered1.at("/photos/0/photoId").asText()).isEqualTo(photo1.toString());
+
+        JsonNode recovered2 = pollRecapUntilTerminal(owner.token(), stuckProcessingId.toString());
+        assertThat(recovered2.get("status").asText()).isEqualTo("READY");
+        assertThat(recovered2.at("/photos/0/photoId").asText()).isEqualTo(photo2.toString());
+    }
+
+    @Test
+    @DisplayName("T39: Recap worker waits briefly for in-flight PROCESSING photos so they are included in the album")
+    void recapWorker_waitsBrieflyForInFlightProcessingPhotoAndIncludesIt() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        UUID inFlightPhotoId = Ids.newId();
+        String originalUri = "s3://hanoilens-media/photos/" + owner.userId() + "/2026/12/orig-" + inFlightPhotoId + ".jpg";
+        String thumbUri = "s3://hanoilens-media/photos/" + owner.userId() + "/derived/" + inFlightPhotoId + "/thumb.jpg";
+        String previewUri = "s3://hanoilens-media/photos/" + owner.userId() + "/derived/" + inFlightPhotoId + "/preview.jpg";
+
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status)
+                VALUES (?, ?, ?, ?, ?, now(), 'DESTINATION', 'PROCESSING')
+                """, inFlightPhotoId, owner.userId(), visitId, destinationId, originalUri);
+
+        // Simulate T24 photo worker finishing 250ms later while recap worker is waiting
+        CompletableFuture.runAsync(() -> {
+            try {
+                Thread.sleep(250);
+                jdbc.update("""
+                        UPDATE photos
+                           SET processing_status = 'READY',
+                               processed_at = now(),
+                               thumbnail_asset_url = ?,
+                               preview_asset_url = ?
+                         WHERE id = ?
+                        """, thumbUri, previewUri, inFlightPhotoId);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
                         .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-wait-photo-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"title\":\"Too early\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("RECAP_PROCESSING"));
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String recapId = json.readTree(endResp).at("/data/recap/id").asText();
+
+        JsonNode readyRecap = pollRecapUntilTerminal(owner.token(), recapId);
+        assertThat(readyRecap.get("status").asText()).isEqualTo("READY");
+        assertThat(readyRecap.get("photoCount").asInt()).isEqualTo(1);
+        assertThat(readyRecap.at("/photos/0/photoId").asText()).isEqualTo(inFlightPhotoId.toString());
+    }
+
+    @Test
+    @DisplayName("T39: Replaying POST /v1/visits/{id}/end with the same Idempotency-Key creates only one recap")
+    void endVisit_idempotentReplay_createsSingleRecap() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        String endKey = "end-idem-" + UUID.randomUUID();
+
+        String first = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", endKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+
+        String replay = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", endKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(json.readTree(replay)).isEqualTo(json.readTree(first));
+        Integer recapCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM recaps WHERE visit_id = ?", Integer.class, visitId);
+        assertThat(recapCount).isEqualTo(1);
     }
 
     @Test
@@ -419,6 +565,15 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         jdbc.update("""
                 INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at)
                 VALUES (?, ?, ?, 'ACTIVE', 'DESTINATION', now() - interval '15 minutes')
+                """, id, userId, dstId);
+        return id;
+    }
+
+    private UUID insertEndedVisit(UUID userId, UUID dstId) {
+        UUID id = Ids.newId();
+        jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at, ended_at)
+                VALUES (?, ?, ?, 'ENDED', 'DESTINATION', now() - interval '30 minutes', now() - interval '10 minutes')
                 """, id, userId, dstId);
         return id;
     }

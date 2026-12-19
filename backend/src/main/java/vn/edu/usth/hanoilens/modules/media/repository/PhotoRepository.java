@@ -89,4 +89,7 @@ public interface PhotoRepository extends JpaRepository<Photo, UUID> {
             @Param("userId") UUID userId);
 
     List<Photo> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
+
+    boolean existsByVisitIdAndUserIdAndProcessingStatusIn(
+            UUID visitId, UUID userId, Collection<String> statuses);
 }

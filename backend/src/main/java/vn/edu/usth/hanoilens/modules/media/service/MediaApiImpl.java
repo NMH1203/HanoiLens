@@ -37,6 +37,12 @@ class MediaApiImpl implements MediaApi {
     }
 
     @Override
+    public boolean hasInFlightVisitPhotos(UUID userId, UUID visitId) {
+        return photos.existsByVisitIdAndUserIdAndProcessingStatusIn(
+                visitId, userId, List.of(Photo.STATUS_PENDING, Photo.STATUS_PROCESSING));
+    }
+
+    @Override
     public Map<UUID, String> signPhotoPreviewUrls(UUID userId, Collection<UUID> photoIds) {
         if (photoIds == null || photoIds.isEmpty()) {
             return Map.of();
