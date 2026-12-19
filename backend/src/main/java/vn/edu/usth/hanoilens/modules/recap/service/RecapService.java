@@ -105,8 +105,13 @@ public class RecapService {
     }
 
     public RecapView updateRecap(UUID userId, UUID recapId, UpdateRecapRequest request) {
-        Recap recap = recaps.findByIdAndUserId(recapId, userId)
+        Recap recap = recaps.findByIdAndUserIdForUpdate(recapId, userId)
                 .orElseThrow(() -> ApiException.notFound("Recap not found."));
+
+        if (Recap.STATUS_PROCESSING.equals(recap.getStatus())) {
+            throw ApiException.conflict("RECAP_PROCESSING",
+                    "Recap cannot be modified while generation is in progress.");
+        }
 
         if (request == null || !request.hasAnyField()) {
             throw ApiException.unprocessable("VALIDATION_ERROR",

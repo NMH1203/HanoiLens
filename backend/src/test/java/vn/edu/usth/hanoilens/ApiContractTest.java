@@ -354,10 +354,14 @@ class ApiContractTest extends IntegrationTestBase {
         mvc.perform(get("/v1/recaps").param("type", "DESTINATION").header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
 
-        // PATCH /v1/recaps/{recapId} (200)
+        // PATCH /v1/recaps/{recapId} (200) including explicit null clears for title/note
         mvc.perform(patch("/v1/recaps/" + recapId).header("Authorization", "Bearer " + accessToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"title\":\"My Walk\",\"note\":\"Great morning\"}"))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+        mvc.perform(patch("/v1/recaps/" + recapId).header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":null,\"note\":null}"))
                 .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
 
         // POST /v1/recaps/{recapId}/regenerate (202)

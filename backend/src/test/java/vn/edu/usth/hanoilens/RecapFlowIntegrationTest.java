@@ -307,6 +307,25 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
+    @DisplayName("T39: PATCH /v1/recaps/{id} rejects edits while PROCESSING with 409 RECAP_PROCESSING")
+    void updateRecap_whileProcessing_rejectedWith409() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        UUID processingRecapId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO recaps (id, user_id, visit_id, recap_type, status, created_at)
+                VALUES (?, ?, ?, 'JOURNEY', 'PROCESSING', now())
+                """, processingRecapId, owner.userId(), visitId);
+
+        mvc.perform(patch("/v1/recaps/" + processingRecapId)
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Too early\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("RECAP_PROCESSING"));
+    }
+
+    @Test
     @DisplayName("T39: POST /v1/recaps/{id}/regenerate requires Idempotency-Key, replays safely, and rebuilds FAILED recap")
     void regenerateRecap_rebuildsFailedRecapIdempotently() throws Exception {
         UserSession owner = registerAndLogin();

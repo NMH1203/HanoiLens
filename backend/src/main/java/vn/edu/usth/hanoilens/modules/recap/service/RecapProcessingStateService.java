@@ -34,7 +34,7 @@ public class RecapProcessingStateService {
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void markReady(UUID recapId, String summaryText, List<UUID> selectedPhotoIds, Instant generatedAt) {
-        Recap recap = recaps.findById(recapId).orElse(null);
+        Recap recap = recaps.findByIdForUpdate(recapId).orElse(null);
         if (recap == null || !Recap.STATUS_PROCESSING.equals(recap.getStatus())) {
             return;
         }
