@@ -28,6 +28,10 @@ public interface VisitApi {
     ) {
     }
 
+    /** Ended visit whose initial synchronous PENDING recap creation failed and requires recovery. */
+    record AutoRecapPendingVisit(UUID visitId, UUID userId, UUID destinationId, Instant endedAt) {
+    }
+
     /**
      * Finds a visit owned by {@code userId}.
      * Returns empty if not found or owned by a different user (BOLA).
@@ -49,4 +53,13 @@ public interface VisitApi {
      * An unlocked landmark stays unlocked in later visits. Returns an empty set if there are none.
      */
     Set<UUID> findUnlockedLandmarkIds(UUID userId, UUID destinationId);
+
+    /**
+     * Returns ended visits that requested an automatic journey recap whose initial recap insert failed
+     * and still need recovery.
+     */
+    List<AutoRecapPendingVisit> findVisitsPendingAutoRecap(int limit);
+
+    /** Clears the pending auto-recap recovery flag once a journey recap row exists for the visit. */
+    void markAutoRecapCreated(UUID visitId);
 }

@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.usth.hanoilens.modules.visit.VisitApi;
@@ -31,6 +32,20 @@ class VisitApiImpl implements VisitApi {
     @Override
     public Set<UUID> findUnlockedLandmarkIds(UUID userId, UUID destinationId) {
         return jdbc.findUnlockedLandmarkIds(userId, destinationId);
+    }
+
+    @Override
+    public List<AutoRecapPendingVisit> findVisitsPendingAutoRecap(int limit) {
+        int safeLimit = Math.max(1, limit);
+        return visits.findEndedVisitsPendingAutoRecap(PageRequest.of(0, safeLimit)).stream()
+                .map(v -> new AutoRecapPendingVisit(v.getId(), v.getUserId(), v.getDestinationId(), v.getEndedAt()))
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public void markAutoRecapCreated(UUID visitId) {
+        visits.setAutoRecapPending(visitId, false);
     }
 
     @Override

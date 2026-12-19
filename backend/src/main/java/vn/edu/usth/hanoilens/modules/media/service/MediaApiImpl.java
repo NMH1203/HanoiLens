@@ -32,7 +32,12 @@ class MediaApiImpl implements MediaApi {
     @Override
     public List<VisitPhotoRef> findReadyVisitPhotos(UUID userId, UUID visitId) {
         return photos.findReadyByVisitIdAndUserIdOrderByCapturedAtAscIdAsc(visitId, userId).stream()
-                .map(p -> new VisitPhotoRef(p.getId(), p.getCapturedAt(), p.getLandmarkId()))
+                .map(p -> new VisitPhotoRef(
+                        p.getId(),
+                        p.getCapturedAt(),
+                        p.getLandmarkId(),
+                        p.getSharpnessScore(),
+                        p.getPerceptualHash()))
                 .toList();
     }
 

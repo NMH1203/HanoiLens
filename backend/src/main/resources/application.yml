@@ -73,3 +73,5 @@ hanoilens:
     stale-threshold-seconds: ${RECAP_STALE_THRESHOLD_SECONDS:120}
     photo-wait-max-attempts: ${RECAP_PHOTO_WAIT_MAX_ATTEMPTS:10}
     photo-wait-interval-ms: ${RECAP_PHOTO_WAIT_INTERVAL_MS:300}
+    rag-narrative-enabled: ${RECAP_RAG_NARRATIVE_ENABLED:true}
+    late-photo-refresh-window-minutes: ${RECAP_LATE_PHOTO_REFRESH_WINDOW_MINUTES:60}

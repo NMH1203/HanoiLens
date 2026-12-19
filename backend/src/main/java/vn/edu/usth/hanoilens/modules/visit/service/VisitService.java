@@ -197,6 +197,11 @@ public class VisitService {
         UUID recapId = Ids.newId();
         VisitEnded event = new VisitEnded(userId, j.getId(), recapId, endedAt);
         events.publishEvent(event);
+        if (!event.recapCreated()) {
+            // Persist auto-recap intent inside the committed visit transaction so recovery can create
+            // the missing journey recap later without rolling back the ended visit (T39).
+            visits.setAutoRecapPending(j.getId(), true);
+        }
         return new EndVisitResponse(ended, event.recapCreated() ? new RecapRef(recapId, "PENDING") : null);
     }
 

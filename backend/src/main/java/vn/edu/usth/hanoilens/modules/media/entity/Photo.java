@@ -66,6 +66,12 @@ public class Photo {
     @Column(name = "technique_tags", nullable = false, columnDefinition = "jsonb")
     private List<String> techniqueTags = new ArrayList<>();
 
+    @Column(name = "sharpness_score")
+    private Double sharpnessScore;
+
+    @Column(name = "perceptual_hash", length = 16)
+    private String perceptualHash;
+
     protected Photo() {
     }
 
@@ -140,6 +146,14 @@ public class Photo {
 
     public List<String> getTechniqueTags() {
         return techniqueTags == null ? List.of() : List.copyOf(techniqueTags);
+    }
+
+    public Double getSharpnessScore() {
+        return sharpnessScore;
+    }
+
+    public String getPerceptualHash() {
+        return perceptualHash;
     }
 
     public void updateCaption(String caption) {

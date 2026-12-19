@@ -76,6 +76,22 @@ public interface RecapRepository extends JpaRepository<Recap, UUID> {
             @Param("pendingStatus") String pendingStatus,
             @Param("processingStatus") String processingStatus);
 
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            UPDATE Recap r
+               SET r.status = :pendingStatus,
+                   r.errorCode = null,
+                   r.processingToken = null,
+                   r.processingStartedAt = null
+             WHERE r.id = :id
+               AND r.status = :readyStatus
+               AND r.userEdited = false
+            """)
+    int resetToPendingIfReadyAndUnedited(
+            @Param("id") UUID id,
+            @Param("readyStatus") String readyStatus,
+            @Param("pendingStatus") String pendingStatus);
+
     /**
      * Finds interrupted journey recaps stuck in {@code PENDING} or {@code PROCESSING} older than
      * {@code createdBefore}, leveraging the partial index {@code idx_recaps_pending}.

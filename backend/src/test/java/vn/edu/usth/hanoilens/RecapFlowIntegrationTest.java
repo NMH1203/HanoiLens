@@ -3,6 +3,7 @@ package vn.edu.usth.hanoilens;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -27,14 +28,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
-import vn.edu.usth.hanoilens.modules.recap.service.RecapComposer;
+import vn.edu.usth.hanoilens.modules.destination.adapter.RagInferenceClient;
+import vn.edu.usth.hanoilens.modules.destination.adapter.RagInferenceClient.RagAnswerResult;
 import vn.edu.usth.hanoilens.modules.media.MediaApi.VisitPhotoRef;
+import vn.edu.usth.hanoilens.modules.media.PhotoReady;
+import vn.edu.usth.hanoilens.modules.recap.service.RecapComposer;
 import vn.edu.usth.hanoilens.modules.recap.service.RecapOnVisitEnded;
 import vn.edu.usth.hanoilens.modules.recap.service.RecapProcessingStateService;
 import vn.edu.usth.hanoilens.modules.recap.service.RecapRecoveryService;
+import vn.edu.usth.hanoilens.shared.AiGatewayException;
 import vn.edu.usth.hanoilens.shared.Ids;
 
 /**
@@ -54,9 +60,11 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     @Autowired JdbcTemplate jdbc;
     @Autowired RecapRecoveryService recapRecoveryService;
     @Autowired RecapProcessingStateService recapStateService;
+    @Autowired ApplicationEventPublisher events;
 
     @SpyBean RecapComposer recapComposer;
     @SpyBean RecapOnVisitEnded recapOnVisitEnded;
+    @SpyBean RagInferenceClient ragInferenceClient;
 
     private UUID destinationId;
 
@@ -75,6 +83,7 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     void tearDown() {
         reset(recapComposer);
         reset(recapOnVisitEnded);
+        reset(ragInferenceClient);
     }
 
     @Test
@@ -181,7 +190,7 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
 
         doThrow(new RuntimeException("Simulated recap composition failure"))
-                .when(recapComposer).compose(any(), any(), any());
+                .when(recapComposer).compose(any(), any(), any(), any(), any());
 
         String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
                         .header("Authorization", "Bearer " + owner.token())
@@ -323,9 +332,9 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     @DisplayName("T39: PATCH /v1/recaps/{id} rejects edits while PENDING or PROCESSING with 409 RECAP_GENERATION_IN_PROGRESS")
     void updateRecap_whilePendingOrProcessing_rejectedWith409() throws Exception {
         UserSession owner = registerAndLogin();
-        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
 
         for (String inProgressStatus : new String[] {"PENDING", "PROCESSING"}) {
+            UUID visitId = insertEndedVisit(owner.userId(), destinationId);
             UUID recapId = Ids.newId();
             jdbc.update("""
                     INSERT INTO recaps (id, user_id, visit_id, recap_type, status, created_at)
@@ -342,10 +351,11 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("T39: Synchronous failure inserting PENDING recap does NOT roll back visit end")
-    void pendingRecapInsertFailure_doesNotRollBackEndedVisit() throws Exception {
+    @DisplayName("T39 (F1): Failed initial PENDING insert keeps visit ENDED and RecapRecoveryService recreates recap without duplicates")
+    void pendingRecapInsertFailure_doesNotRollBackEndedVisitAndIsRecoveredWithoutDuplicates() throws Exception {
         UserSession owner = registerAndLogin();
         UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        UUID p1 = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now().minusSeconds(60));
 
         doAnswer(invocation -> {
             // PostgreSQL aborts the current transaction until the savepoint is rolled back.
@@ -366,9 +376,37 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
                 "SELECT status FROM visits WHERE id = ?", String.class, visitId);
         assertThat(dbVisitStatus).isEqualTo("ENDED");
 
+        Boolean autoRecapPending = jdbc.queryForObject(
+                "SELECT auto_recap_pending FROM visits WHERE id = ?", Boolean.class, visitId);
+        assertThat(autoRecapPending).isTrue();
+
         Integer recapCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM recaps WHERE visit_id = ?", Integer.class, visitId);
         assertThat(recapCount).isZero();
+
+        // Recovery creates the missing journey recap idempotently and clears visits.auto_recap_pending
+        reset(recapOnVisitEnded);
+        int dispatched = recapRecoveryService.recoverInterruptedRecaps(Duration.ofMinutes(2));
+        assertThat(dispatched).isGreaterThanOrEqualTo(1);
+
+        UUID recoveredId = jdbc.queryForObject(
+                "SELECT id FROM recaps WHERE visit_id = ?", UUID.class, visitId);
+        assertThat(recoveredId).isNotNull();
+
+        JsonNode readyRecap = pollRecapUntilTerminal(owner.token(), recoveredId.toString());
+        assertThat(readyRecap.get("status").asText()).isEqualTo("READY");
+        assertThat(readyRecap.get("photoCount").asInt()).isEqualTo(1);
+        assertThat(readyRecap.at("/photos/0/photoId").asText()).isEqualTo(p1.toString());
+
+        Boolean pendingAfterRecovery = jdbc.queryForObject(
+                "SELECT auto_recap_pending FROM visits WHERE id = ?", Boolean.class, visitId);
+        assertThat(pendingAfterRecovery).isFalse();
+
+        // Re-running recovery must never create duplicate recaps for the same visit
+        recapRecoveryService.recoverInterruptedRecaps(Duration.ofMinutes(2));
+        Integer finalCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM recaps WHERE visit_id = ?", Integer.class, visitId);
+        assertThat(finalCount).isEqualTo(1);
     }
 
     @Test
@@ -412,6 +450,178 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         assertThat(selected).hasSize(RecapComposer.MAX_AUTO_PHOTOS).doesNotContain(burstId);
         List<UUID> captureOrder = photos.stream().map(VisitPhotoRef::id).filter(selected::contains).toList();
         assertThat(selected).containsExactlyElementsOf(captureOrder);
+    }
+
+    @Test
+    @DisplayName("T39 (F2): Automatic selection deduplicates near-identical dHash content and prefers sharpest shots")
+    void automaticSelection_deduplicatesNearIdenticalContentAndPrefersSharpestShots() {
+        Instant t = Instant.now().minusSeconds(300);
+        UUID blurryDup = UUID.randomUUID();
+        UUID sharpDup = UUID.randomUUID();
+        UUID distinctSharp = UUID.randomUUID();
+
+        // Two near-identical frames (Hamming distance = 1 bit) + one visually distinct frame
+        List<VisitPhotoRef> smallSet = List.of(
+                new VisitPhotoRef(blurryDup, t, null, 18.5, "0000ffff0000ffff"),
+                new VisitPhotoRef(sharpDup, t.plusSeconds(20), null, 820.0, "0000ffff0000fffe"),
+                new VisitPhotoRef(distinctSharp, t.plusSeconds(40), null, 450.0, "ffff0000ffff0000")
+        );
+
+        List<UUID> selectedSmall = recapComposer.compose(null, "Hanoi", smallSet).selectedPhotoIds();
+        assertThat(selectedSmall).containsExactly(sharpDup, distinctSharp);
+
+        // Above cap (>12): sharpest photo wins per landmark
+        UUID lm1 = UUID.randomUUID();
+        UUID lm1Blurry = UUID.randomUUID();
+        UUID lm1Sharp = UUID.randomUUID();
+        List<VisitPhotoRef> largeSet = new ArrayList<>();
+        largeSet.add(new VisitPhotoRef(lm1Blurry, t, lm1, 12.0, "1111000011110000"));
+        largeSet.add(new VisitPhotoRef(lm1Sharp, t.plusSeconds(15), lm1, 950.0, "2222000022220000"));
+        for (int i = 0; i < 16; i++) {
+            largeSet.add(new VisitPhotoRef(
+                    UUID.randomUUID(),
+                    t.plusSeconds(30 + i * 20L),
+                    null,
+                    100.0 + i,
+                    String.format("%016x", (i + 1L) * 0x0f0f0f0f0f0f0f0fL)));
+        }
+        List<UUID> selectedLarge = recapComposer.compose(null, "Hanoi", largeSet).selectedPhotoIds();
+        assertThat(selectedLarge).hasSize(RecapComposer.MAX_AUTO_PHOTOS).contains(lm1Sharp);
+    }
+
+    @Test
+    @DisplayName("T39 (F3): Recap narrative uses grounded Model 2 RAG when available and falls back with cultural events when AI is offline")
+    void recapNarrative_usesModel2RagWhenOnlineAndFallsBackWithCulturalEventsWhenOffline() throws Exception {
+        UserSession owner = registerAndLogin();
+
+        // Seed 1 APPROVED overlapping cultural event and 1 PENDING_REVIEW event (must be excluded)
+        jdbc.update("""
+                INSERT INTO cultural_events (id, destination_id, title, description, starts_at, ends_at,
+                                             venue_name, source_url, extracted_at, status,
+                                             reviewed_by, reviewed_at, published_at)
+                VALUES (?, ?, 'Hội chữ Xuân Văn Miếu', 'Calligraphy festival.',
+                        now() - interval '2 hours', now() + interval '4 hours',
+                        'Văn Miếu', 'https://example.org/spring-calligraphy', now(), 'APPROVED',
+                        ?, now(), now())
+                """, Ids.newId(), destinationId, owner.userId());
+        jdbc.update("""
+                INSERT INTO cultural_events (id, destination_id, title, description, starts_at, ends_at,
+                                             venue_name, source_url, extracted_at, status)
+                VALUES (?, ?, 'Unapproved Draft Event', 'Draft only.',
+                        now() - interval '2 hours', now() + interval '4 hours',
+                        'Văn Miếu', 'https://example.org/draft-event', now(), 'PENDING_REVIEW')
+                """, Ids.newId(), destinationId);
+
+        // Seed 1 verified historical chunk so Model 2 RAG path is exercised
+        UUID chunkId = Ids.newId();
+        String zeroVec = "[" + "0,".repeat(RagInferenceClient.EMBEDDING_DIMENSION - 1) + "0]";
+        jdbc.update("""
+                INSERT INTO knowledge_chunks (id, destination_id, landmark_id, content, source_title, source_url, embedding)
+                VALUES (?, ?, NULL, 'Văn Miếu được xây dựng năm 1070 dưới triều Lý Thánh Tông.',
+                        'Biên niên sử Hà Nội', 'https://example.org/van-mieu', CAST(? AS vector))
+                """, chunkId, destinationId, zeroVec);
+
+        // 1) Online & grounded Model 2 RAG narrative
+        List<Double> unitVec = java.util.Collections.nCopies(RagInferenceClient.EMBEDDING_DIMENSION, 0.0);
+        doReturn(unitVec).when(ragInferenceClient).embedQuestion(any());
+        doReturn(new RagAnswerResult(
+                "Hành trình tại Văn Miếu - Quốc Tử Giám ghi dấu nét cổ kính từ năm 1070 cùng không khí Hội chữ Xuân.",
+                true,
+                List.of(chunkId.toString()),
+                List.of()))
+                .when(ragInferenceClient).generateAnswer(any());
+
+        UUID visitOnline = insertActiveVisit(owner.userId(), destinationId);
+        insertReadyPhoto(owner.userId(), visitOnline, destinationId, Instant.now().minusSeconds(30));
+
+        String onlineEnd = mvc.perform(post("/v1/visits/" + visitOnline + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-rag-online-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String onlineRecapId = json.readTree(onlineEnd).at("/data/recap/id").asText();
+
+        JsonNode onlineRecap = pollRecapUntilTerminal(owner.token(), onlineRecapId);
+        assertThat(onlineRecap.get("status").asText()).isEqualTo("READY");
+        assertThat(onlineRecap.get("summary").asText())
+                .contains("Hành trình tại Văn Miếu - Quốc Tử Giám")
+                .contains("1070");
+
+        // 2) Offline Model 2 RAG -> graceful fallback enriched with APPROVED cultural event only
+        reset(ragInferenceClient);
+        doThrow(new AiGatewayException("AI runtime offline", 15))
+                .when(ragInferenceClient).embedQuestion(any());
+
+        UUID visitOffline = insertActiveVisit(owner.userId(), destinationId);
+        insertReadyPhoto(owner.userId(), visitOffline, destinationId, Instant.now().minusSeconds(30));
+
+        String offlineEnd = mvc.perform(post("/v1/visits/" + visitOffline + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-rag-offline-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"Memorable afternoon.\"}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String offlineRecapId = json.readTree(offlineEnd).at("/data/recap/id").asText();
+
+        JsonNode offlineRecap = pollRecapUntilTerminal(owner.token(), offlineRecapId);
+        assertThat(offlineRecap.get("status").asText()).isEqualTo("READY");
+        assertThat(offlineRecap.get("summary").asText())
+                .contains("Văn Miếu - Quốc Tử Giám")
+                .contains("Hội chữ Xuân Văn Miếu")
+                .contains("Memorable afternoon.")
+                .doesNotContain("Unapproved Draft Event");
+    }
+
+    @Test
+    @DisplayName("T39 (F4): Late PhotoReady refreshes unedited READY recap automatically without overwriting user edits")
+    void latePhotoReady_refreshesUneditedRecapAndPreservesUserEdits() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+
+        // End visit with 0 ready photos -> recap completes READY with 0 photos
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-late-photo-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String recapId = json.readTree(endResp).at("/data/recap/id").asText();
+        JsonNode initialRecap = pollRecapUntilTerminal(owner.token(), recapId);
+        assertThat(initialRecap.get("status").asText()).isEqualTo("READY");
+        assertThat(initialRecap.get("photoCount").asInt()).isZero();
+
+        // Late photo finishes async processing and emits PhotoReady -> unedited recap auto-refreshes
+        UUID latePhoto1 = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now().minusSeconds(10));
+        events.publishEvent(new PhotoReady(latePhoto1, owner.userId(), visitId, Instant.now()));
+
+        JsonNode refreshed = pollRecapUntilPhotoCount(owner.token(), recapId, 1);
+        assertThat(refreshed.get("status").asText()).isEqualTo("READY");
+        assertThat(refreshed.at("/photos/0/photoId").asText()).isEqualTo(latePhoto1.toString());
+
+        // User customizes the recap via PATCH -> marks user_edited = true
+        mvc.perform(patch("/v1/recaps/" + recapId)
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"My Curated Album\",\"photoIds\":[\"" + latePhoto1 + "\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("My Curated Album"));
+
+        // Second late photo arrives -> must NOT overwrite user-edited recap automatically
+        UUID latePhoto2 = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
+        events.publishEvent(new PhotoReady(latePhoto2, owner.userId(), visitId, Instant.now()));
+        Thread.sleep(300);
+
+        String afterSecondLate = mvc.perform(get("/v1/recaps/" + recapId)
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode curated = json.readTree(afterSecondLate).at("/data");
+        assertThat(curated.get("title").asText()).isEqualTo("My Curated Album");
+        assertThat(curated.get("photoCount").asInt()).isEqualTo(1);
     }
 
     @Test
@@ -532,7 +742,7 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         UUID p1 = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
 
         doThrow(new RuntimeException("Transient failure"))
-                .when(recapComposer).compose(any(), any(), any());
+                .when(recapComposer).compose(any(), any(), any(), any(), any());
 
         String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
                         .header("Authorization", "Bearer " + owner.token())
@@ -591,6 +801,24 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
             Thread.sleep(100);
         }
         throw new AssertionError("Recap did not reach READY/FAILED within timeout; last=" + latest);
+    }
+
+    private JsonNode pollRecapUntilPhotoCount(String token, String recapId, int expectedCount) throws Exception {
+        long deadline = System.currentTimeMillis() + 10_000L;
+        JsonNode latest = null;
+        while (System.currentTimeMillis() < deadline) {
+            String resp = mvc.perform(get("/v1/recaps/" + recapId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            latest = json.readTree(resp).at("/data");
+            if ("READY".equals(latest.get("status").asText())
+                    && latest.get("photoCount").asInt() == expectedCount) {
+                return latest;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Recap did not reach READY with photoCount=" + expectedCount + "; last=" + latest);
     }
 
     private record UserSession(UUID userId, String token) {

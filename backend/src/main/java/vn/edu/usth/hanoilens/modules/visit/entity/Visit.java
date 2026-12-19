@@ -46,6 +46,9 @@ public class Visit {
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    @Column(name = "auto_recap_pending", nullable = false)
+    private boolean autoRecapPending;
+
     protected Visit() {
     }
 
@@ -69,4 +72,5 @@ public class Visit {
     public String getLocationPrecision() { return locationPrecision; }
     public String getEndNote() { return endNote; }
     public Instant getUpdatedAt() { return updatedAt; }
+    public boolean isAutoRecapPending() { return autoRecapPending; }
 }

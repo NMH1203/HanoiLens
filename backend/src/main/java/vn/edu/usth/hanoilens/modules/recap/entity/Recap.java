@@ -67,6 +67,9 @@ public class Recap {
     @Column(name = "processing_started_at")
     private Instant processingStartedAt;
 
+    @Column(name = "user_edited", nullable = false)
+    private boolean userEdited;
+
     protected Recap() {
     }
 
@@ -129,6 +132,14 @@ public class Recap {
 
     public boolean isClaimedBy(UUID token) {
         return token != null && token.equals(processingToken) && STATUS_PROCESSING.equals(status);
+    }
+
+    public boolean isUserEdited() {
+        return userEdited;
+    }
+
+    public void markUserEdited() {
+        this.userEdited = true;
     }
 
     public void updateTitle(String title) {

@@ -42,7 +42,9 @@ public interface PhotoRepository extends JpaRepository<Photo, UUID> {
                    p.processingErrorCode = null,
                    p.thumbnailAssetUrl = :thumbnailAssetUrl,
                    p.previewAssetUrl = :previewAssetUrl,
-                   p.processedAt = :processedAt
+                   p.processedAt = :processedAt,
+                   p.sharpnessScore = :sharpnessScore,
+                   p.perceptualHash = :perceptualHash
              WHERE p.id = :id
                AND p.processingStatus = :processingStatus
             """)
@@ -52,7 +54,9 @@ public interface PhotoRepository extends JpaRepository<Photo, UUID> {
             @Param("readyStatus") String readyStatus,
             @Param("thumbnailAssetUrl") String thumbnailAssetUrl,
             @Param("previewAssetUrl") String previewAssetUrl,
-            @Param("processedAt") Instant processedAt);
+            @Param("processedAt") Instant processedAt,
+            @Param("sharpnessScore") Double sharpnessScore,
+            @Param("perceptualHash") String perceptualHash);
 
     @Query("""
             SELECT p FROM Photo p

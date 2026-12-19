@@ -470,7 +470,7 @@ Changes `PAUSED` to `ACTIVE`. Requires `Idempotency-Key`.
 
 ### `POST /visits/{visitId}/end`
 
-Ends the visit and, when the profile setting `autoJourneyAlbum` is `true`, creates a pending recap (the automatic journey album). Requires `Idempotency-Key`. When the setting is `false`, the response has `"recap": null`. If the initial recap insert fails, the visit still ends and `recap` is also null. The server logs the creation failure.
+Ends the visit and, when the profile setting `autoJourneyAlbum` is `true`, creates a pending recap (the automatic journey album). Requires `Idempotency-Key`. When the setting is `false`, the response has `"recap": null`. If the initial recap insert fails, the visit still ends, `recap` is null, and the server records the pending auto-recap intent on the visit so background recovery creates the album idempotently without losing it.
 
 **Request**
 

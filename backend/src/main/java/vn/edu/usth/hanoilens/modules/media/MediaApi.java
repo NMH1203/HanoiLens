@@ -12,7 +12,16 @@ import java.util.UUID;
  */
 public interface MediaApi {
 
-    record VisitPhotoRef(UUID id, Instant capturedAt, UUID landmarkId) {
+    record VisitPhotoRef(
+            UUID id,
+            Instant capturedAt,
+            UUID landmarkId,
+            Double sharpnessScore,
+            String perceptualHash) {
+
+        public VisitPhotoRef(UUID id, Instant capturedAt, UUID landmarkId) {
+            this(id, capturedAt, landmarkId, null, null);
+        }
     }
 
     /**

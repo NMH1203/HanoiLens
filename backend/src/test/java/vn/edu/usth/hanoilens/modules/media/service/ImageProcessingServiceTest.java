@@ -176,6 +176,53 @@ class ImageProcessingServiceTest {
     }
 
     @Test
+    @DisplayName("T24/T39: Computes higher Laplacian sharpness for crisp images and stable dHash for near-duplicates")
+    void process_computesSharpnessAndPerceptualHash() throws Exception {
+        // Sharp checkerboard-like pattern vs flat/low-frequency gradient
+        BufferedImage sharp = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
+        BufferedImage sharpSlightlyBrighter = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
+        BufferedImage blurry = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
+        BufferedImage distinct = new BufferedImage(320, 240, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < 240; y++) {
+            for (int x = 0; x < 320; x++) {
+                boolean cell = ((x / 16) + (y / 16)) % 2 == 0;
+                int v = cell ? 220 : 30;
+                int vBright = cell ? 235 : 45;
+                sharp.setRGB(x, y, new Color(v, v, v).getRGB());
+                sharpSlightlyBrighter.setRGB(x, y, new Color(vBright, vBright, vBright).getRGB());
+
+                int flat = 120 + (x / 40);
+                blurry.setRGB(x, y, new Color(flat, flat, flat).getRGB());
+
+                int inv = ((x / 40) % 2 == 0) ? 20 : 240;
+                distinct.setRGB(x, y, new Color(inv, inv, inv).getRGB());
+            }
+        }
+        ByteArrayOutputStream sharpOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream dupOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream blurryOut = new ByteArrayOutputStream();
+        ByteArrayOutputStream distinctOut = new ByteArrayOutputStream();
+        ImageIO.write(sharp, "png", sharpOut);
+        ImageIO.write(sharpSlightlyBrighter, "png", dupOut);
+        ImageIO.write(blurry, "png", blurryOut);
+        ImageIO.write(distinct, "png", distinctOut);
+
+        ProcessedVariants sharpRes = processingService.process(sharpOut.toByteArray(), "image/png");
+        ProcessedVariants dupRes = processingService.process(dupOut.toByteArray(), "image/png");
+        ProcessedVariants blurryRes = processingService.process(blurryOut.toByteArray(), "image/png");
+        ProcessedVariants distinctRes = processingService.process(distinctOut.toByteArray(), "image/png");
+
+        assertThat(sharpRes.sharpnessScore()).isNotNull().isGreaterThan(blurryRes.sharpnessScore() * 10.0);
+        assertThat(sharpRes.perceptualHash()).hasSize(16);
+        assertThat(dupRes.perceptualHash()).hasSize(16);
+        long sharpBits = Long.parseUnsignedLong(sharpRes.perceptualHash(), 16);
+        long dupBits = Long.parseUnsignedLong(dupRes.perceptualHash(), 16);
+        long distinctBits = Long.parseUnsignedLong(distinctRes.perceptualHash(), 16);
+        assertThat(Long.bitCount(sharpBits ^ dupBits)).isLessThanOrEqualTo(4);
+        assertThat(Long.bitCount(sharpBits ^ distinctBits)).isGreaterThan(8);
+    }
+
+    @Test
     @DisplayName("T24: Malicious non-image payload is rejected by embedded T23 validation before processing")
     void process_rejectsInvalidPayload() {
         byte[] script = "#!/bin/sh\nrm -rf /\n".getBytes(StandardCharsets.UTF_8);

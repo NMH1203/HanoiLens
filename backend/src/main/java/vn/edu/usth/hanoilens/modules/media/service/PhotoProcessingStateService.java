@@ -36,6 +36,17 @@ public class PhotoProcessingStateService {
      */
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public boolean markReady(UUID photoId, String thumbnailAssetUrl, String previewAssetUrl, Instant processedAt) {
+        return markReady(photoId, thumbnailAssetUrl, previewAssetUrl, processedAt, null, null);
+    }
+
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public boolean markReady(
+            UUID photoId,
+            String thumbnailAssetUrl,
+            String previewAssetUrl,
+            Instant processedAt,
+            Double sharpnessScore,
+            String perceptualHash) {
         if (thumbnailAssetUrl == null || thumbnailAssetUrl.isBlank()) {
             throw new IllegalArgumentException("thumbnailAssetUrl must not be blank.");
         }
@@ -48,7 +59,9 @@ public class PhotoProcessingStateService {
                 Photo.STATUS_READY,
                 thumbnailAssetUrl,
                 previewAssetUrl,
-                processedAt
+                processedAt,
+                sharpnessScore,
+                perceptualHash
         );
         return updated > 0;
     }

@@ -156,6 +156,7 @@ public class RecapService {
             }
         }
 
+        recap.markUserEdited();
         recaps.save(recap);
         return toViews(userId, List.of(recap)).get(0);
     }
