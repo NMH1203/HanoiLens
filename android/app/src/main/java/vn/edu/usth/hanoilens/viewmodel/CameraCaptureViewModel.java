@@ -1,6 +1,8 @@
 package vn.edu.usth.hanoilens.viewmodel;
 
 import android.app.Application;
+import android.os.Handler;
+import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.camera.core.CameraSelector;
@@ -67,6 +69,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
     private final AtomicReference<String> activePollingPhotoId = new AtomicReference<>(null);
     private final AtomicReference<String> activeThumbnailFetchPhotoId = new AtomicReference<>(null);
     private final Set<String> timedOutPhotoIds = ConcurrentHashMap.newKeySet();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Nullable private String activeVisitId;
     @Nullable private String activeDestinationId;
@@ -75,6 +78,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
 
     @Nullable private volatile String activeLocalId;
     @Nullable private volatile String activeLocalFilePath;
+    @Nullable private volatile String initialCapturePath;
     private volatile long activeLocalCreatedAtMs = 0L;
     private volatile boolean thumbnailRefreshAttempted = false;
 
@@ -189,6 +193,9 @@ public class CameraCaptureViewModel extends BaseViewModel {
     private void bindVisitDto(@Nullable VisitDto visit) {
         if (visit == null || visit.getId() == null || visit.getId().trim().isEmpty()
                 || VisitDto.ENDED.equalsIgnoreCase(visit.getStatus())) {
+            if (activeVisitId != null) {
+                resetVisitPhotoState();
+            }
             activeVisitId = null;
             activeDestinationId = null;
             activeDestinationName = "";
@@ -201,6 +208,8 @@ public class CameraCaptureViewModel extends BaseViewModel {
         String newVisitId = visit.getId().trim();
         boolean visitChanged = !newVisitId.equals(activeVisitId);
         activeVisitId = newVisitId;
+        activeDestinationId = null;
+        activeDestinationName = "";
         if (visit.getDestination() != null) {
             activeDestinationId = visit.getDestination().getId();
             activeDestinationName = visit.getDestination().getName() == null
@@ -213,11 +222,10 @@ public class CameraCaptureViewModel extends BaseViewModel {
         }
 
         if (visitChanged) {
-            activeLocalId = null;
-            activeLocalFilePath = null;
-            activeLocalCreatedAtMs = 0L;
+            resetVisitPhotoState();
             activeVisitIdLive.postValue(newVisitId);
             cameraMediaRepository.triggerOfflineQueueDrain();
+            captureState.postValue(CaptureState.IDLE);
         }
 
         hasActiveVisitLive.postValue(true);
@@ -241,9 +249,15 @@ public class CameraCaptureViewModel extends BaseViewModel {
         }
 
         PendingUploadEntity latest = uploads.get(0);
-        if (activeLocalId != null
-                && !activeLocalId.equals(latest.getLocalId())
-                && latest.getCreatedAtMs() < activeLocalCreatedAtMs) {
+        if (!latest.getVisitId().equals(activeVisitId)) {
+            return;
+        }
+        if (latest.getCreatedAtMs() < activeLocalCreatedAtMs) {
+            return;
+        }
+        // The initial capture pipeline already owns polling for this file. Room takes over
+        // after it queues offline or when the ViewModel is recreated.
+        if (latest.getLocalFilePath().equals(initialCapturePath)) {
             return;
         }
 
@@ -358,6 +372,10 @@ public class CameraCaptureViewModel extends BaseViewModel {
     /** Clears previous thumbnail/photo state immediately so stale images are never shown during capture. */
     public void onCaptureStarted() {
         captureSequence.incrementAndGet();
+        initialCapturePath = null;
+        activeLocalId = null;
+        activeLocalFilePath = null;
+        activeLocalCreatedAtMs = System.currentTimeMillis();
         activePollingPhotoId.set(null);
         activeThumbnailFetchPhotoId.set(null);
         clearDisplayedPhoto();
@@ -391,6 +409,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
         statusErrorCode.postValue(null);
         processingTimedOut.postValue(false);
         activeLocalFilePath = photoFile.getAbsolutePath();
+        initialCapturePath = photoFile.getAbsolutePath();
         activeLocalCreatedAtMs = System.currentTimeMillis();
         captureState.postValue(CaptureState.UPLOADING);
 
@@ -525,6 +544,20 @@ public class CameraCaptureViewModel extends BaseViewModel {
         thumbnailRefreshAttempted = false;
     }
 
+    private void resetVisitPhotoState() {
+        captureSequence.incrementAndGet();
+        initialCapturePath = null;
+        activeLocalId = null;
+        activeLocalFilePath = null;
+        activeLocalCreatedAtMs = 0L;
+        activePollingPhotoId.set(null);
+        activeThumbnailFetchPhotoId.set(null);
+        timedOutPhotoIds.clear();
+        clearDisplayedPhoto();
+        processingTimedOut.postValue(false);
+        statusErrorCode.postValue(null);
+    }
+
     @NonNull
     private CameraMediaRepository.UploadProgressCallback createProgressCallback(
             final long seq, @Nullable final String localFilePath) {
@@ -582,13 +615,21 @@ public class CameraCaptureViewModel extends BaseViewModel {
                     activeLocalId = localId;
                     processingTimedOut.postValue(false);
                     captureState.postValue(CaptureState.QUEUED_OFFLINE);
+                    initialCapturePath = null;
+                    // Room may have emitted the final upload state while the initial pipeline
+                    // owned this file. Reconcile that value even if no further update arrives.
+                    mainHandler.post(() -> {
+                        if (captureSequence.get() == seq) {
+                            onVisitUploadsChanged(visitUploads.getValue());
+                        }
+                    });
                 }
             }
 
             @Override
             public void onError(@NonNull String errorCode) {
-                activePollingPhotoId.set(null);
                 if (captureSequence.get() == seq) {
+                    activePollingPhotoId.set(null);
                     processingTimedOut.postValue(false);
                     statusErrorCode.postValue(errorCode);
                     captureState.postValue(CaptureState.FAILED);

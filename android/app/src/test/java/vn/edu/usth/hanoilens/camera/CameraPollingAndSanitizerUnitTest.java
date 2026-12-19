@@ -184,6 +184,24 @@ public class CameraPollingAndSanitizerUnitTest {
     }
 
     @Test
+    public void interruptedUpload_isResumedFromRoom() throws Exception {
+        File jpeg = createJpegWithSensitiveExif("capture_interrupted.jpg");
+        ExifPrivacySanitizer.sanitize(jpeg);
+        simulateOffline.set(true);
+        PendingUploadEntity item = queueManager.enqueuePhoto(
+                jpeg, "vst_t25_01", "dst_van_mieu", "image/jpeg", null, "DESTINATION");
+        item.setStatus(PendingUploadEntity.STATUS_UPLOADING);
+        dao.update(item);
+
+        simulateOffline.set(false);
+        queueManager.drainQueueSync();
+
+        PendingUploadEntity resumed = dao.findById(item.getLocalId());
+        assertEquals(PendingUploadEntity.STATUS_PROCESSING, resumed.getStatus());
+        assertNotNull(resumed.getRemotePhotoId());
+    }
+
+    @Test
     public void sanitizeUploadAndPoll_sanitizesBeforeHashingAndPollsUntilReadyThumbnail() throws Exception {
         File jpeg = createJpegWithSensitiveExif("capture_e2e.jpg");
         RecordingCallback callback = new RecordingCallback();
@@ -828,10 +846,11 @@ public class CameraPollingAndSanitizerUnitTest {
         }
 
         @Override
-        public synchronized List<PendingUploadEntity> listQueuedFifo() {
+        public synchronized List<PendingUploadEntity> listResumableFifo() {
             List<PendingUploadEntity> out = new ArrayList<>();
             for (PendingUploadEntity e : map.values()) {
-                if (PendingUploadEntity.STATUS_QUEUED.equals(e.getStatus())) {
+                if (PendingUploadEntity.STATUS_QUEUED.equals(e.getStatus())
+                        || PendingUploadEntity.STATUS_UPLOADING.equals(e.getStatus())) {
                     out.add(e);
                 }
             }

@@ -181,19 +181,25 @@ public class OfflineUploadQueueManager {
         workerExecutor.execute(this::drainQueueSync);
     }
 
-    /** Processes all {@code QUEUED} rows in FIFO order. Safe to invoke on background thread or tests. */
+    /** Processes queued and interrupted uploads in FIFO order on the single queue worker. */
     public synchronized void drainQueueSync() {
-        List<PendingUploadEntity> queuedItems = dao.listQueuedFifo();
+        List<PendingUploadEntity> queuedItems = dao.listResumableFifo();
         for (PendingUploadEntity item : queuedItems) {
-            processSingleItem(item, false);
+            if (!processSingleItem(item, false)) {
+                break;
+            }
         }
     }
 
-    private void processSingleItem(@NonNull PendingUploadEntity item, boolean refreshedExpiredUrl) {
+    /**
+     * @return {@code true} to keep draining remaining items, or {@code false} to pause draining
+     *         (e.g., on {@code 401 Unauthorized} until the user signs in again).
+     */
+    private boolean processSingleItem(@NonNull PendingUploadEntity item, boolean refreshedExpiredUrl) {
         File file = new File(item.getLocalFilePath());
         if (!file.exists()) {
             markFailed(item, ERROR_FILE_MISSING);
-            return;
+            return true;
         }
 
         item.setStatus(PendingUploadEntity.STATUS_UPLOADING);
@@ -212,13 +218,17 @@ public class OfflineUploadQueueManager {
 
             retrofit2.Response<ApiResponse<JsonObject>> sessionResp =
                     mediaApi.createUpload(createReq, item.getIdempotencyKey()).execute();
+            if (sessionResp.code() == 401) {
+                requeueForLater(item);
+                return false;
+            }
             if (sessionResp.code() == 413) {
                 markFailed(item, ERROR_TOO_LARGE);
-                return;
+                return true;
             }
             if (sessionResp.code() == 415) {
                 markFailed(item, ERROR_UNSUPPORTED_MEDIA_TYPE);
-                return;
+                return true;
             }
             if (!sessionResp.isSuccessful()) {
                 if (isRetryableHttpCode(sessionResp.code())) {
@@ -226,11 +236,11 @@ public class OfflineUploadQueueManager {
                 } else {
                     markFailed(item, extractApiErrorCode(sessionResp, ERROR_UPLOAD_REJECTED));
                 }
-                return;
+                return true;
             }
             if (sessionResp.body() == null || sessionResp.body().getData() == null) {
                 markFailed(item, ERROR_UPLOAD_REJECTED);
-                return;
+                return true;
             }
 
             JsonObject sessionData = sessionResp.body().getData();
@@ -239,7 +249,7 @@ public class OfflineUploadQueueManager {
             if (uploadId == null || uploadId.trim().isEmpty()
                     || uploadUrl == null || uploadUrl.trim().isEmpty()) {
                 markFailed(item, ERROR_UPLOAD_REJECTED);
-                return;
+                return true;
             }
             item.setRemoteUploadId(uploadId);
 
@@ -264,8 +274,7 @@ public class OfflineUploadQueueManager {
                     item.setIdempotencyKey("upload-" + UUID.randomUUID());
                     item.setRemoteUploadId(null);
                     dao.update(item);
-                    processSingleItem(item, true);
-                    return;
+                    return processSingleItem(item, true);
                 }
                 if (!putResponse.isSuccessful()) {
                     if (isRetryableHttpCode(putResponse.code())) {
@@ -273,7 +282,7 @@ public class OfflineUploadQueueManager {
                     } else {
                         markFailed(item, ERROR_UPLOAD_REJECTED);
                     }
-                    return;
+                    return true;
                 }
                 etag = putResponse.header("ETag");
             }
@@ -285,13 +294,17 @@ public class OfflineUploadQueueManager {
             String completeIdemKey = "complete-" + uploadId;
             retrofit2.Response<ApiResponse<JsonObject>> completeResp =
                     mediaApi.completeUpload(uploadId, completeReq, completeIdemKey).execute();
+            if (completeResp.code() == 401) {
+                requeueForLater(item);
+                return false;
+            }
             if (completeResp.code() == 413) {
                 markFailed(item, ERROR_TOO_LARGE);
-                return;
+                return true;
             }
             if (completeResp.code() == 415) {
                 markFailed(item, ERROR_UNSUPPORTED_MEDIA_TYPE);
-                return;
+                return true;
             }
             if (!completeResp.isSuccessful()) {
                 if (isRetryableHttpCode(completeResp.code())) {
@@ -299,11 +312,11 @@ public class OfflineUploadQueueManager {
                 } else {
                     markFailed(item, extractApiErrorCode(completeResp, ERROR_UPLOAD_REJECTED));
                 }
-                return;
+                return true;
             }
             if (completeResp.body() == null || completeResp.body().getData() == null) {
                 markFailed(item, ERROR_INVALID_PHOTO_RESPONSE);
-                return;
+                return true;
             }
 
             JsonObject photoData = completeResp.body().getData();
@@ -311,12 +324,12 @@ public class OfflineUploadQueueManager {
             String remoteStatus = getString(photoData, "status");
             if (photoId == null || photoId.trim().isEmpty()) {
                 markFailed(item, ERROR_INVALID_PHOTO_RESPONSE);
-                return;
+                return true;
             }
             if ("FAILED".equalsIgnoreCase(remoteStatus)) {
                 String err = getString(photoData, "errorCode");
                 markFailed(item, (err != null && !err.trim().isEmpty()) ? err.trim() : ERROR_PROCESSING_FAILED);
-                return;
+                return true;
             }
             item.setRemotePhotoId(photoId.trim());
             item.setStatus("READY".equalsIgnoreCase(remoteStatus)
@@ -328,6 +341,7 @@ public class OfflineUploadQueueManager {
         } catch (IOException offlineOrTimeout) {
             requeueForLater(item);
         }
+        return true;
     }
 
     private void requeueForLater(@NonNull PendingUploadEntity item) {

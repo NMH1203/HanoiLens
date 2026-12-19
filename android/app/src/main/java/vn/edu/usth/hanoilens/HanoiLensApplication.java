@@ -1,6 +1,7 @@
 package vn.edu.usth.hanoilens;
 
 import android.app.Application;
+import vn.edu.usth.hanoilens.data.local.TokenManager;
 import vn.edu.usth.hanoilens.data.repository.OfflineUploadQueueManager;
 import vn.edu.usth.hanoilens.location.AppForegroundTracker;
 import vn.edu.usth.hanoilens.location.ArrivalNotifier;
@@ -21,6 +22,15 @@ public class HanoiLensApplication extends Application {
         ArrivalNotifier.createChannel(this);
         // Reloads the watched heritage after a process restart and removes an expired geofence right away.
         GeofenceManager.getInstance(this);
-        OfflineUploadQueueManager.getInstance(this).registerNetworkCallback(this);
+        OfflineUploadQueueManager uploads = OfflineUploadQueueManager.getInstance(this);
+        uploads.registerNetworkCallback(this);
+        TokenManager tokens = TokenManager.getInstance(this);
+        if (hasStoredToken(tokens.getAccessToken()) || hasStoredToken(tokens.getRefreshToken())) {
+            uploads.drainQueueAsync();
+        }
+    }
+
+    private static boolean hasStoredToken(String token) {
+        return token != null && !token.trim().isEmpty();
     }
 }
