@@ -73,6 +73,7 @@ public class SystemStatesAndUploadQueueUnitTest {
     private OfflineUploadQueueManager queueManager;
 
     private final AtomicBoolean simulateOffline = new AtomicBoolean(false);
+    private final AtomicBoolean simulateUnauthorized = new AtomicBoolean(false);
     private final AtomicBoolean failFirstPutAsExpired = new AtomicBoolean(false);
     private final AtomicInteger createSessionCount = new AtomicInteger(0);
     private final AtomicInteger putBytesReceived = new AtomicInteger(0);
@@ -80,6 +81,7 @@ public class SystemStatesAndUploadQueueUnitTest {
     @Before
     public void setUp() throws Exception {
         simulateOffline.set(false);
+        simulateUnauthorized.set(false);
         failFirstPutAsExpired.set(false);
         createSessionCount.set(0);
         putBytesReceived.set(0);
@@ -165,6 +167,12 @@ public class SystemStatesAndUploadQueueUnitTest {
             OutputStream out = s.getOutputStream();
             if ("POST".equals(method) && path.endsWith("/v1/media/uploads")) {
                 int n = createSessionCount.incrementAndGet();
+                if (simulateUnauthorized.get()) {
+                    writeHttp(out, 401,
+                            "{\"error\":{\"code\":\"UNAUTHENTICATED\",\"message\":\"Session expired.\"}}",
+                            null);
+                    return;
+                }
                 String uploadUrl = "http://127.0.0.1:" + serverSocket.getLocalPort() + "/s3-put/upl-" + n;
                 writeHttp(out, 201,
                         "{\"data\":{\"uploadId\":\"upl-" + n + "\",\"uploadUrl\":\"" + uploadUrl + "\","
@@ -296,6 +304,45 @@ public class SystemStatesAndUploadQueueUnitTest {
         assertEquals(OfflineUploadQueueManager.ERROR_UNSUPPORTED_MEDIA_TYPE, badMime.getErrorCode());
     }
 
+    @Test
+    public void unauthorizedDrainKeepsQueuedPhotosAndPausesUntilRelogin() throws Exception {
+        File jpeg1 = tempFolder.newFile("capture1.jpg");
+        File jpeg2 = tempFolder.newFile("capture2.jpg");
+        byte[] sample = new byte[]{1, 2, 3, 4, 5, 6, 7, 8};
+        try (FileOutputStream fos = new FileOutputStream(jpeg1)) {
+            fos.write(sample);
+        }
+        try (FileOutputStream fos = new FileOutputStream(jpeg2)) {
+            fos.write(sample);
+        }
+
+        // Queue two photos while offline
+        simulateOffline.set(true);
+        PendingUploadEntity first = queueManager.enqueuePhoto(
+                jpeg1, "visit-123", "dest-van-mieu", "image/jpeg",
+                "2026-12-14T15:00:00Z", "DESTINATION");
+        PendingUploadEntity second = queueManager.enqueuePhoto(
+                jpeg2, "visit-123", "dest-van-mieu", "image/jpeg",
+                "2026-12-14T15:01:00Z", "DESTINATION");
+
+        // Cold-start drain hits 401 (expired session): must keep both QUEUED and stop after the first 401
+        simulateOffline.set(false);
+        simulateUnauthorized.set(true);
+        queueManager.drainQueueSync();
+
+        assertEquals(1, createSessionCount.get());
+        assertEquals(PendingUploadEntity.STATUS_QUEUED, dao.findById(first.getLocalId()).getStatus());
+        assertEquals(PendingUploadEntity.STATUS_QUEUED, dao.findById(second.getLocalId()).getStatus());
+
+        // Once the user signs back in, the next drain uploads both queued photos cleanly
+        simulateUnauthorized.set(false);
+        queueManager.drainQueueSync();
+
+        assertEquals(3, createSessionCount.get());
+        assertEquals(PendingUploadEntity.STATUS_PROCESSING, dao.findById(first.getLocalId()).getStatus());
+        assertEquals(PendingUploadEntity.STATUS_PROCESSING, dao.findById(second.getLocalId()).getStatus());
+    }
+
     private static Set<String> extractColorNames(Path xmlPath) throws IOException {
         String xml = new String(Files.readAllBytes(xmlPath), StandardCharsets.UTF_8);
         Matcher m = Pattern.compile("<color\\s+name=\"([^\"]+)\"").matcher(xml);
@@ -320,10 +367,11 @@ public class SystemStatesAndUploadQueueUnitTest {
         }
 
         @Override
-        public synchronized List<PendingUploadEntity> listQueuedFifo() {
+        public synchronized List<PendingUploadEntity> listResumableFifo() {
             List<PendingUploadEntity> list = new ArrayList<>();
             for (PendingUploadEntity e : rows.values()) {
-                if (PendingUploadEntity.STATUS_QUEUED.equals(e.getStatus())) {
+                if (PendingUploadEntity.STATUS_QUEUED.equals(e.getStatus())
+                        || PendingUploadEntity.STATUS_UPLOADING.equals(e.getStatus())) {
                     list.add(e);
                 }
             }

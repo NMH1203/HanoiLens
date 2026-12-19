@@ -20,8 +20,9 @@ public interface PendingUploadDao {
     @Update
     void update(PendingUploadEntity entity);
 
-    @Query("SELECT * FROM pending_uploads WHERE status = 'QUEUED' ORDER BY createdAtMs ASC")
-    List<PendingUploadEntity> listQueuedFifo();
+    // UPLOADING rows can remain after the process is killed during a request.
+    @Query("SELECT * FROM pending_uploads WHERE status IN ('QUEUED', 'UPLOADING') ORDER BY createdAtMs ASC")
+    List<PendingUploadEntity> listResumableFifo();
 
     @Query("SELECT * FROM pending_uploads WHERE localId = :localId LIMIT 1")
     PendingUploadEntity findById(String localId);

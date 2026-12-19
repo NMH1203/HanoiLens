@@ -1,6 +1,6 @@
 # android/
 
-Native Android client target: Java + XML layouts, MVVM, ViewBinding, CameraX, Retrofit/OkHttp, Room. The current skeleton contains the navigation shell, API client, Room destination cache, and the Explore flow (home, search, heritage list, heritage preview); CameraX and the remaining feature screens are planned for later tasks.
+Native Android client target: Java + XML layouts, MVVM, ViewBinding, CameraX, Retrofit/OkHttp, Room. The app includes the navigation shell, authentication, Explore & Directions/Arrival flow, Visit shell, CameraX capture/upload pipeline, AI landmark recognition/historical chat, and Room-backed offline caches; remaining feature screens are added incrementally by task.
 
 **Folder owner:** Lương Quỳnh Anh (`@qual05`) — reviews and merges every change under `android/` (see `.github/CODEOWNERS`).
 
@@ -38,4 +38,13 @@ When the geofence fires (`location/GeofenceBroadcastReceiver`), when the app ope
 Location privacy: device coordinates exist only as method arguments for one arrival check. They are never stored (the only persisted values are the heritage's public centre, radius and expiry), never logged, and never put in events or notifications. `LocationPrivacyTest` fails CI if the arrival code gains a `Log` call or a SharedPreferences/Room write.
 
 Testing without walking: in a debug build, start tracking and tap **Giả lập đi tới nơi (debug)** on the banner. It plays a 12-step route that starts about 900 m south-west of the heritage and ends at its centre.
+
+## CameraX capture, EXIF sanitization, and presigned upload (T25)
+
+`CameraCaptureFragment` (P21) uses CameraX (`Preview`, `ImageCapture`, flash/lens/zoom controls) with runtime permission rationale (`PermissionRationaleHelper`). Captured JPEGs are stored under `files/pending_uploads/`, sanitized on-device via `ExifPrivacySanitizer` (removing GPS and device identifiers while preserving `TAG_ORIENTATION`) **before** SHA-256 hashing, enqueued in Room via `OfflineUploadQueueManager` (`POST /media/uploads` → unlogged presigned S3 `PUT` → `POST /media/uploads/{id}/complete`), and polled via `GET /photos/{id}` until `READY` so the signed thumbnail loads in Glide. Room observation (`PendingUploadDao.observeByVisit`) automatically recovers state after Fragment/app recreation, resumes polling when offline uploads drain on reconnect, refreshes expired thumbnail URLs on Glide load failure, and removes temporary files once terminal status is reached.
+
+Local E2E verification with MinIO:
+- **Android Emulator:** keep default `API_BASE_URL` (`http://10.0.2.2:8080/v1/`) and start backend with `S3_PUBLIC_PRESIGN_ENDPOINT=http://10.0.2.2:9000` so presigned PUT/GET URLs resolve from the emulator.
+- **Physical device over USB:** run `adb reverse tcp:8080 tcp:8080` and `adb reverse tcp:9000 tcp:9000`, set `api.base.url=http://127.0.0.1:8080/v1/` in `android/local.properties`, and run backend with `S3_PUBLIC_PRESIGN_ENDPOINT=http://127.0.0.1:9000` (cleartext exceptions exist only in `src/debug/res/xml/network_security_config.xml`; release builds enforce HTTPS-only via `src/main/res/xml/network_security_config.xml`).
+
 
