@@ -27,21 +27,21 @@ public class RecapProcessingStateService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean markProcessingIfPending(UUID recapId) {
+    public boolean markProcessingIfPending(UUID recapId, UUID token) {
         return recaps.markProcessingIfPending(
-                recapId, Recap.STATUS_PENDING, Recap.STATUS_PROCESSING) > 0;
+                recapId, Recap.STATUS_PENDING, Recap.STATUS_PROCESSING, token, Instant.now()) > 0;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public boolean reclaimProcessingToPending(UUID recapId) {
+    public boolean reclaimProcessingToPending(UUID recapId, Instant cutoff) {
         return recaps.reclaimProcessingToPending(
-                recapId, Recap.STATUS_PROCESSING, Recap.STATUS_PENDING) > 0;
+                recapId, Recap.STATUS_PROCESSING, Recap.STATUS_PENDING, cutoff) > 0;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markReady(UUID recapId, String summaryText, List<UUID> selectedPhotoIds, Instant generatedAt) {
+    public void markReady(UUID recapId, UUID token, String summaryText, List<UUID> selectedPhotoIds, Instant generatedAt) {
         Recap recap = recaps.findByIdForUpdate(recapId).orElse(null);
-        if (recap == null || !Recap.STATUS_PROCESSING.equals(recap.getStatus())) {
+        if (recap == null || !recap.isClaimedBy(token)) {
             return;
         }
         recapPhotos.deleteByRecapId(recapId);
@@ -56,9 +56,9 @@ public class RecapProcessingStateService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markFailed(UUID recapId, String errorCode) {
-        recaps.findById(recapId).ifPresent(recap -> {
-            if (!Recap.STATUS_READY.equals(recap.getStatus())) {
+    public void markFailed(UUID recapId, UUID token, String errorCode) {
+        recaps.findByIdForUpdate(recapId).ifPresent(recap -> {
+            if (recap.isClaimedBy(token)) {
                 recap.markFailed(errorCode);
                 recaps.save(recap);
             }

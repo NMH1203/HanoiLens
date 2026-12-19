@@ -61,6 +61,12 @@ public class Recap {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    @Column(name = "processing_token")
+    private UUID processingToken;
+
+    @Column(name = "processing_started_at")
+    private Instant processingStartedAt;
+
     protected Recap() {
     }
 
@@ -121,6 +127,10 @@ public class Recap {
         return createdAt;
     }
 
+    public boolean isClaimedBy(UUID token) {
+        return token != null && token.equals(processingToken) && STATUS_PROCESSING.equals(status);
+    }
+
     public void updateTitle(String title) {
         this.title = title;
     }
@@ -140,11 +150,15 @@ public class Recap {
         this.errorCode = null;
         this.summaryText = summaryText;
         this.generatedAt = generatedAt;
+        this.processingToken = null;
+        this.processingStartedAt = null;
     }
 
     public void markFailed(String errorCode) {
         String safe = (errorCode == null || errorCode.isBlank()) ? "RECAP_GENERATION_FAILED" : errorCode.trim();
         this.status = STATUS_FAILED;
+        this.processingToken = null;
+        this.processingStartedAt = null;
         this.errorCode = safe.length() > MAX_ERROR_CODE_LENGTH
                 ? safe.substring(0, MAX_ERROR_CODE_LENGTH)
                 : safe;

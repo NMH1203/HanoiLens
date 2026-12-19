@@ -2,6 +2,7 @@ package vn.edu.usth.hanoilens;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -16,6 +17,8 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.AfterEach;
@@ -28,7 +31,9 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.usth.hanoilens.modules.recap.service.RecapComposer;
+import vn.edu.usth.hanoilens.modules.media.MediaApi.VisitPhotoRef;
 import vn.edu.usth.hanoilens.modules.recap.service.RecapOnVisitEnded;
+import vn.edu.usth.hanoilens.modules.recap.service.RecapProcessingStateService;
 import vn.edu.usth.hanoilens.modules.recap.service.RecapRecoveryService;
 import vn.edu.usth.hanoilens.shared.Ids;
 
@@ -48,6 +53,7 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired RecapRecoveryService recapRecoveryService;
+    @Autowired RecapProcessingStateService recapStateService;
 
     @SpyBean RecapComposer recapComposer;
     @SpyBean RecapOnVisitEnded recapOnVisitEnded;
@@ -341,8 +347,11 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         UserSession owner = registerAndLogin();
         UUID visitId = insertActiveVisit(owner.userId(), destinationId);
 
-        doThrow(new RuntimeException("Simulated PENDING insert DB failure"))
-                .when(recapOnVisitEnded).insertPendingRecap(any());
+        doAnswer(invocation -> {
+            // PostgreSQL aborts the current transaction until the savepoint is rolled back.
+            jdbc.execute("SELECT 1 / 0");
+            return null;
+        }).when(recapOnVisitEnded).insertPendingRecap(any());
 
         mvc.perform(post("/v1/visits/" + visitId + "/end")
                         .header("Authorization", "Bearer " + owner.token())
@@ -350,7 +359,8 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isAccepted())
-                .andExpect(jsonPath("$.data.visit.status").value("ENDED"));
+                .andExpect(jsonPath("$.data.visit.status").value("ENDED"))
+                .andExpect(jsonPath("$.data.recap").doesNotExist());
 
         String dbVisitStatus = jdbc.queryForObject(
                 "SELECT status FROM visits WHERE id = ?", String.class, visitId);
@@ -359,6 +369,49 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         Integer recapCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM recaps WHERE visit_id = ?", Integer.class, visitId);
         assertThat(recapCount).isZero();
+    }
+
+    @Test
+    @DisplayName("T39: A reclaimed worker cannot overwrite the current recap claim")
+    void reclaimedWorker_cannotChangeCurrentClaim() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertEndedVisit(owner.userId(), destinationId);
+        UUID recapId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO recaps (id, user_id, visit_id, recap_type, status, created_at)
+                VALUES (?, ?, ?, 'JOURNEY', 'PENDING', now())
+                """, recapId, owner.userId(), visitId);
+        UUID oldToken = UUID.randomUUID();
+        UUID newToken = UUID.randomUUID();
+        assertThat(recapStateService.markProcessingIfPending(recapId, oldToken)).isTrue();
+        assertThat(recapStateService.reclaimProcessingToPending(recapId, Instant.now().plusSeconds(1))).isTrue();
+        assertThat(recapStateService.markProcessingIfPending(recapId, newToken)).isTrue();
+
+        recapStateService.markReady(recapId, oldToken, "Stale summary", List.of(), Instant.now());
+        recapStateService.markFailed(recapId, oldToken, "STALE_FAILURE");
+        assertThat(jdbc.queryForObject("SELECT status FROM recaps WHERE id = ?", String.class, recapId))
+                .isEqualTo("PROCESSING");
+        recapStateService.markReady(recapId, newToken, "Current summary", List.of(), Instant.now());
+        assertThat(jdbc.queryForObject("SELECT summary_text FROM recaps WHERE id = ?", String.class, recapId))
+                .isEqualTo("Current summary");
+    }
+
+    @Test
+    @DisplayName("T39: Automatic selection preserves capture order and skips landmark bursts")
+    void automaticSelection_spreadsPhotosAndSkipsBurstDuplicates() {
+        List<VisitPhotoRef> photos = new ArrayList<>();
+        UUID landmark = UUID.randomUUID();
+        Instant start = Instant.now().minusSeconds(300);
+        for (int i = 0; i < 20; i++) {
+            photos.add(new VisitPhotoRef(UUID.randomUUID(), start.plusSeconds(i * 10L), landmark));
+        }
+        UUID burstId = UUID.randomUUID();
+        photos.add(1, new VisitPhotoRef(burstId, start.plusSeconds(1), landmark));
+
+        List<UUID> selected = recapComposer.compose(null, "Hanoi", photos).selectedPhotoIds();
+        assertThat(selected).hasSize(RecapComposer.MAX_AUTO_PHOTOS).doesNotContain(burstId);
+        List<UUID> captureOrder = photos.stream().map(VisitPhotoRef::id).filter(selected::contains).toList();
+        assertThat(selected).containsExactlyElementsOf(captureOrder);
     }
 
     @Test

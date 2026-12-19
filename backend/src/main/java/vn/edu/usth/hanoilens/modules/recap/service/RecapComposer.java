@@ -17,10 +17,8 @@ import vn.edu.usth.hanoilens.modules.visit.VisitApi.VisitRecapContext;
  *
  * <p>Photo selection suppresses burst near-duplicates (shots captured within {@code 3s} for the
  * same landmark context when above {@link #MAX_AUTO_PHOTOS}), prioritizes landmark coverage, and
- * distributes selections across the visit timeline. Pixel-level sharpness scoring, cultural event
- * enrichment, and optional Model 2 narrative generation remain decoupled post-MVP enhancements so
- * visit completion and recap availability never depend on external AI runtime uptime
- * ({@code docs/ARCHITECTURE.md} §14).
+ * distributes selections across the visit timeline. The summary is generated locally from
+ * visit context.
  */
 @Component
 public class RecapComposer {
@@ -74,7 +72,13 @@ public class RecapComposer {
             int idx = (int) Math.round((double) i * (total - 1) / (MAX_AUTO_PHOTOS - 1));
             picked.add(filtered.get(idx).id());
         }
-        return new ArrayList<>(picked);
+        for (VisitPhotoRef ref : filtered) {
+            if (picked.size() >= MAX_AUTO_PHOTOS) {
+                break;
+            }
+            picked.add(ref.id());
+        }
+        return filtered.stream().map(VisitPhotoRef::id).filter(picked::contains).toList();
     }
 
     private List<VisitPhotoRef> suppressBurstDuplicates(List<VisitPhotoRef> sorted) {
@@ -96,8 +100,7 @@ public class RecapComposer {
         if (a == null || b == null) {
             return false;
         }
-        boolean sameLandmark = (prev.landmarkId() == null && curr.landmarkId() == null)
-                || (prev.landmarkId() != null && prev.landmarkId().equals(curr.landmarkId()));
+        boolean sameLandmark = prev.landmarkId() != null && prev.landmarkId().equals(curr.landmarkId());
         return sameLandmark && Duration.between(a, b).abs().compareTo(BURST_DUPLICATE_WINDOW) <= 0;
     }
 

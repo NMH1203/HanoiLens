@@ -42,14 +42,18 @@ public interface RecapRepository extends JpaRepository<Recap, UUID> {
     @Query("""
             UPDATE Recap r
                SET r.status = :processingStatus,
-                   r.errorCode = null
+                   r.errorCode = null,
+                   r.processingToken = :token,
+                   r.processingStartedAt = :startedAt
              WHERE r.id = :id
                AND r.status = :pendingStatus
             """)
     int markProcessingIfPending(
             @Param("id") UUID id,
             @Param("pendingStatus") String pendingStatus,
-            @Param("processingStatus") String processingStatus);
+            @Param("processingStatus") String processingStatus,
+            @Param("token") UUID token,
+            @Param("startedAt") Instant startedAt);
 
     /**
      * Atomically resets an owned recap to {@code PENDING} for regeneration unless it is currently
@@ -59,7 +63,9 @@ public interface RecapRepository extends JpaRepository<Recap, UUID> {
     @Query("""
             UPDATE Recap r
                SET r.status = :pendingStatus,
-                   r.errorCode = null
+                   r.errorCode = null,
+                   r.processingToken = null,
+                   r.processingStartedAt = null
              WHERE r.id = :id
                AND r.userId = :userId
                AND r.status <> :processingStatus
@@ -79,7 +85,7 @@ public interface RecapRepository extends JpaRepository<Recap, UUID> {
              WHERE r.status IN :statuses
                AND r.recapType = 'JOURNEY'
                AND r.visitId IS NOT NULL
-               AND r.createdAt <= :createdBefore
+               AND COALESCE(r.processingStartedAt, r.createdAt) <= :createdBefore
              ORDER BY r.createdAt ASC, r.id ASC
             """)
     List<Recap> findInterruptedJourneyRecaps(
@@ -95,12 +101,16 @@ public interface RecapRepository extends JpaRepository<Recap, UUID> {
     @Query("""
             UPDATE Recap r
                SET r.status = :pendingStatus,
-                   r.errorCode = null
+                   r.errorCode = null,
+                   r.processingToken = null,
+                   r.processingStartedAt = null
              WHERE r.id = :id
                AND r.status = :processingStatus
+               AND COALESCE(r.processingStartedAt, r.createdAt) <= :cutoff
             """)
     int reclaimProcessingToPending(
             @Param("id") UUID id,
             @Param("processingStatus") String processingStatus,
-            @Param("pendingStatus") String pendingStatus);
+            @Param("pendingStatus") String pendingStatus,
+            @Param("cutoff") Instant cutoff);
 }

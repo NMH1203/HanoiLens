@@ -57,7 +57,7 @@ public class RecapRecoveryService {
 
     /**
      * Scans for stale {@code PENDING}/{@code PROCESSING} journey recaps older than {@code staleAfter}
-     * and dispatches each non-in-flight recap back through the atomic worker pipeline.
+     * and dispatches each recap through the atomic worker claim path.
      *
      * @return number of recaps dispatched for recovery
      */
@@ -71,11 +71,8 @@ public class RecapRecoveryService {
                 RECOVERABLE_STATUSES, cutoff, PageRequest.of(0, RECOVERY_BATCH_SIZE));
         int dispatched = 0;
         for (Recap recap : candidates) {
-            if (listener.isInFlight(recap.getId())) {
-                continue;
-            }
             if (Recap.STATUS_PROCESSING.equals(recap.getStatus())
-                    && !stateService.reclaimProcessingToPending(recap.getId())) {
+                    && !stateService.reclaimProcessingToPending(recap.getId(), cutoff)) {
                 // Another worker already transitioned this recap out of PROCESSING.
                 continue;
             }

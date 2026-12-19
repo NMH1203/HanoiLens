@@ -195,8 +195,9 @@ public class VisitService {
             return new EndVisitResponse(ended, null);
         }
         UUID recapId = Ids.newId();
-        events.publishEvent(new VisitEnded(userId, j.getId(), recapId, endedAt));
-        return new EndVisitResponse(ended, new RecapRef(recapId, "PENDING"));
+        VisitEnded event = new VisitEnded(userId, j.getId(), recapId, endedAt);
+        events.publishEvent(event);
+        return new EndVisitResponse(ended, event.recapCreated() ? new RecapRef(recapId, "PENDING") : null);
     }
 
     // ---- landmark unlock ---------------------------------------------------------------------------

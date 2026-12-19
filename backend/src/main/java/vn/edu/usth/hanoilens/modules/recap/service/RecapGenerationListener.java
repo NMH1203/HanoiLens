@@ -2,9 +2,7 @@ package vn.edu.usth.hanoilens.modules.recap.service;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,7 +46,6 @@ public class RecapGenerationListener {
     private final RecapComposer composer;
     private final int photoWaitMaxAttempts;
     private final long photoWaitIntervalMs;
-    private final Set<UUID> inFlightRecaps = ConcurrentHashMap.newKeySet();
 
     public RecapGenerationListener(
             RecapProcessingStateService stateService,
@@ -70,7 +67,9 @@ public class RecapGenerationListener {
     @Async(RecapAsyncConfig.RECAP_TASK_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onVisitEnded(VisitEnded event) {
-        processRecap(event.userId(), event.visitId(), event.recapId());
+        if (event.recapCreated()) {
+            processRecap(event.userId(), event.visitId(), event.recapId());
+        }
     }
 
     @Async(RecapAsyncConfig.RECAP_TASK_EXECUTOR)
@@ -84,25 +83,22 @@ public class RecapGenerationListener {
         processRecap(userId, visitId, recapId);
     }
 
-    public boolean isInFlight(UUID recapId) {
-        return recapId != null && inFlightRecaps.contains(recapId);
-    }
-
     void processRecap(UUID userId, UUID visitId, UUID recapId) {
-        if (recapId == null || !inFlightRecaps.add(recapId)) {
+        if (recapId == null) {
             return;
         }
+        UUID token = UUID.randomUUID();
         try {
-            if (!stateService.markProcessingIfPending(recapId)) {
+            if (!stateService.markProcessingIfPending(recapId, token)) {
                 return;
             }
             if (visitId == null) {
-                stateService.markFailed(recapId, CODE_VISIT_NOT_FOUND);
+                stateService.markFailed(recapId, token, CODE_VISIT_NOT_FOUND);
                 return;
             }
             VisitRecapContext visitContext = visitApi.findVisitContext(userId, visitId).orElse(null);
             if (visitContext == null) {
-                stateService.markFailed(recapId, CODE_VISIT_NOT_FOUND);
+                stateService.markFailed(recapId, token, CODE_VISIT_NOT_FOUND);
                 log.warn("Recap generation failed: recapId={} errorCode={}", recapId, CODE_VISIT_NOT_FOUND);
                 return;
             }
@@ -117,13 +113,11 @@ public class RecapGenerationListener {
             List<VisitPhotoRef> readyPhotos = mediaApi.findReadyVisitPhotos(userId, visitId);
             ComposedRecap composed = composer.compose(visitContext, destinationName, readyPhotos);
 
-            stateService.markReady(recapId, composed.summaryText(), composed.selectedPhotoIds(), Instant.now());
+            stateService.markReady(recapId, token, composed.summaryText(), composed.selectedPhotoIds(), Instant.now());
         } catch (RuntimeException ex) {
-            stateService.markFailed(recapId, CODE_GENERATION_FAILED);
+            stateService.markFailed(recapId, token, CODE_GENERATION_FAILED);
             log.error("Async recap generation failed: recapId={} errorCode={} exception={}",
                     recapId, CODE_GENERATION_FAILED, ex.getClass().getSimpleName());
-        } finally {
-            inFlightRecaps.remove(recapId);
         }
     }
 
