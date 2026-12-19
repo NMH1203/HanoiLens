@@ -127,11 +127,14 @@
     <string name="camera_status_capturing">Đang chụp ảnh…</string>
     <string name="camera_status_uploading">Đang tải ảnh lên…</string>
     <string name="camera_status_processing">Đang tạo thumbnail…</string>
+    <string name="camera_status_processing_timeout">Đang xử lý nền… Chạm để kiểm tra lại</string>
     <string name="camera_status_ready">Đã lưu vào nhật ký</string>
+    <string name="camera_status_thumbnail_failed">Không tải được thumbnail. Chạm để tải lại.</string>
     <string name="camera_status_queued_offline">Đã xếp hàng chờ mạng để tải lên</string>
     <string name="camera_status_failed">Không thể tải ảnh lên. Chạm chụp để thử lại.</string>
     <string name="camera_error_too_large">Ảnh vượt quá giới hạn 25 MB.</string>
     <string name="camera_error_unsupported">Định dạng ảnh không được hỗ trợ.</string>
+    <string name="camera_error_precision_escalation">Mức chia sẻ vị trí vượt quá giới hạn chuyến tham quan.</string>
     <string name="camera_error_capture">Không thể chụp ảnh. Vui lòng thử lại.</string>
     <string name="camera_permission_needed_title">Cần quyền máy ảnh</string>
     <string name="camera_permission_needed_body">Cho phép truy cập máy ảnh để chụp ảnh kỷ niệm tại di sản.</string>

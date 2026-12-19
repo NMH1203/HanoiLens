@@ -3,10 +3,12 @@ package vn.edu.usth.hanoilens.data.repository;
 import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.lifecycle.LiveData;
 import com.google.gson.JsonObject;
 import java.io.File;
 import java.io.IOException;
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -25,7 +27,9 @@ import vn.edu.usth.hanoilens.util.ExifPrivacySanitizer;
  * <ol>
  *   <li>Strips sensitive GPS/device EXIF metadata locally via {@link ExifPrivacySanitizer} BEFORE hashing.</li>
  *   <li>Enqueues the sanitized file into {@link OfflineUploadQueueManager} (presigned PUT + complete).</li>
- *   <li>Polls {@code GET /v1/photos/{photoId}} until {@code READY} (thumbnail URL) or {@code FAILED}.</li>
+ *   <li>Polls {@code GET /v1/photos/{photoId}} until {@code READY} (thumbnail URL) or {@code FAILED},
+ *       keeping the Room {@link PendingUploadEntity} linkage intact across timeouts, offline recovery,
+ *       and Fragment/app recreation so local files are always cleaned up upon completion.</li>
  * </ol>
  *
  * <p>Security invariant: Presigned upload and thumbnail URLs are never logged.
@@ -40,6 +44,7 @@ public class CameraMediaRepository {
     public static final String ERROR_SANITIZE_FAILED = "SANITIZE_FAILED";
     public static final String ERROR_PROCESSING_FAILED = "PROCESSING_FAILED";
     public static final String ERROR_UPLOAD_FAILED = "UPLOAD_FAILED";
+    public static final String ERROR_INVALID_PHOTO_ID = "INVALID_PHOTO_ID";
 
     public interface FileSanitizer {
         void sanitize(@NonNull File file) throws IOException;
@@ -61,6 +66,14 @@ public class CameraMediaRepository {
         void onQueuedOffline(@NonNull String localId);
 
         void onError(@NonNull String errorCode);
+    }
+
+    public interface ThumbnailRefreshCallback {
+        void onThumbnailRefreshed(@NonNull String photoId, @NonNull String thumbnailUrl);
+
+        void onStillProcessing(@NonNull String photoId);
+
+        void onRefreshFailed(@NonNull String errorCode);
     }
 
     private final OfflineUploadQueueManager queueManager;
@@ -112,6 +125,17 @@ public class CameraMediaRepository {
         this.maxPollAttempts = maxPollAttempts;
     }
 
+    /** Observes Room upload records for a visit so UI recovers across offline sync and recreation. */
+    @NonNull
+    public LiveData<List<PendingUploadEntity>> observeVisitUploads(@NonNull String visitId) {
+        return pendingUploadDao.observeByVisit(visitId);
+    }
+
+    /** Triggers a background drain of queued offline uploads. */
+    public void triggerOfflineQueueDrain() {
+        queueManager.drainQueueAsync();
+    }
+
     /**
      * Runs client-side EXIF sanitization, enqueues the upload, waits for {@code completeUpload}
      * to return a {@code photoId}, and polls {@code GET /v1/photos/{photoId}} until {@code READY}.
@@ -127,7 +151,10 @@ public class CameraMediaRepository {
                 photoFile, visitId, destinationId, locationPrecision, callback));
     }
 
-    /** Polls {@code GET /v1/photos/{photoId}} asynchronously (e.g. when refreshing a processing photo). */
+    /**
+     * Polls {@code GET /v1/photos/{photoId}} asynchronously while retaining the Room {@code localId}
+     * linkage so status updates and local file cleanup always execute on completion.
+     */
     @NonNull
     public Future<?> pollPhotoAsync(
             @NonNull String photoId,
@@ -135,6 +162,64 @@ public class CameraMediaRepository {
             @Nullable File tempFileToCleanup,
             @NonNull UploadProgressCallback callback) {
         return executor.submit(() -> pollPhotoUntilReadySync(photoId, localId, tempFileToCleanup, callback));
+    }
+
+    /** Fetches a fresh short-lived signed thumbnail URL via a single {@code GET /v1/photos/{photoId}}. */
+    @NonNull
+    public Future<?> fetchFreshThumbnailAsync(
+            @NonNull String photoId,
+            @Nullable String localId,
+            @NonNull ThumbnailRefreshCallback callback) {
+        return executor.submit(() -> fetchFreshThumbnailSync(photoId, localId, callback));
+    }
+
+    /** Synchronous single-shot thumbnail URL refresh (exposed for unit tests). */
+    public void fetchFreshThumbnailSync(
+            @Nullable String photoId,
+            @Nullable String localId,
+            @NonNull ThumbnailRefreshCallback callback) {
+        if (photoId == null || photoId.trim().isEmpty()) {
+            callback.onRefreshFailed(ERROR_INVALID_PHOTO_ID);
+            return;
+        }
+        String safePhotoId = photoId.trim();
+        try {
+            Response<ApiResponse<JsonObject>> response = mediaApi.getPhoto(safePhotoId).execute();
+            if (response.isSuccessful()
+                    && response.body() != null
+                    && response.body().getData() != null) {
+                PhotoDto photo = PhotoDto.fromJson(response.body().getData());
+                if (photo != null) {
+                    if (PhotoDto.STATUS_READY.equalsIgnoreCase(photo.getStatus())) {
+                        String thumbnailUrl = photo.resolveThumbnailUrl();
+                        if (thumbnailUrl != null) {
+                            updateRoomStatus(localId, PendingUploadEntity.STATUS_READY, null);
+                            safeDeleteFile(resolveLocalFile(localId, null));
+                            callback.onThumbnailRefreshed(safePhotoId, thumbnailUrl);
+                            return;
+                        }
+                    } else if (PhotoDto.STATUS_PROCESSING.equalsIgnoreCase(photo.getStatus())) {
+                        updateRoomStatus(localId, PendingUploadEntity.STATUS_PROCESSING, null);
+                        callback.onStillProcessing(safePhotoId);
+                        return;
+                    } else if (PhotoDto.STATUS_FAILED.equalsIgnoreCase(photo.getStatus())) {
+                        String errorCode = photo.getErrorCode() != null && !photo.getErrorCode().trim().isEmpty()
+                                ? photo.getErrorCode().trim()
+                                : ERROR_PROCESSING_FAILED;
+                        updateRoomStatus(localId, PendingUploadEntity.STATUS_FAILED, errorCode);
+                        safeDeleteFile(resolveLocalFile(localId, null));
+                        callback.onRefreshFailed(errorCode);
+                        return;
+                    }
+                }
+            } else if (!response.isSuccessful() && !OfflineUploadQueueManager.isRetryableHttpCode(response.code())) {
+                updateRoomStatus(localId, PendingUploadEntity.STATUS_FAILED, ERROR_PROCESSING_FAILED);
+                safeDeleteFile(resolveLocalFile(localId, null));
+            }
+        } catch (IOException ignored) {
+            // Fall through to refresh failure so UI offers retry.
+        }
+        callback.onRefreshFailed(ERROR_PROCESSING_FAILED);
     }
 
     /** Synchronous pipeline entry point (exposed for unit tests). */
@@ -183,11 +268,16 @@ public class CameraMediaRepository {
                     callback.onError(code);
                     return;
                 }
-                if ((PendingUploadEntity.STATUS_PROCESSING.equals(status)
-                        || PendingUploadEntity.STATUS_READY.equals(status))
-                        && current.getRemotePhotoId() != null
-                        && !current.getRemotePhotoId().trim().isEmpty()) {
-                    remotePhotoId = current.getRemotePhotoId().trim();
+                if (PendingUploadEntity.STATUS_PROCESSING.equals(status)
+                        || PendingUploadEntity.STATUS_READY.equals(status)) {
+                    String candidateId = current.getRemotePhotoId();
+                    if (candidateId == null || candidateId.trim().isEmpty()) {
+                        updateRoomStatus(localId, PendingUploadEntity.STATUS_FAILED, ERROR_INVALID_PHOTO_ID);
+                        safeDeleteFile(photoFile);
+                        callback.onError(ERROR_INVALID_PHOTO_ID);
+                        return;
+                    }
+                    remotePhotoId = candidateId.trim();
                     break;
                 }
                 if (PendingUploadEntity.STATUS_QUEUED.equals(status) && current.getRetryCount() > 0) {
@@ -213,16 +303,25 @@ public class CameraMediaRepository {
 
     /** Synchronous polling loop against {@code GET /v1/photos/{photoId}}. */
     public void pollPhotoUntilReadySync(
-            @NonNull String photoId,
+            @Nullable String photoId,
             @Nullable String localId,
             @Nullable File tempFileToCleanup,
             @NonNull UploadProgressCallback callback) {
+        File fileToCleanup = resolveLocalFile(localId, tempFileToCleanup);
+        if (photoId == null || photoId.trim().isEmpty()) {
+            updateRoomStatus(localId, PendingUploadEntity.STATUS_FAILED, ERROR_INVALID_PHOTO_ID);
+            safeDeleteFile(fileToCleanup);
+            callback.onError(ERROR_INVALID_PHOTO_ID);
+            return;
+        }
+        String safePhotoId = photoId.trim();
+
         for (int attempt = 0; attempt < maxPollAttempts; attempt++) {
             if (Thread.currentThread().isInterrupted()) {
                 return;
             }
             try {
-                Response<ApiResponse<JsonObject>> response = mediaApi.getPhoto(photoId).execute();
+                Response<ApiResponse<JsonObject>> response = mediaApi.getPhoto(safePhotoId).execute();
                 if (response.isSuccessful()
                         && response.body() != null
                         && response.body().getData() != null) {
@@ -232,8 +331,8 @@ public class CameraMediaRepository {
                             String thumbnailUrl = photo.resolveThumbnailUrl();
                             if (thumbnailUrl != null) {
                                 updateRoomStatus(localId, PendingUploadEntity.STATUS_READY, null);
-                                safeDeleteFile(tempFileToCleanup);
-                                callback.onReady(photoId, thumbnailUrl);
+                                safeDeleteFile(fileToCleanup);
+                                callback.onReady(safePhotoId, thumbnailUrl);
                                 return;
                             }
                         } else if (PhotoDto.STATUS_FAILED.equalsIgnoreCase(photo.getStatus())) {
@@ -241,14 +340,15 @@ public class CameraMediaRepository {
                                     ? photo.getErrorCode().trim()
                                     : ERROR_PROCESSING_FAILED;
                             updateRoomStatus(localId, PendingUploadEntity.STATUS_FAILED, errorCode);
-                            safeDeleteFile(tempFileToCleanup);
+                            safeDeleteFile(fileToCleanup);
                             callback.onError(errorCode);
                             return;
                         }
                     }
-                } else if (response.code() == 404 || response.code() == 401 || response.code() == 403) {
+                } else if (!response.isSuccessful()
+                        && !OfflineUploadQueueManager.isRetryableHttpCode(response.code())) {
                     updateRoomStatus(localId, PendingUploadEntity.STATUS_FAILED, ERROR_PROCESSING_FAILED);
-                    safeDeleteFile(tempFileToCleanup);
+                    safeDeleteFile(fileToCleanup);
                     callback.onError(ERROR_PROCESSING_FAILED);
                     return;
                 }
@@ -261,16 +361,32 @@ public class CameraMediaRepository {
             }
         }
 
-        callback.onProcessingTimeout(photoId);
+        // Preserve Room record + localFilePath on timeout so resumed polling cleans up on completion.
+        callback.onProcessingTimeout(safePhotoId);
     }
 
     public void shutdown() {
         executor.shutdownNow();
     }
 
+    @Nullable
+    private File resolveLocalFile(@Nullable String localId, @Nullable File explicitFile) {
+        if (explicitFile != null) {
+            return explicitFile;
+        }
+        if (localId == null || localId.trim().isEmpty()) {
+            return null;
+        }
+        PendingUploadEntity existing = pendingUploadDao.findById(localId);
+        if (existing != null && !existing.getLocalFilePath().trim().isEmpty()) {
+            return new File(existing.getLocalFilePath());
+        }
+        return null;
+    }
+
     private void updateRoomStatus(
             @Nullable String localId, @NonNull String status, @Nullable String errorCode) {
-        if (localId == null) {
+        if (localId == null || localId.trim().isEmpty()) {
             return;
         }
         PendingUploadEntity existing = pendingUploadDao.findById(localId);

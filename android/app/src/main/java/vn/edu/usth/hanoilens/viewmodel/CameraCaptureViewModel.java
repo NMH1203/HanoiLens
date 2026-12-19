@@ -7,8 +7,15 @@ import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageCapture;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
+import androidx.lifecycle.Transformations;
 import java.io.File;
+import java.util.Collections;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
+import vn.edu.usth.hanoilens.data.local.PendingUploadEntity;
 import vn.edu.usth.hanoilens.data.model.VisitDetailDto;
 import vn.edu.usth.hanoilens.data.model.VisitDto;
 import vn.edu.usth.hanoilens.data.repository.CameraMediaRepository;
@@ -19,7 +26,8 @@ import vn.edu.usth.hanoilens.data.repository.VisitRepository;
  *
  * <p>Manages the active visit context (either bound from parent {@code HeritageExploreFragment}
  * or fetched standalone via {@code GET /v1/visits/active}), CameraX UI controls (flash, lens,
- * zoom pills), and upload + thumbnail polling state.
+ * zoom pills), Room-backed upload state recovery, automatic polling resumption when offline
+ * uploads complete or the screen recreates, and signed thumbnail URL refresh on load failure.
  */
 public class CameraCaptureViewModel extends BaseViewModel {
 
@@ -41,26 +49,45 @@ public class CameraCaptureViewModel extends BaseViewModel {
     private final CameraMediaRepository cameraMediaRepository;
     private final VisitRepository visitRepository;
 
+    private final MutableLiveData<String> activeVisitIdLive = new MutableLiveData<>(null);
+    private final LiveData<List<PendingUploadEntity>> visitUploads;
+
     private final MutableLiveData<CaptureState> captureState = new MutableLiveData<>(CaptureState.IDLE);
     private final MutableLiveData<Boolean> hasActiveVisitLive = new MutableLiveData<>(false);
     private final MutableLiveData<String> latestThumbnailUrl = new MutableLiveData<>(null);
     private final MutableLiveData<String> latestPhotoId = new MutableLiveData<>(null);
     private final MutableLiveData<String> statusErrorCode = new MutableLiveData<>(null);
+    private final MutableLiveData<Boolean> processingTimedOut = new MutableLiveData<>(false);
+    private final MutableLiveData<Boolean> thumbnailLoadFailed = new MutableLiveData<>(false);
     private final MutableLiveData<Integer> flashMode = new MutableLiveData<>(ImageCapture.FLASH_MODE_OFF);
     private final MutableLiveData<Integer> lensFacing = new MutableLiveData<>(CameraSelector.LENS_FACING_BACK);
     private final MutableLiveData<Float> selectedZoomRatio = new MutableLiveData<>(ZOOM_DEFAULT);
 
     private final AtomicLong captureSequence = new AtomicLong(0L);
+    private final AtomicReference<String> activePollingPhotoId = new AtomicReference<>(null);
+    private final AtomicReference<String> activeThumbnailFetchPhotoId = new AtomicReference<>(null);
+    private final Set<String> timedOutPhotoIds = ConcurrentHashMap.newKeySet();
 
     @Nullable private String activeVisitId;
     @Nullable private String activeDestinationId;
     @NonNull private String activeDestinationName = "";
     @NonNull private String activeLocationPrecision = "DESTINATION";
 
+    @Nullable private volatile String activeLocalId;
+    @Nullable private volatile String activeLocalFilePath;
+    private volatile long activeLocalCreatedAtMs = 0L;
+    private volatile boolean thumbnailRefreshAttempted = false;
+
     public CameraCaptureViewModel(@NonNull Application application) {
         super(application);
         this.cameraMediaRepository = new CameraMediaRepository(application);
         this.visitRepository = new VisitRepository(application);
+        this.visitUploads = Transformations.switchMap(activeVisitIdLive, visitId -> {
+            if (visitId == null || visitId.trim().isEmpty()) {
+                return new MutableLiveData<>(Collections.emptyList());
+            }
+            return cameraMediaRepository.observeVisitUploads(visitId);
+        });
     }
 
     public LiveData<CaptureState> getCaptureState() {
@@ -69,6 +96,10 @@ public class CameraCaptureViewModel extends BaseViewModel {
 
     public LiveData<Boolean> getHasActiveVisit() {
         return hasActiveVisitLive;
+    }
+
+    public LiveData<List<PendingUploadEntity>> getVisitUploads() {
+        return visitUploads;
     }
 
     public LiveData<String> getLatestThumbnailUrl() {
@@ -81,6 +112,14 @@ public class CameraCaptureViewModel extends BaseViewModel {
 
     public LiveData<String> getStatusErrorCode() {
         return statusErrorCode;
+    }
+
+    public LiveData<Boolean> getProcessingTimedOut() {
+        return processingTimedOut;
+    }
+
+    public LiveData<Boolean> getThumbnailLoadFailed() {
+        return thumbnailLoadFailed;
     }
 
     public LiveData<Integer> getFlashMode() {
@@ -153,12 +192,15 @@ public class CameraCaptureViewModel extends BaseViewModel {
             activeVisitId = null;
             activeDestinationId = null;
             activeDestinationName = "";
+            activeVisitIdLive.postValue(null);
             hasActiveVisitLive.postValue(false);
             captureState.postValue(CaptureState.NO_ACTIVE_VISIT);
             return;
         }
 
-        activeVisitId = visit.getId().trim();
+        String newVisitId = visit.getId().trim();
+        boolean visitChanged = !newVisitId.equals(activeVisitId);
+        activeVisitId = newVisitId;
         if (visit.getDestination() != null) {
             activeDestinationId = visit.getDestination().getId();
             activeDestinationName = visit.getDestination().getName() == null
@@ -170,10 +212,120 @@ public class CameraCaptureViewModel extends BaseViewModel {
             activeLocationPrecision = "DESTINATION";
         }
 
+        if (visitChanged) {
+            activeLocalId = null;
+            activeLocalFilePath = null;
+            activeLocalCreatedAtMs = 0L;
+            activeVisitIdLive.postValue(newVisitId);
+            cameraMediaRepository.triggerOfflineQueueDrain();
+        }
+
         hasActiveVisitLive.postValue(true);
         CaptureState current = captureState.getValue();
         if (current == null || current == CaptureState.NO_ACTIVE_VISIT || current == CaptureState.IDLE) {
             captureState.postValue(CaptureState.IDLE);
+        }
+    }
+
+    /**
+     * Reconciles Room {@code pending_uploads} rows for the active visit so offline upload
+     * completions, Fragment/app recreations, and processing photos recover automatically.
+     */
+    public void onVisitUploadsChanged(@Nullable List<PendingUploadEntity> uploads) {
+        if (uploads == null || uploads.isEmpty()) {
+            return;
+        }
+        // Do not overwrite an active shutter capture before its new Room record is inserted.
+        if (captureState.getValue() == CaptureState.CAPTURING) {
+            return;
+        }
+
+        PendingUploadEntity latest = uploads.get(0);
+        if (activeLocalId != null
+                && !activeLocalId.equals(latest.getLocalId())
+                && latest.getCreatedAtMs() < activeLocalCreatedAtMs) {
+            return;
+        }
+
+        boolean switchedRecord = !latest.getLocalId().equals(activeLocalId);
+        activeLocalId = latest.getLocalId();
+        activeLocalFilePath = latest.getLocalFilePath();
+        activeLocalCreatedAtMs = latest.getCreatedAtMs();
+
+        String status = latest.getStatus();
+        String remotePhotoId = latest.getRemotePhotoId() != null ? latest.getRemotePhotoId().trim() : "";
+
+        if (PendingUploadEntity.STATUS_QUEUED.equals(status)) {
+            if (switchedRecord) {
+                clearDisplayedPhoto();
+            }
+            processingTimedOut.postValue(false);
+            statusErrorCode.postValue(null);
+            captureState.postValue(latest.getRetryCount() > 0
+                    ? CaptureState.QUEUED_OFFLINE
+                    : CaptureState.UPLOADING);
+            return;
+        }
+
+        if (PendingUploadEntity.STATUS_UPLOADING.equals(status)) {
+            if (switchedRecord) {
+                clearDisplayedPhoto();
+            }
+            processingTimedOut.postValue(false);
+            statusErrorCode.postValue(null);
+            captureState.postValue(CaptureState.UPLOADING);
+            return;
+        }
+
+        if (PendingUploadEntity.STATUS_PROCESSING.equals(status)) {
+            if (remotePhotoId.isEmpty()) {
+                clearDisplayedPhoto();
+                statusErrorCode.postValue(CameraMediaRepository.ERROR_INVALID_PHOTO_ID);
+                captureState.postValue(CaptureState.FAILED);
+                return;
+            }
+            if (!remotePhotoId.equals(latestPhotoId.getValue())) {
+                latestThumbnailUrl.postValue(null);
+                thumbnailLoadFailed.postValue(false);
+                thumbnailRefreshAttempted = false;
+                latestPhotoId.postValue(remotePhotoId);
+            }
+            statusErrorCode.postValue(null);
+            captureState.postValue(CaptureState.PROCESSING);
+            resumePollingIfNeeded(remotePhotoId, latest.getLocalId(), latest.getLocalFilePath());
+            return;
+        }
+
+        if (PendingUploadEntity.STATUS_READY.equals(status)) {
+            if (remotePhotoId.isEmpty()) {
+                return;
+            }
+            boolean photoChanged = !remotePhotoId.equals(latestPhotoId.getValue());
+            if (photoChanged) {
+                latestThumbnailUrl.postValue(null);
+                thumbnailLoadFailed.postValue(false);
+                thumbnailRefreshAttempted = false;
+                latestPhotoId.postValue(remotePhotoId);
+            }
+            processingTimedOut.postValue(false);
+            statusErrorCode.postValue(null);
+            captureState.postValue(CaptureState.READY);
+
+            // Recover fresh signed thumbnail URL after Fragment/app recreation.
+            if ((photoChanged || latestThumbnailUrl.getValue() == null)
+                    && !Boolean.TRUE.equals(thumbnailLoadFailed.getValue())) {
+                fetchFreshThumbnailIfNeeded(remotePhotoId, latest.getLocalId());
+            }
+            return;
+        }
+
+        if (PendingUploadEntity.STATUS_FAILED.equals(status)) {
+            if (switchedRecord || !remotePhotoId.equals(latestPhotoId.getValue())) {
+                clearDisplayedPhoto();
+            }
+            processingTimedOut.postValue(false);
+            statusErrorCode.postValue(latest.getErrorCode());
+            captureState.postValue(CaptureState.FAILED);
         }
     }
 
@@ -196,7 +348,6 @@ public class CameraCaptureViewModel extends BaseViewModel {
                 ? CameraSelector.LENS_FACING_BACK
                 : CameraSelector.LENS_FACING_FRONT;
         lensFacing.setValue(next);
-        // Reset zoom preset to 1x when switching cameras.
         selectedZoomRatio.setValue(ZOOM_DEFAULT);
     }
 
@@ -204,8 +355,14 @@ public class CameraCaptureViewModel extends BaseViewModel {
         selectedZoomRatio.setValue(ratio);
     }
 
+    /** Clears previous thumbnail/photo state immediately so stale images are never shown during capture. */
     public void onCaptureStarted() {
+        captureSequence.incrementAndGet();
+        activePollingPhotoId.set(null);
+        activeThumbnailFetchPhotoId.set(null);
+        clearDisplayedPhoto();
         statusErrorCode.postValue(null);
+        processingTimedOut.postValue(false);
         captureState.postValue(CaptureState.CAPTURING);
     }
 
@@ -228,7 +385,13 @@ public class CameraCaptureViewModel extends BaseViewModel {
         }
 
         final long seq = captureSequence.incrementAndGet();
+        activePollingPhotoId.set(null);
+        activeThumbnailFetchPhotoId.set(null);
+        clearDisplayedPhoto();
         statusErrorCode.postValue(null);
+        processingTimedOut.postValue(false);
+        activeLocalFilePath = photoFile.getAbsolutePath();
+        activeLocalCreatedAtMs = System.currentTimeMillis();
         captureState.postValue(CaptureState.UPLOADING);
 
         cameraMediaRepository.sanitizeUploadAndPoll(
@@ -236,28 +399,143 @@ public class CameraCaptureViewModel extends BaseViewModel {
                 visitId,
                 activeDestinationId,
                 activeLocationPrecision,
-                createProgressCallback(seq)
+                createProgressCallback(seq, photoFile.getAbsolutePath())
         );
     }
 
-    /** Re-polls the latest photo if a previous poll timed out while the backend was still processing. */
+    /** Re-polls the latest photo after a timeout while keeping Room localId and file cleanup linked. */
     public void refreshLatestPhotoStatus() {
+        String photoId = latestPhotoId.getValue();
+        if (photoId == null || photoId.trim().isEmpty()) {
+            cameraMediaRepository.triggerOfflineQueueDrain();
+            return;
+        }
+        String trimmed = photoId.trim();
+        timedOutPhotoIds.remove(trimmed);
+        processingTimedOut.postValue(false);
+        statusErrorCode.postValue(null);
+        captureState.postValue(CaptureState.PROCESSING);
+        startPolling(trimmed, activeLocalId, activeLocalFilePath);
+    }
+
+    /** Triggers offline queue drain when user taps the queued-offline status pill. */
+    public void retryQueuedOfflineUploads() {
+        cameraMediaRepository.triggerOfflineQueueDrain();
+    }
+
+    /** Called by Glide when thumbnail loading succeeds. */
+    public void onThumbnailLoaded() {
+        thumbnailLoadFailed.postValue(false);
+        thumbnailRefreshAttempted = false;
+    }
+
+    /**
+     * Called by Glide when thumbnail loading fails (e.g., expired presigned GET URL).
+     * Automatically refreshes the signed URL once via {@code GET /v1/photos/{id}}; if it fails
+     * again, surfaces a retryable failure state in the UI.
+     */
+    public void onThumbnailLoadFailed() {
+        String photoId = latestPhotoId.getValue();
+        if (!thumbnailRefreshAttempted && photoId != null && !photoId.trim().isEmpty()) {
+            thumbnailRefreshAttempted = true;
+            fetchFreshThumbnailIfNeeded(photoId.trim(), activeLocalId);
+            return;
+        }
+        thumbnailLoadFailed.postValue(true);
+    }
+
+    /** User-triggered retry after a thumbnail load failure. */
+    public void retryThumbnailLoad() {
         String photoId = latestPhotoId.getValue();
         if (photoId == null || photoId.trim().isEmpty()) {
             return;
         }
+        thumbnailLoadFailed.postValue(false);
+        thumbnailRefreshAttempted = true;
+        activeThumbnailFetchPhotoId.set(null);
+        fetchFreshThumbnailIfNeeded(photoId.trim(), activeLocalId);
+    }
+
+    private void resumePollingIfNeeded(
+            @NonNull String photoId, @Nullable String localId, @Nullable String localFilePath) {
+        if (timedOutPhotoIds.contains(photoId)) {
+            processingTimedOut.postValue(true);
+            return;
+        }
+        if (photoId.equals(activePollingPhotoId.get())) {
+            return;
+        }
+        startPolling(photoId, localId, localFilePath);
+    }
+
+    private void startPolling(
+            @NonNull String photoId, @Nullable String localId, @Nullable String localFilePath) {
+        if (!activePollingPhotoId.compareAndSet(null, photoId)
+                && !photoId.equals(activePollingPhotoId.get())) {
+            activePollingPhotoId.set(photoId);
+        }
         final long seq = captureSequence.incrementAndGet();
-        statusErrorCode.postValue(null);
-        captureState.postValue(CaptureState.PROCESSING);
-        cameraMediaRepository.pollPhotoAsync(photoId, null, null, createProgressCallback(seq));
+        File localFile = (localFilePath != null && !localFilePath.trim().isEmpty())
+                ? new File(localFilePath)
+                : null;
+        cameraMediaRepository.pollPhotoAsync(
+                photoId, localId, localFile, createProgressCallback(seq, localFilePath));
+    }
+
+    private void fetchFreshThumbnailIfNeeded(@NonNull String photoId, @Nullable String localId) {
+        if (!activeThumbnailFetchPhotoId.compareAndSet(null, photoId)) {
+            return;
+        }
+        final long seq = captureSequence.get();
+        cameraMediaRepository.fetchFreshThumbnailAsync(photoId, localId,
+                new CameraMediaRepository.ThumbnailRefreshCallback() {
+                    @Override
+                    public void onThumbnailRefreshed(@NonNull String refreshedId, @NonNull String thumbnailUrl) {
+                        activeThumbnailFetchPhotoId.compareAndSet(photoId, null);
+                        if (captureSequence.get() == seq && refreshedId.equals(latestPhotoId.getValue())) {
+                            thumbnailLoadFailed.postValue(false);
+                            latestThumbnailUrl.postValue(thumbnailUrl);
+                            captureState.postValue(CaptureState.READY);
+                        }
+                    }
+
+                    @Override
+                    public void onStillProcessing(@NonNull String id) {
+                        activeThumbnailFetchPhotoId.compareAndSet(photoId, null);
+                        if (captureSequence.get() == seq) {
+                            captureState.postValue(CaptureState.PROCESSING);
+                            resumePollingIfNeeded(id, localId, activeLocalFilePath);
+                        }
+                    }
+
+                    @Override
+                    public void onRefreshFailed(@NonNull String errorCode) {
+                        activeThumbnailFetchPhotoId.compareAndSet(photoId, null);
+                        if (captureSequence.get() == seq && photoId.equals(latestPhotoId.getValue())) {
+                            thumbnailLoadFailed.postValue(true);
+                        }
+                    }
+                });
+    }
+
+    private void clearDisplayedPhoto() {
+        latestThumbnailUrl.postValue(null);
+        latestPhotoId.postValue(null);
+        thumbnailLoadFailed.postValue(false);
+        thumbnailRefreshAttempted = false;
     }
 
     @NonNull
-    private CameraMediaRepository.UploadProgressCallback createProgressCallback(final long seq) {
+    private CameraMediaRepository.UploadProgressCallback createProgressCallback(
+            final long seq, @Nullable final String localFilePath) {
         return new CameraMediaRepository.UploadProgressCallback() {
             @Override
             public void onUploading(@NonNull String localId) {
                 if (captureSequence.get() == seq) {
+                    activeLocalId = localId;
+                    if (localFilePath != null) {
+                        activeLocalFilePath = localFilePath;
+                    }
                     captureState.postValue(CaptureState.UPLOADING);
                 }
             }
@@ -265,25 +543,35 @@ public class CameraCaptureViewModel extends BaseViewModel {
             @Override
             public void onProcessing(@NonNull String photoId) {
                 if (captureSequence.get() == seq) {
+                    activePollingPhotoId.set(photoId);
                     latestPhotoId.postValue(photoId);
+                    processingTimedOut.postValue(false);
                     captureState.postValue(CaptureState.PROCESSING);
                 }
             }
 
             @Override
             public void onReady(@NonNull String photoId, @NonNull String thumbnailUrl) {
+                activePollingPhotoId.compareAndSet(photoId, null);
+                timedOutPhotoIds.remove(photoId);
                 if (captureSequence.get() == seq) {
                     latestPhotoId.postValue(photoId);
-                    latestThumbnailUrl.postValue(thumbnailUrl);
+                    thumbnailLoadFailed.postValue(false);
+                    thumbnailRefreshAttempted = false;
+                    processingTimedOut.postValue(false);
                     statusErrorCode.postValue(null);
+                    latestThumbnailUrl.postValue(thumbnailUrl);
                     captureState.postValue(CaptureState.READY);
                 }
             }
 
             @Override
             public void onProcessingTimeout(@NonNull String photoId) {
+                activePollingPhotoId.compareAndSet(photoId, null);
+                timedOutPhotoIds.add(photoId);
                 if (captureSequence.get() == seq) {
                     latestPhotoId.postValue(photoId);
+                    processingTimedOut.postValue(true);
                     captureState.postValue(CaptureState.PROCESSING);
                 }
             }
@@ -291,13 +579,17 @@ public class CameraCaptureViewModel extends BaseViewModel {
             @Override
             public void onQueuedOffline(@NonNull String localId) {
                 if (captureSequence.get() == seq) {
+                    activeLocalId = localId;
+                    processingTimedOut.postValue(false);
                     captureState.postValue(CaptureState.QUEUED_OFFLINE);
                 }
             }
 
             @Override
             public void onError(@NonNull String errorCode) {
+                activePollingPhotoId.set(null);
                 if (captureSequence.get() == seq) {
+                    processingTimedOut.postValue(false);
                     statusErrorCode.postValue(errorCode);
                     captureState.postValue(CaptureState.FAILED);
                 }

@@ -82,6 +82,10 @@ public class CameraPollingAndSanitizerUnitTest {
     private final AtomicReference<String> declaredSha256 = new AtomicReference<>(null);
     private final AtomicReference<byte[]> uploadedBytes = new AtomicReference<>(null);
     private final AtomicReference<String> pollMode = new AtomicReference<>("READY_ON_THIRD");
+    private final AtomicReference<String> createUploadMode = new AtomicReference<>("OK");
+    private final AtomicReference<String> completeUploadMode = new AtomicReference<>("OK");
+    private final java.util.concurrent.atomic.AtomicBoolean simulateOffline =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     @Before
     public void setUp() throws Exception {
@@ -89,6 +93,9 @@ public class CameraPollingAndSanitizerUnitTest {
         declaredSha256.set(null);
         uploadedBytes.set(null);
         pollMode.set("READY_ON_THIRD");
+        createUploadMode.set("OK");
+        completeUploadMode.set("OK");
+        simulateOffline.set(false);
 
         serverSocket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
         int port = serverSocket.getLocalPort();
@@ -98,6 +105,9 @@ public class CameraPollingAndSanitizerUnitTest {
 
         OkHttpClient client = new OkHttpClient.Builder()
                 .addInterceptor(chain -> {
+                    if (simulateOffline.get()) {
+                        throw new IOException("Simulated offline network");
+                    }
                     Request req = chain.request().newBuilder()
                             .header("Connection", "close")
                             .build();
@@ -241,6 +251,144 @@ public class CameraPollingAndSanitizerUnitTest {
         assertEquals(1, getPhotoCalls.get());
         assertEquals(CameraMediaRepository.ERROR_PROCESSING_FAILED, callback.errorCode);
         assertFalse("Temp upload file must be deleted on terminal 404/401/403", pendingFile.exists());
+    }
+
+    @Test
+    public void terminalCreateUpload422_marksFailedWithoutRequeueing() throws Exception {
+        createUploadMode.set("PRECISION_ESCALATION_422");
+        File jpeg = createJpegWithSensitiveExif("capture_422.jpg");
+        RecordingCallback callback = new RecordingCallback();
+
+        repository.executeUploadAndPollSync(jpeg, "vst_t25_01", "dst_van_mieu", "EXACT", callback);
+
+        assertEquals("PRECISION_ESCALATION", callback.errorCode);
+        assertNull(callback.queuedOfflineLocalId);
+        PendingUploadEntity stored = dao.onlyEntity();
+        assertNotNull(stored);
+        assertEquals(PendingUploadEntity.STATUS_FAILED, stored.getStatus());
+        assertEquals("PRECISION_ESCALATION", stored.getErrorCode());
+        assertEquals("Terminal 4xx must not increment retryCount/requeue", 0, stored.getRetryCount());
+        assertFalse("Local file must be cleaned up on terminal failure", jpeg.exists());
+    }
+
+    @Test
+    public void completeUploadMissingPhotoId_marksFailedAndNeverStartsPolling() throws Exception {
+        completeUploadMode.set("MISSING_ID");
+        File jpeg = createJpegWithSensitiveExif("capture_missing_id.jpg");
+        RecordingCallback callback = new RecordingCallback();
+
+        repository.executeUploadAndPollSync(jpeg, "vst_t25_01", "dst_van_mieu", "DESTINATION", callback);
+
+        assertEquals(OfflineUploadQueueManager.ERROR_INVALID_PHOTO_RESPONSE, callback.errorCode);
+        assertEquals("Polling must never run when photoId is missing", 0, getPhotoCalls.get());
+        PendingUploadEntity stored = dao.onlyEntity();
+        assertNotNull(stored);
+        assertEquals(PendingUploadEntity.STATUS_FAILED, stored.getStatus());
+        assertFalse("Local file must be cleaned up when complete returns invalid photoId", jpeg.exists());
+    }
+
+    @Test
+    public void timeoutThenResumedPoll_keepsRoomLinkageAndDeletesLocalFileWhenReady() throws Exception {
+        pollMode.set("ALWAYS_PROCESSING");
+        CameraMediaRepository shortTimeoutRepo = new CameraMediaRepository(
+                queueManager, dao, mediaApi, Executors.newSingleThreadExecutor(),
+                ExifPrivacySanitizer::sanitize, millis -> {}, 0L, 10, 0L, 2);
+
+        File jpeg = createJpegWithSensitiveExif("capture_timeout.jpg");
+        RecordingCallback firstRun = new RecordingCallback();
+        shortTimeoutRepo.executeUploadAndPollSync(jpeg, "vst_t25_01", "dst_van_mieu", "DESTINATION", firstRun);
+
+        assertEquals("pht_t25_01", firstRun.timeoutPhotoId);
+        assertNull(firstRun.readyThumbnailUrl);
+        assertTrue("Local file must remain until processing reaches a terminal state", jpeg.exists());
+        PendingUploadEntity afterTimeout = dao.findById(firstRun.uploadingLocalId);
+        assertNotNull(afterTimeout);
+        assertEquals(PendingUploadEntity.STATUS_PROCESSING, afterTimeout.getStatus());
+        assertEquals("pht_t25_01", afterTimeout.getRemotePhotoId());
+
+        // Resume polling later (simulating user tap or Fragment recreation: tempFile arg is null, resolved via localId)
+        pollMode.set("READY_IMMEDIATELY");
+        RecordingCallback resumedRun = new RecordingCallback();
+        shortTimeoutRepo.pollPhotoUntilReadySync("pht_t25_01", firstRun.uploadingLocalId, null, resumedRun);
+
+        assertEquals("pht_t25_01", resumedRun.readyPhotoId);
+        assertNotNull(resumedRun.readyThumbnailUrl);
+        PendingUploadEntity afterResume = dao.findById(firstRun.uploadingLocalId);
+        assertNotNull(afterResume);
+        assertEquals(PendingUploadEntity.STATUS_READY, afterResume.getStatus());
+        assertFalse("Resumed poll must delete local file resolved from Room upon READY", jpeg.exists());
+        shortTimeoutRepo.shutdown();
+    }
+
+    @Test
+    public void offlineCapture_recoversOnReconnectAndResumesPollingToReady() throws Exception {
+        simulateOffline.set(true);
+        File jpeg = createJpegWithSensitiveExif("capture_offline.jpg");
+        RecordingCallback offlineCb = new RecordingCallback();
+
+        repository.executeUploadAndPollSync(jpeg, "vst_t25_01", "dst_van_mieu", "DESTINATION", offlineCb);
+
+        assertNotNull("Offline capture must report queuedOffline", offlineCb.queuedOfflineLocalId);
+        assertTrue("Offline queued file must remain on disk until uploaded", jpeg.exists());
+        PendingUploadEntity queued = dao.findById(offlineCb.queuedOfflineLocalId);
+        assertNotNull(queued);
+        assertEquals(PendingUploadEntity.STATUS_QUEUED, queued.getStatus());
+
+        // Network returns -> OfflineUploadQueueManager drains queue -> Room row becomes PROCESSING with remotePhotoId
+        simulateOffline.set(false);
+        pollMode.set("READY_IMMEDIATELY");
+        queueManager.drainQueueSync();
+
+        PendingUploadEntity uploaded = dao.findById(offlineCb.queuedOfflineLocalId);
+        assertNotNull(uploaded);
+        assertEquals(PendingUploadEntity.STATUS_PROCESSING, uploaded.getStatus());
+        assertEquals("pht_t25_01", uploaded.getRemotePhotoId());
+
+        // Camera screen observes Room update and resumes polling automatically
+        RecordingCallback resumedCb = new RecordingCallback();
+        repository.pollPhotoUntilReadySync(
+                uploaded.getRemotePhotoId(), uploaded.getLocalId(), null, resumedCb);
+
+        assertEquals("pht_t25_01", resumedCb.readyPhotoId);
+        assertNotNull(resumedCb.readyThumbnailUrl);
+        assertEquals(PendingUploadEntity.STATUS_READY, dao.findById(uploaded.getLocalId()).getStatus());
+        assertFalse("Local file must be cleaned up after offline upload finishes READY", jpeg.exists());
+    }
+
+    @Test
+    public void fetchFreshThumbnail_returnsNewSignedUrlAndCleansUpLocalFile() throws Exception {
+        pollMode.set("READY_IMMEDIATELY");
+        File leftoverFile = tempFolder.newFile("leftover_ready.jpg");
+        PendingUploadEntity readyEntity = new PendingUploadEntity(
+                "local-ready-1", leftoverFile.getAbsolutePath(), leftoverFile.getName(),
+                "vst_t25_01", "dst_van_mieu", "image/jpeg", 100L, "sha", "2026-12-19T00:00:00Z",
+                "DESTINATION", "idem-1", "upl-1", "pht_t25_01",
+                PendingUploadEntity.STATUS_READY, null, 0, 1L, 1L);
+        dao.upsert(readyEntity);
+
+        AtomicReference<String> refreshedUrl = new AtomicReference<>(null);
+        AtomicReference<String> refreshErr = new AtomicReference<>(null);
+        repository.fetchFreshThumbnailSync("pht_t25_01", "local-ready-1",
+                new CameraMediaRepository.ThumbnailRefreshCallback() {
+                    @Override
+                    public void onThumbnailRefreshed(String photoId, String thumbnailUrl) {
+                        refreshedUrl.set(thumbnailUrl);
+                    }
+
+                    @Override
+                    public void onStillProcessing(String photoId) {
+                    }
+
+                    @Override
+                    public void onRefreshFailed(String errorCode) {
+                        refreshErr.set(errorCode);
+                    }
+                });
+
+        assertNull(refreshErr.get());
+        assertNotNull(refreshedUrl.get());
+        assertTrue(refreshedUrl.get().contains("/signed/thumb.jpg?X-Amz-Signature=t25sig"));
+        assertFalse("Leftover local file should be cleaned up on thumbnail refresh", leftoverFile.exists());
     }
 
     @Test
@@ -527,6 +675,10 @@ public class CameraPollingAndSanitizerUnitTest {
             }
 
             if ("POST".equals(method) && "/v1/media/uploads".equals(path)) {
+                if ("PRECISION_ESCALATION_422".equals(createUploadMode.get())) {
+                    writeHttp(out, 422, "{\"error\":{\"code\":\"PRECISION_ESCALATION\",\"message\":\"Exceeds visit precision\"}}", null);
+                    return;
+                }
                 JsonObject reqJson = JsonParser.parseString(new String(bodyBytes, StandardCharsets.UTF_8))
                         .getAsJsonObject();
                 declaredSha256.set(reqJson.get("sha256").getAsString());
@@ -544,6 +696,10 @@ public class CameraPollingAndSanitizerUnitTest {
             }
 
             if ("POST".equals(method) && path.endsWith("/complete")) {
+                if ("MISSING_ID".equals(completeUploadMode.get())) {
+                    writeHttp(out, 202, "{\"data\":{\"status\":\"PROCESSING\"}}", null);
+                    return;
+                }
                 String resp = "{\"data\":{\"id\":\"pht_t25_01\",\"status\":\"PROCESSING\"}}";
                 writeHttp(out, 202, resp, null);
                 return;
@@ -561,7 +717,12 @@ public class CameraPollingAndSanitizerUnitTest {
                     writeHttp(out, 200, resp, null);
                     return;
                 }
-                if (callNum < 3) {
+                if ("ALWAYS_PROCESSING".equals(pollMode.get())) {
+                    String resp = "{\"data\":{\"id\":\"pht_t25_01\",\"status\":\"PROCESSING\"}}";
+                    writeHttp(out, 200, resp, null);
+                    return;
+                }
+                if (!"READY_IMMEDIATELY".equals(pollMode.get()) && callNum < 3) {
                     String resp = "{\"data\":{\"id\":\"pht_t25_01\",\"status\":\"PROCESSING\"}}";
                     writeHttp(out, 200, resp, null);
                     return;
@@ -681,6 +842,11 @@ public class CameraPollingAndSanitizerUnitTest {
         @Override
         public synchronized PendingUploadEntity findById(String localId) {
             return map.get(localId);
+        }
+
+        synchronized PendingUploadEntity onlyEntity() {
+            assertEquals(1, map.size());
+            return map.values().iterator().next();
         }
 
         @Override

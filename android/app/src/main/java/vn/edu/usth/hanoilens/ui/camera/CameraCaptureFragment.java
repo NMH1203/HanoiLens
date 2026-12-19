@@ -1,6 +1,7 @@
 package vn.edu.usth.hanoilens.ui.camera;
 
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -26,6 +27,10 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
 import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.DataSource;
+import com.bumptech.glide.load.engine.GlideException;
+import com.bumptech.glide.request.RequestListener;
+import com.bumptech.glide.request.target.Target;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.util.concurrent.ExecutorService;
@@ -189,17 +194,34 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         getBinding().btnZoom2x.setOnClickListener(v ->
                 cameraViewModel.selectZoomRatio(CameraCaptureViewModel.ZOOM_TELE));
 
-        getBinding().cardCameraThumbnail.setOnClickListener(v -> launchRecognitionIfReady());
+        getBinding().cardCameraThumbnail.setOnClickListener(v -> {
+            if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())) {
+                cameraViewModel.retryThumbnailLoad();
+            } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
+                cameraViewModel.refreshLatestPhotoStatus();
+            } else {
+                launchRecognitionIfReady();
+            }
+        });
         getBinding().btnCameraRecognize.setOnClickListener(v -> launchRecognitionIfReady());
         getBinding().tvCameraStatus.setOnClickListener(v -> {
-            if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
+            if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())) {
+                cameraViewModel.retryThumbnailLoad();
+            } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
                 cameraViewModel.refreshLatestPhotoStatus();
+            } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.QUEUED_OFFLINE) {
+                cameraViewModel.retryQueuedOfflineUploads();
             }
         });
     }
 
     private void observeViewModel() {
+        cameraViewModel.getVisitUploads().observe(getViewLifecycleOwner(), cameraViewModel::onVisitUploadsChanged);
         cameraViewModel.getCaptureState().observe(getViewLifecycleOwner(), this::renderCaptureState);
+        cameraViewModel.getProcessingTimedOut().observe(getViewLifecycleOwner(), timedOut ->
+                renderCaptureState(cameraViewModel.getCaptureState().getValue()));
+        cameraViewModel.getThumbnailLoadFailed().observe(getViewLifecycleOwner(), failed ->
+                renderCaptureState(cameraViewModel.getCaptureState().getValue()));
         cameraViewModel.getHasActiveVisit().observe(getViewLifecycleOwner(), hasVisit -> {
             if (getView() == null || !isAdded()) {
                 return;
@@ -211,13 +233,40 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         });
 
         cameraViewModel.getLatestThumbnailUrl().observe(getViewLifecycleOwner(), thumbnailUrl -> {
-            if (getView() == null || thumbnailUrl == null || thumbnailUrl.isEmpty()) {
+            if (getView() == null) {
+                return;
+            }
+            if (thumbnailUrl == null || thumbnailUrl.isEmpty()) {
+                Glide.with(this).clear(getBinding().ivCameraThumbnail);
+                getBinding().ivCameraThumbnail.setImageDrawable(null);
                 return;
             }
             getBinding().cardCameraThumbnail.setVisibility(View.VISIBLE);
             Glide.with(this)
                     .load(thumbnailUrl)
                     .centerCrop()
+                    .listener(new RequestListener<Drawable>() {
+                        @Override
+                        public boolean onLoadFailed(
+                                @Nullable GlideException e,
+                                Object model,
+                                Target<Drawable> target,
+                                boolean isFirstResource) {
+                            cameraViewModel.onThumbnailLoadFailed();
+                            return false;
+                        }
+
+                        @Override
+                        public boolean onResourceReady(
+                                Drawable resource,
+                                Object model,
+                                Target<Drawable> target,
+                                DataSource dataSource,
+                                boolean isFirstResource) {
+                            cameraViewModel.onThumbnailLoaded();
+                            return false;
+                        }
+                    })
                     .into(getBinding().ivCameraThumbnail);
         });
 
@@ -436,18 +485,27 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
         boolean showProgress = safeState == CaptureState.CAPTURING
                 || safeState == CaptureState.UPLOADING
-                || safeState == CaptureState.PROCESSING;
+                || (safeState == CaptureState.PROCESSING
+                        && !Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue()));
         getBinding().progressCameraUpload.setVisibility(showProgress ? View.VISIBLE : View.GONE);
 
-        if (showProgress || cameraViewModel.getLatestThumbnailUrl().getValue() != null) {
-            getBinding().cardCameraThumbnail.setVisibility(View.VISIBLE);
-        }
+        boolean hasPhotoCard = showProgress
+                || safeState == CaptureState.PROCESSING
+                || safeState == CaptureState.READY
+                || cameraViewModel.getLatestThumbnailUrl().getValue() != null;
+        getBinding().cardCameraThumbnail.setVisibility(hasPhotoCard ? View.VISIBLE : View.GONE);
 
         boolean canRecognize = safeState == CaptureState.READY
                 && cameraViewModel.getLatestPhotoId().getValue() != null;
         getBinding().btnCameraRecognize.setVisibility(canRecognize ? View.VISIBLE : View.GONE);
 
         TextView statusPill = getBinding().tvCameraStatus;
+        if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())
+                && safeState == CaptureState.READY) {
+            statusPill.setText(R.string.camera_status_thumbnail_failed);
+            statusPill.setVisibility(View.VISIBLE);
+            return;
+        }
         switch (safeState) {
             case CAPTURING:
                 statusPill.setText(R.string.camera_status_capturing);
@@ -458,7 +516,9 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 statusPill.setVisibility(View.VISIBLE);
                 break;
             case PROCESSING:
-                statusPill.setText(R.string.camera_status_processing);
+                statusPill.setText(Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue())
+                        ? R.string.camera_status_processing_timeout
+                        : R.string.camera_status_processing);
                 statusPill.setVisibility(View.VISIBLE);
                 break;
             case READY:
@@ -543,6 +603,9 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         }
         if (OfflineUploadQueueManager.ERROR_UNSUPPORTED_MEDIA_TYPE.equals(errorCode)) {
             return R.string.camera_error_unsupported;
+        }
+        if ("PRECISION_ESCALATION".equals(errorCode)) {
+            return R.string.camera_error_precision_escalation;
         }
         if ("CAPTURE_FAILED".equals(errorCode)) {
             return R.string.camera_error_capture;
