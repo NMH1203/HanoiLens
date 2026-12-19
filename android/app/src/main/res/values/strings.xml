@@ -113,6 +113,36 @@
     <!-- [Lương] -->
 
     <!-- [Quỳnh Anh] -->
+    <string name="camera_optional_recognition_hint">Nhận diện công trình là không bắt buộc</string>
+    <string name="camera_zoom_05x">0.5×</string>
+    <string name="camera_zoom_1x">1×</string>
+    <string name="camera_zoom_2x">2×</string>
+    <string name="camera_shutter_cd">Chụp ảnh</string>
+    <string name="camera_flash_off_cd">Đèn flash đang tắt</string>
+    <string name="camera_flash_on_cd">Đèn flash đang bật</string>
+    <string name="camera_flash_auto_cd">Đèn flash tự động</string>
+    <string name="camera_switch_lens_cd">Đổi camera trước và sau</string>
+    <string name="camera_thumbnail_cd">Ảnh vừa chụp trong chuyến tham quan</string>
+    <string name="camera_recognize_action">Nhận diện</string>
+    <string name="camera_status_capturing">Đang chụp ảnh…</string>
+    <string name="camera_status_uploading">Đang tải ảnh lên…</string>
+    <string name="camera_status_processing">Đang tạo thumbnail…</string>
+    <string name="camera_status_processing_timeout">Đang xử lý nền… Chạm để kiểm tra lại</string>
+    <string name="camera_status_ready">Đã lưu vào nhật ký</string>
+    <string name="camera_status_thumbnail_failed">Không tải được thumbnail. Chạm để tải lại.</string>
+    <string name="camera_status_queued_offline">Đã xếp hàng chờ mạng để tải lên</string>
+    <string name="camera_status_failed">Không thể tải ảnh lên. Chạm chụp để thử lại.</string>
+    <string name="camera_error_too_large">Ảnh vượt quá giới hạn 25 MB.</string>
+    <string name="camera_error_unsupported">Định dạng ảnh không được hỗ trợ.</string>
+    <string name="camera_error_precision_escalation">Mức chia sẻ vị trí vượt quá giới hạn chuyến tham quan.</string>
+    <string name="camera_error_capture">Không thể chụp ảnh. Vui lòng thử lại.</string>
+    <string name="camera_permission_needed_title">Cần quyền máy ảnh</string>
+    <string name="camera_permission_needed_body">Cho phép truy cập máy ảnh để chụp ảnh kỷ niệm tại di sản.</string>
+    <string name="camera_permission_grant_action">Cấp quyền máy ảnh</string>
+    <string name="camera_no_visit_title">Chưa có chuyến tham quan đang mở</string>
+    <string name="camera_no_visit_body">Hãy check-in tại một di sản Hà Nội để chụp và lưu ảnh vào nhật ký hành trình.</string>
+    <string name="camera_no_visit_action">Khám phá di sản</string>
+    <string name="camera_refresh_status">Kiểm tra lại</string>
 
     <!-- [Duy] -->
 
