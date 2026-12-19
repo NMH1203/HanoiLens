@@ -2,6 +2,7 @@ package vn.edu.usth.hanoilens.modules.media.repository;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -75,4 +76,17 @@ public interface PhotoRepository extends JpaRepository<Photo, UUID> {
             @Param("cursorAt") Instant cursorAt,
             @Param("cursorId") UUID cursorId,
             Pageable pageable);
+
+    @Query("""
+            SELECT p FROM Photo p
+            WHERE p.visitId = :visitId
+              AND p.userId = :userId
+              AND p.processingStatus = 'READY'
+            ORDER BY p.capturedAt ASC, p.id ASC
+            """)
+    List<Photo> findReadyByVisitIdAndUserIdOrderByCapturedAtAscIdAsc(
+            @Param("visitId") UUID visitId,
+            @Param("userId") UUID userId);
+
+    List<Photo> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
 }

@@ -1,0 +1,372 @@
+package vn.edu.usth.hanoilens;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.reset;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import vn.edu.usth.hanoilens.modules.recap.service.RecapComposer;
+import vn.edu.usth.hanoilens.shared.Ids;
+
+/**
+ * End-to-end integration tests for Task T39 (Auto Journey Album / Recap):
+ * <ul>
+ *   <li>Visit end with {@code autoJourneyAlbum = true} creates a {@code PENDING} recap immediately
+ *       and asynchronously transitions it to {@code READY} with signed preview URLs.</li>
+ *   <li>Visit end with {@code autoJourneyAlbum = false} ends the visit cleanly without creating a recap.</li>
+ *   <li>Async recap generation failure marks {@code recaps.status = FAILED} without mutating or rolling back {@code visits}.</li>
+ *   <li>Recap list pagination, metadata/photo selection PATCH, and idempotent regenerate flow.</li>
+ * </ul>
+ */
+class RecapFlowIntegrationTest extends IntegrationTestBase {
+
+    @Autowired MockMvc mvc;
+    @Autowired ObjectMapper json;
+    @Autowired JdbcTemplate jdbc;
+
+    @SpyBean RecapComposer recapComposer;
+
+    private UUID destinationId;
+
+    @BeforeEach
+    void setUp() {
+        destinationId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
+                                          status, summary, area, is_featured)
+                VALUES (?, ?, 'Văn Miếu - Quốc Tử Giám', 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
+                        'Temple of Literature.', 'CENTRAL', true)
+                """, destinationId, "vm-t39-" + destinationId);
+    }
+
+    @AfterEach
+    void tearDown() {
+        reset(recapComposer);
+    }
+
+    @Test
+    @DisplayName("T39: Ending a visit with autoJourneyAlbum=true creates PENDING recap and completes async to READY")
+    void endVisit_withAutoJourneyAlbumTrue_createsPendingRecapAndCompletesAsyncToReady() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+
+        Instant base = Instant.now().minusSeconds(120);
+        UUID p1 = insertReadyPhoto(owner.userId(), visitId, destinationId, base.plusSeconds(10));
+        UUID p2 = insertReadyPhoto(owner.userId(), visitId, destinationId, base.plusSeconds(20));
+        UUID p3 = insertReadyPhoto(owner.userId(), visitId, destinationId, base.plusSeconds(30));
+
+        String rawOriginalKey = "photos/" + owner.userId() + "/2026/12/orig-" + p1 + ".jpg";
+
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-t39-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"Quiet morning walk.\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.visit.status").value("ENDED"))
+                .andExpect(jsonPath("$.data.recap.status").value("PENDING"))
+                .andExpect(jsonPath("$.data.recap.id").isNotEmpty())
+                .andReturn().getResponse().getContentAsString();
+
+        String recapId = json.readTree(endResp).at("/data/recap/id").asText();
+
+        JsonNode readyRecap = pollRecapUntilTerminal(owner.token(), recapId);
+        assertThat(readyRecap.get("status").asText()).isEqualTo("READY");
+        assertThat(readyRecap.get("type").asText()).isEqualTo("DESTINATION");
+        assertThat(readyRecap.at("/destination/id").asText()).isEqualTo(destinationId.toString());
+        assertThat(readyRecap.at("/destination/name").asText()).isEqualTo("Văn Miếu - Quốc Tử Giám");
+        assertThat(readyRecap.get("summary").asText())
+                .contains("Văn Miếu - Quốc Tử Giám")
+                .contains("3 photos")
+                .contains("Quiet morning walk.");
+        assertThat(readyRecap.get("readyAt").asText()).isNotBlank();
+        assertThat(readyRecap.get("photoCount").asInt()).isEqualTo(3);
+
+        JsonNode photos = readyRecap.get("photos");
+        assertThat(photos.size()).isEqualTo(3);
+        assertThat(photos.get(0).get("photoId").asText()).isEqualTo(p1.toString());
+        assertThat(photos.get(0).get("position").asInt()).isEqualTo(1);
+        assertThat(photos.get(1).get("photoId").asText()).isEqualTo(p2.toString());
+        assertThat(photos.get(2).get("photoId").asText()).isEqualTo(p3.toString());
+
+        String serialized = readyRecap.toString();
+        assertThat(serialized).doesNotContain("s3://").doesNotContain(rawOriginalKey);
+        for (JsonNode photoNode : photos) {
+            String url = photoNode.get("imageUrl").asText();
+            assertThat(url).startsWith("http").contains("X-Amz-Signature=");
+        }
+
+        // GET /v1/recaps with type=DESTINATION and status=READY lists the recap
+        mvc.perform(get("/v1/recaps")
+                        .param("type", "DESTINATION")
+                        .param("status", "READY")
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(recapId))
+                .andExpect(jsonPath("$.data[0].type").value("DESTINATION"))
+                .andExpect(jsonPath("$.data[0].status").value("READY"));
+    }
+
+    @Test
+    @DisplayName("T39: Ending a visit with autoJourneyAlbum=false ends visit cleanly and creates no recap")
+    void endVisit_withAutoJourneyAlbumFalse_endsVisitWithoutCreatingRecap() throws Exception {
+        UserSession owner = registerAndLogin();
+
+        // Disable automatic journey album in profile preferences
+        mvc.perform(patch("/v1/me")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"autoJourneyAlbum\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.autoJourneyAlbum").value(false));
+
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
+
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-no-album-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.visit.status").value("ENDED"))
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode recapNode = json.readTree(endResp).at("/data/recap");
+        assertThat(recapNode.isNull()).isTrue();
+
+        Integer recapCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM recaps WHERE visit_id = ?", Integer.class, visitId);
+        assertThat(recapCount).isZero();
+    }
+
+    @Test
+    @DisplayName("T39: Async recap generation failure marks recap FAILED while keeping the ended visit intact")
+    void recapGenerationFailure_marksRecapFailedWithoutMutatingEndedVisit() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
+
+        doThrow(new RuntimeException("Simulated recap composition failure"))
+                .when(recapComposer).compose(any(), any(), any());
+
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-fail-recap-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.visit.status").value("ENDED"))
+                .andExpect(jsonPath("$.data.recap.status").value("PENDING"))
+                .andReturn().getResponse().getContentAsString();
+
+        String recapId = json.readTree(endResp).at("/data/recap/id").asText();
+
+        JsonNode failedRecap = pollRecapUntilTerminal(owner.token(), recapId);
+        assertThat(failedRecap.get("status").asText()).isEqualTo("FAILED");
+        assertThat(failedRecap.get("errorCode").asText()).isEqualTo("RECAP_GENERATION_FAILED");
+        assertThat(failedRecap.has("readyAt")).isFalse();
+
+        // Visit must remain ENDED both via API and in DB
+        mvc.perform(get("/v1/visits/" + visitId)
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("ENDED"));
+
+        String dbVisitStatus = jdbc.queryForObject(
+                "SELECT status FROM visits WHERE id = ?", String.class, visitId);
+        assertThat(dbVisitStatus).isEqualTo("ENDED");
+    }
+
+    @Test
+    @DisplayName("T39: PATCH /v1/recaps/{id} edits title/note/photoIds, enforces ownership and minProperties")
+    void updateRecap_updatesMetadataAndPhotoSelectionAndEnforcesOwnership() throws Exception {
+        UserSession owner = registerAndLogin();
+        UserSession otherUser = registerAndLogin();
+
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        UUID p1 = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now().minusSeconds(20));
+        UUID p2 = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now().minusSeconds(10));
+
+        UUID otherVisitId = insertActiveVisit(otherUser.userId(), destinationId);
+        UUID foreignPhoto = insertReadyPhoto(otherUser.userId(), otherVisitId, destinationId, Instant.now());
+
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-patch-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String recapId = json.readTree(endResp).at("/data/recap/id").asText();
+        assertThat(pollRecapUntilTerminal(owner.token(), recapId).get("status").asText()).isEqualTo("READY");
+
+        // Update title, note, and reverse photo order
+        mvc.perform(patch("/v1/recaps/" + recapId)
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "  Autumn at Van Mieu  ",
+                                  "note": "  Golden hour memories  ",
+                                  "photoIds": ["%s", "%s"]
+                                }
+                                """.formatted(p2, p1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Autumn at Van Mieu"))
+                .andExpect(jsonPath("$.data.note").value("Golden hour memories"))
+                .andExpect(jsonPath("$.data.photoCount").value(2))
+                .andExpect(jsonPath("$.data.photos[0].photoId").value(p2.toString()))
+                .andExpect(jsonPath("$.data.photos[0].position").value(1))
+                .andExpect(jsonPath("$.data.photos[1].photoId").value(p1.toString()))
+                .andExpect(jsonPath("$.data.photos[1].position").value(2));
+
+        // Empty PATCH {} rejected with 422
+        mvc.perform(patch("/v1/recaps/" + recapId)
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+        // Attempting to include another user's photoId returns 404 (BOLA)
+        mvc.perform(patch("/v1/recaps/" + recapId)
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photoIds\":[\"" + foreignPhoto + "\"]}"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("T39: POST /v1/recaps/{id}/regenerate requires Idempotency-Key, replays safely, and rebuilds FAILED recap")
+    void regenerateRecap_rebuildsFailedRecapIdempotently() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        UUID p1 = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
+
+        doThrow(new RuntimeException("Transient failure"))
+                .when(recapComposer).compose(any(), any(), any());
+
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-regen-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String recapId = json.readTree(endResp).at("/data/recap/id").asText();
+        assertThat(pollRecapUntilTerminal(owner.token(), recapId).get("status").asText()).isEqualTo("FAILED");
+
+        // Restore composer before regenerating
+        reset(recapComposer);
+
+        // Missing Idempotency-Key -> 400
+        mvc.perform(post("/v1/recaps/" + recapId + "/regenerate")
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("IDEMPOTENCY_KEY_REQUIRED"));
+
+        String regenKey = "regen-" + UUID.randomUUID();
+        String first = mvc.perform(post("/v1/recaps/" + recapId + "/regenerate")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", regenKey))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.status").value("PENDING"))
+                .andReturn().getResponse().getContentAsString();
+
+        // Replaying with the same Idempotency-Key returns the identical 202 response
+        String replay = mvc.perform(post("/v1/recaps/" + recapId + "/regenerate")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", regenKey))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(replay)).isEqualTo(json.readTree(first));
+
+        JsonNode rebuilt = pollRecapUntilTerminal(owner.token(), recapId);
+        assertThat(rebuilt.get("status").asText()).isEqualTo("READY");
+        assertThat(rebuilt.get("photoCount").asInt()).isEqualTo(1);
+        assertThat(rebuilt.at("/photos/0/photoId").asText()).isEqualTo(p1.toString());
+    }
+
+    private JsonNode pollRecapUntilTerminal(String token, String recapId) throws Exception {
+        long deadline = System.currentTimeMillis() + 10_000L;
+        JsonNode latest = null;
+        while (System.currentTimeMillis() < deadline) {
+            String resp = mvc.perform(get("/v1/recaps/" + recapId)
+                            .header("Authorization", "Bearer " + token))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+            latest = json.readTree(resp).at("/data");
+            String status = latest.get("status").asText();
+            if ("READY".equals(status) || "FAILED".equals(status)) {
+                return latest;
+            }
+            Thread.sleep(100);
+        }
+        throw new AssertionError("Recap did not reach READY/FAILED within timeout; last=" + latest);
+    }
+
+    private record UserSession(UUID userId, String token) {
+    }
+
+    private UserSession registerAndLogin() throws Exception {
+        String email = "t39-" + UUID.randomUUID() + "@example.com";
+        String reg = mvc.perform(post("/v1/auth/register").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"RecapOwner\",\"email\":\"" + email + "\",\"password\":\"correct-horse-battery\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID userId = UUID.fromString(json.readTree(reg).at("/data/id").asText());
+
+        String login = mvc.perform(post("/v1/auth/login").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"correct-horse-battery\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return new UserSession(userId, json.readTree(login).at("/data/accessToken").asText());
+    }
+
+    private UUID insertActiveVisit(UUID userId, UUID dstId) {
+        UUID id = Ids.newId();
+        jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at)
+                VALUES (?, ?, ?, 'ACTIVE', 'DESTINATION', now() - interval '15 minutes')
+                """, id, userId, dstId);
+        return id;
+    }
+
+    private UUID insertReadyPhoto(UUID userId, UUID visitId, UUID dstId, Instant capturedAt) {
+        UUID id = Ids.newId();
+        String originalUri = "s3://hanoilens-media/photos/" + userId + "/2026/12/orig-" + id + ".jpg";
+        String thumbUri = "s3://hanoilens-media/photos/" + userId + "/derived/" + id + "/thumb.jpg";
+        String previewUri = "s3://hanoilens-media/photos/" + userId + "/derived/" + id + "/preview.jpg";
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status, processed_at,
+                                    thumbnail_asset_url, preview_asset_url)
+                VALUES (?, ?, ?, ?, ?, ?, 'DESTINATION', 'READY', ?, ?, ?)
+                """, id, userId, visitId, dstId, originalUri,
+                Timestamp.from(capturedAt), Timestamp.from(capturedAt), thumbUri, previewUri);
+        return id;
+    }
+}

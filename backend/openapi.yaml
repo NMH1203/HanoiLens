@@ -2450,6 +2450,9 @@ components:
         id: { type: string, example: rcp_01 }
         type: { $ref: '#/components/schemas/RecapType' }
         status: { $ref: '#/components/schemas/ProcessingStatus' }
+        title: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+        errorCode: { type: string, nullable: true, description: Short machine-readable error code when status is FAILED. }
         destination: { $ref: '#/components/schemas/NamedRef' }
         periodStart: { type: string, format: date-time }
         periodEnd: { type: string, format: date-time }

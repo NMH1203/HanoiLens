@@ -268,4 +268,120 @@ class ApiContractTest extends IntegrationTestBase {
         mvc.perform(delete("/v1/photos/" + photoId).header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isNoContent()).andExpect(MATCHES_SPEC);
     }
+
+    @Test
+    void recapEndpointsMatchSpec() throws Exception {
+        String email = "contract-recap-" + UUID.randomUUID() + "@example.com";
+        String reg = mvc.perform(post("/v1/auth/register").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"displayName\":\"RecapContract\",\"email\":\"" + email + "\",\"password\":\"correct-horse-battery\"}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        UUID userId = UUID.fromString(objectMapper.readTree(reg).at("/data/id").asText());
+        String login = mvc.perform(post("/v1/auth/login").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + email + "\",\"password\":\"correct-horse-battery\"}"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        String accessToken = objectMapper.readTree(login).at("/data/accessToken").asText();
+
+        UUID dstId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
+                                          status, summary, area, is_featured)
+                VALUES (?, ?, 'Contract Recap Heritage', 'Hoàn Kiếm', 'CIRCLE', 21.0287, 105.8523, 250, 'PUBLISHED',
+                        'Heritage for recap contract test.', 'CENTRAL', true)
+                """, dstId, "contract-rcp-" + dstId);
+        UUID visitId = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at)
+                VALUES (?, ?, ?, 'ACTIVE', 'DESTINATION', now() - interval '10 minutes')
+                """, visitId, userId, dstId);
+        UUID photoId = UUID.randomUUID();
+        String origUri = "s3://hanoilens-media/photos/" + userId + "/2026/12/orig-" + photoId + ".jpg";
+        String thumbUri = "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/thumb.jpg";
+        String previewUri = "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/preview.jpg";
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status, processed_at,
+                                    thumbnail_asset_url, preview_asset_url)
+                VALUES (?, ?, ?, ?, ?, now(), 'DESTINATION', 'READY', now(), ?, ?)
+                """, photoId, userId, visitId, dstId, origUri, thumbUri, previewUri);
+
+        // POST /v1/visits/{visitId}/end (202 with PENDING recap)
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "end-contract-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"Contract walk\"}"))
+                .andExpect(status().isAccepted())
+                .andExpect(MATCHES_SPEC)
+                .andReturn().getResponse().getContentAsString();
+        String recapId = objectMapper.readTree(endResp).at("/data/recap/id").asText();
+
+        // Wait briefly for async recap generation to complete so READY payload is also validated
+        long deadline = System.currentTimeMillis() + 5_000L;
+        while (System.currentTimeMillis() < deadline) {
+            String r = mvc.perform(get("/v1/recaps/" + recapId).header("Authorization", "Bearer " + accessToken))
+                    .andExpect(status().isOk())
+                    .andExpect(MATCHES_SPEC)
+                    .andReturn().getResponse().getContentAsString();
+            if ("READY".equals(objectMapper.readTree(r).at("/data/status").asText())) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+
+        // Unauthenticated (401)
+        mvc.perform(get("/v1/recaps")).andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(get("/v1/recaps/" + recapId)).andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(patch("/v1/recaps/" + recapId).contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"Hi\"}"))
+                .andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(post("/v1/recaps/" + recapId + "/regenerate").header("Idempotency-Key", "regen-unauth-1234"))
+                .andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+
+        // Not Found (404)
+        UUID missingId = UUID.randomUUID();
+        mvc.perform(get("/v1/recaps/" + missingId).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+        mvc.perform(patch("/v1/recaps/" + missingId).header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"Hi\"}"))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+        mvc.perform(post("/v1/recaps/" + missingId + "/regenerate")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "regen-missing-" + UUID.randomUUID()))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+
+        // GET /v1/recaps (200)
+        mvc.perform(get("/v1/recaps").param("type", "DESTINATION").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // PATCH /v1/recaps/{recapId} (200)
+        mvc.perform(patch("/v1/recaps/" + recapId).header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"My Walk\",\"note\":\"Great morning\"}"))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // POST /v1/recaps/{recapId}/regenerate (202)
+        mvc.perform(post("/v1/recaps/" + recapId + "/regenerate")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "regen-contract-" + UUID.randomUUID()))
+                .andExpect(status().isAccepted()).andExpect(MATCHES_SPEC);
+
+        // POST /v1/visits/{visitId}/end with autoJourneyAlbum = false -> recap: null matches spec
+        mvc.perform(patch("/v1/me").header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"autoJourneyAlbum\":false}"))
+                .andExpect(status().isOk());
+        UUID secondVisit = UUID.randomUUID();
+        jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at)
+                VALUES (?, ?, ?, 'ACTIVE', 'DESTINATION', now() - interval '5 minutes')
+                """, secondVisit, userId, dstId);
+        mvc.perform(post("/v1/visits/" + secondVisit + "/end")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "end-no-recap-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isAccepted())
+                .andExpect(MATCHES_SPEC);
+    }
 }

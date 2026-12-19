@@ -2,6 +2,7 @@ package vn.edu.usth.hanoilens.modules.visit.repository;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -14,6 +15,8 @@ public interface VisitRepository extends JpaRepository<Visit, UUID> {
 
     /** Every private read is scoped by the authenticated user (BOLA): a foreign id is simply "not found". */
     Optional<Visit> findByIdAndUserId(UUID id, UUID userId);
+
+    List<Visit> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
 
     Optional<Visit> findFirstByUserIdAndStatusIn(UUID userId, Collection<String> statuses);
 

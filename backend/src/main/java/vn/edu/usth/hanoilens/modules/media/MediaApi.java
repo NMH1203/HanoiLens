@@ -1,0 +1,35 @@
+package vn.edu.usth.hanoilens.modules.media;
+
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Published application-service interface of the media module for cross-module consumers such as
+ * {@code recap} (Spring Modulith boundary).
+ */
+public interface MediaApi {
+
+    record VisitPhotoRef(UUID id, Instant capturedAt, UUID landmarkId) {
+    }
+
+    /**
+     * Returns READY photos owned by {@code userId} taken during {@code visitId}, ordered by
+     * capture timestamp ascending ({@code capturedAt ASC, id ASC}).
+     */
+    List<VisitPhotoRef> findReadyVisitPhotos(UUID userId, UUID visitId);
+
+    /**
+     * Signs short-lived HTTP(S) GET URLs for the derived {@code PREVIEW} (fallback {@code THUMBNAIL})
+     * variants of photos owned by {@code userId}. Never uses immutable EXIF-bearing original assets
+     * and never returns raw {@code s3://} storage URIs.
+     */
+    Map<UUID, String> signPhotoPreviewUrls(UUID userId, Collection<UUID> photoIds);
+
+    /**
+     * Returns {@code true} iff every photo ID in {@code photoIds} exists and is owned by {@code userId}.
+     */
+    boolean allOwnedByUser(UUID userId, Collection<UUID> photoIds);
+}
