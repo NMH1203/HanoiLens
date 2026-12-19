@@ -3,6 +3,20 @@ plugins {
     id 'org.openapi.generator' version '7.10.0'
 }
 
+def localProperties = new Properties()
+def localPropertiesFile = rootProject.file('local.properties')
+if (localPropertiesFile.exists()) {
+    localPropertiesFile.withInputStream { localProperties.load(it) }
+}
+def debugApiBaseUrl = localProperties.getProperty('api.base.url', 'http://10.0.2.2:8080/v1/').trim()
+if (debugApiBaseUrl.isEmpty()) {
+    debugApiBaseUrl = 'http://10.0.2.2:8080/v1/'
+}
+if (!debugApiBaseUrl.endsWith('/')) {
+    debugApiBaseUrl += '/'
+}
+def escapedDebugApiBaseUrl = debugApiBaseUrl.replace('\\', '\\\\').replace('"', '\\"')
+
 android {
     namespace 'vn.edu.usth.hanoilens'
     compileSdk 34
@@ -19,7 +33,7 @@ android {
 
     buildTypes {
         debug {
-            buildConfigField "String", "API_BASE_URL", "\"http://10.0.2.2:8080/v1/\""
+            buildConfigField "String", "API_BASE_URL", "\"${escapedDebugApiBaseUrl}\""
         }
         release {
             minifyEnabled false

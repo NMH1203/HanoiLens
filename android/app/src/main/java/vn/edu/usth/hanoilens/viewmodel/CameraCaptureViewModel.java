@@ -42,6 +42,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
     private final VisitRepository visitRepository;
 
     private final MutableLiveData<CaptureState> captureState = new MutableLiveData<>(CaptureState.IDLE);
+    private final MutableLiveData<Boolean> hasActiveVisitLive = new MutableLiveData<>(false);
     private final MutableLiveData<String> latestThumbnailUrl = new MutableLiveData<>(null);
     private final MutableLiveData<String> latestPhotoId = new MutableLiveData<>(null);
     private final MutableLiveData<String> statusErrorCode = new MutableLiveData<>(null);
@@ -64,6 +65,10 @@ public class CameraCaptureViewModel extends BaseViewModel {
 
     public LiveData<CaptureState> getCaptureState() {
         return captureState;
+    }
+
+    public LiveData<Boolean> getHasActiveVisit() {
+        return hasActiveVisitLive;
     }
 
     public LiveData<String> getLatestThumbnailUrl() {
@@ -148,6 +153,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
             activeVisitId = null;
             activeDestinationId = null;
             activeDestinationName = "";
+            hasActiveVisitLive.postValue(false);
             captureState.postValue(CaptureState.NO_ACTIVE_VISIT);
             return;
         }
@@ -164,7 +170,9 @@ public class CameraCaptureViewModel extends BaseViewModel {
             activeLocationPrecision = "DESTINATION";
         }
 
-        if (captureState.getValue() == CaptureState.NO_ACTIVE_VISIT) {
+        hasActiveVisitLive.postValue(true);
+        CaptureState current = captureState.getValue();
+        if (current == null || current == CaptureState.NO_ACTIVE_VISIT || current == CaptureState.IDLE) {
             captureState.postValue(CaptureState.IDLE);
         }
     }

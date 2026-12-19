@@ -143,7 +143,16 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     private void applyWindowInsets() {
         final float density = getResources().getDisplayMetrics().density;
         final int baseTopMargin = (int) (16 * density);
-        final int baseBottomPadding = (int) ((hostedInExploreTab ? 24 : 112) * density);
+        // Floating pill bottom nav is 72dp tall + 20dp bottom margin (+ shadow), so leave 124dp clearance
+        // when shown on the standalone Camera tab; inside HeritageExploreFragment, tab_heritage sits below us.
+        final int baseBottomPadding = (int) ((hostedInExploreTab ? 24 : 124) * density);
+
+        View controls = getBinding().layoutCameraControls;
+        controls.setPadding(
+                controls.getPaddingLeft(),
+                controls.getPaddingTop(),
+                controls.getPaddingRight(),
+                baseBottomPadding);
 
         ViewCompat.setOnApplyWindowInsetsListener(getBinding().rootCameraCapture, (v, windowInsets) -> {
             if (getView() == null) {
@@ -156,12 +165,13 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 topLp.topMargin = baseTopMargin + sysBars.top;
                 getBinding().layoutCameraTopPill.setLayoutParams(topLp);
             }
-            View controls = getBinding().layoutCameraControls;
-            controls.setPadding(
-                    controls.getPaddingLeft(),
-                    controls.getPaddingTop(),
-                    controls.getPaddingRight(),
-                    baseBottomPadding + sysBars.bottom);
+            View bottomControls = getBinding().layoutCameraControls;
+            int extraBottom = hostedInExploreTab ? 0 : sysBars.bottom;
+            bottomControls.setPadding(
+                    bottomControls.getPaddingLeft(),
+                    bottomControls.getPaddingTop(),
+                    bottomControls.getPaddingRight(),
+                    baseBottomPadding + extraBottom);
             return windowInsets;
         });
         ViewCompat.requestApplyInsets(getBinding().rootCameraCapture);
@@ -190,6 +200,15 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     private void observeViewModel() {
         cameraViewModel.getCaptureState().observe(getViewLifecycleOwner(), this::renderCaptureState);
+        cameraViewModel.getHasActiveVisit().observe(getViewLifecycleOwner(), hasVisit -> {
+            if (getView() == null || !isAdded()) {
+                return;
+            }
+            CaptureState current = cameraViewModel.getCaptureState().getValue();
+            boolean busy = current == CaptureState.CAPTURING;
+            getBinding().btnCameraShutter.setEnabled(!busy && Boolean.TRUE.equals(hasVisit));
+            renderOverlayState(current);
+        });
 
         cameraViewModel.getLatestThumbnailUrl().observe(getViewLifecycleOwner(), thumbnailUrl -> {
             if (getView() == null || thumbnailUrl == null || thumbnailUrl.isEmpty()) {
@@ -306,12 +325,18 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 .setFlashMode(flash)
                 .build();
 
-        cameraProvider.unbindAll();
-        boundCamera = cameraProvider.bindToLifecycle(
-                getViewLifecycleOwner(), selector, preview, imageCapture);
+        try {
+            cameraProvider.unbindAll();
+            boundCamera = cameraProvider.bindToLifecycle(
+                    getViewLifecycleOwner(), selector, preview, imageCapture);
 
-        Float zoom = cameraViewModel.getSelectedZoomRatio().getValue();
-        applyZoomToCamera(zoom == null ? CameraCaptureViewModel.ZOOM_DEFAULT : zoom);
+            Float zoom = cameraViewModel.getSelectedZoomRatio().getValue();
+            applyZoomToCamera(zoom == null ? CameraCaptureViewModel.ZOOM_DEFAULT : zoom);
+        } catch (Exception ignored) {
+            boundCamera = null;
+            imageCapture = null;
+            cameraViewModel.onCaptureFailed();
+        }
     }
 
     @Nullable
@@ -367,8 +392,13 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             return;
         }
 
+        File pendingDir = new File(requireContext().getFilesDir(), "pending_uploads");
+        if (!pendingDir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            pendingDir.mkdirs();
+        }
         File photoFile = new File(
-                requireContext().getCacheDir(),
+                pendingDir,
                 "capture_" + System.currentTimeMillis() + ".jpg");
         ImageCapture.OutputFileOptions outputOptions =
                 new ImageCapture.OutputFileOptions.Builder(photoFile).build();

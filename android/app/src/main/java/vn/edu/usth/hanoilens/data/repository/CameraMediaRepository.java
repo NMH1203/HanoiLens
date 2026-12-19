@@ -248,6 +248,7 @@ public class CameraMediaRepository {
                     }
                 } else if (response.code() == 404 || response.code() == 401 || response.code() == 403) {
                     updateRoomStatus(localId, PendingUploadEntity.STATUS_FAILED, ERROR_PROCESSING_FAILED);
+                    safeDeleteFile(tempFileToCleanup);
                     callback.onError(ERROR_PROCESSING_FAILED);
                     return;
                 }

@@ -230,6 +230,32 @@ public class CameraPollingAndSanitizerUnitTest {
     }
 
     @Test
+    public void pollPhotoUntilReady_deletesTempFileOnTerminalNotFound() throws Exception {
+        pollMode.set("NOT_FOUND");
+        File pendingFile = tempFolder.newFile("pending_404.jpg");
+        assertTrue(pendingFile.exists());
+        RecordingCallback callback = new RecordingCallback();
+
+        repository.pollPhotoUntilReadySync("pht_missing_01", null, pendingFile, callback);
+
+        assertEquals(1, getPhotoCalls.get());
+        assertEquals(CameraMediaRepository.ERROR_PROCESSING_FAILED, callback.errorCode);
+        assertFalse("Temp upload file must be deleted on terminal 404/401/403", pendingFile.exists());
+    }
+
+    @Test
+    public void releaseNetworkSecurityConfig_enforcesHttpsOnlyWithoutCleartextDomains() throws Exception {
+        Path mainConfig = resolveAppPath("src/main/res/xml/network_security_config.xml");
+        String xml = new String(Files.readAllBytes(mainConfig), StandardCharsets.UTF_8);
+        assertTrue("Main network_security_config must enforce cleartextTrafficPermitted=\"false\"",
+                xml.contains("cleartextTrafficPermitted=\"false\""));
+        assertFalse("Main network_security_config must not allow cleartext traffic",
+                xml.contains("cleartextTrafficPermitted=\"true\""));
+        assertFalse("Main network_security_config must not whitelist localhost/loopback",
+                xml.contains("127.0.0.1") || xml.contains("localhost") || xml.contains("10.0.2.2"));
+    }
+
+    @Test
     public void photoDto_resolveThumbnailUrl_rejectsRawS3UriAndPrefersThumbnailVariant() {
         JsonObject rawOnly = new JsonObject();
         rawOnly.addProperty("id", "pht_raw");
@@ -525,6 +551,10 @@ public class CameraPollingAndSanitizerUnitTest {
 
             if ("GET".equals(method) && path.startsWith("/v1/photos/")) {
                 int callNum = getPhotoCalls.incrementAndGet();
+                if ("NOT_FOUND".equals(pollMode.get())) {
+                    writeHttp(out, 404, "{\"error\":{\"code\":\"NOT_FOUND\"}}", null);
+                    return;
+                }
                 if ("FAILED".equals(pollMode.get())) {
                     String resp = "{\"data\":{\"id\":\"pht_failed_01\",\"status\":\"FAILED\","
                             + "\"errorCode\":\"UNSUPPORTED_MEDIA_TYPE\"}}";

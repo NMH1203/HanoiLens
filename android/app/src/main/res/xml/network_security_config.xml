@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
-    <!-- Cleartext traffic only for local host development on Android Emulator -->
-    <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">10.0.2.2</domain>
-    </domain-config>
+    <!-- Release builds enforce strict HTTPS-only transport (docs/SECURITY.md). -->
+    <base-config cleartextTrafficPermitted="false" />
 </network-security-config>
