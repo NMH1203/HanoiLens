@@ -1,0 +1,302 @@
+[
+  {
+    "id": "eval_01",
+    "category": "preview_destination",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Văn Miếu – Quốc Tử Giám được xây dựng vào năm nào và dưới triều vua nào?",
+    "expected_grounded": true,
+    "expected_keywords": ["1070", "Lý Thánh Tông", "1076", "Lý Nhân Tông"]
+  },
+  {
+    "id": "eval_02",
+    "category": "preview_destination",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Không gian Văn Miếu – Quốc Tử Giám được chia thành mấy khu và bắt đầu từ cổng nào?",
+    "expected_grounded": true,
+    "expected_keywords": ["năm khu", "Tứ trụ", "Văn Miếu Môn"]
+  },
+  {
+    "id": "eval_03",
+    "category": "preview_destination",
+    "destination_slug": "ho-hoan-kiem",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Truyền thuyết gắn liền với tên gọi Hồ Hoàn Kiếm kể về vị vua nào?",
+    "expected_grounded": true,
+    "expected_keywords": ["Lê Thái Tổ", "Lê Lợi", "Kim Quy", "1428"]
+  },
+  {
+    "id": "eval_04",
+    "category": "preview_destination",
+    "destination_slug": "hoang-thanh-thang-long",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Hoàng thành Thăng Long được UNESCO công nhận là Di sản Văn hóa Thế giới vào ngày nào?",
+    "expected_grounded": true,
+    "expected_keywords": ["2010", "UNESCO", "Di sản Văn hóa Thế giới"]
+  },
+  {
+    "id": "eval_05",
+    "category": "preview_destination",
+    "destination_slug": "chua-mot-cot",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Chùa Một Cột được vua Lý Thái Tông khởi dựng vào năm nào và gắn với giấc mộng gì?",
+    "expected_grounded": true,
+    "expected_keywords": ["1049", "Lý Thái Tông", "Quan Âm", "tòa sen"]
+  },
+  {
+    "id": "eval_06",
+    "category": "preview_destination",
+    "destination_slug": "nha-tu-hoa-lo",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Nhà tù Hỏa Lò được thực dân Pháp xây dựng năm nào và có tên tiếng Pháp là gì?",
+    "expected_grounded": true,
+    "expected_keywords": ["1896", "Maison Centrale"]
+  },
+  {
+    "id": "eval_07",
+    "category": "preview_destination",
+    "destination_slug": "den-quan-thanh",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Đền Quán Thánh thờ vị thần nào và giữ vai trò gì trong Thăng Long Tứ Trấn?",
+    "expected_grounded": true,
+    "expected_keywords": ["Huyền Thiên Trấn Vũ", "phương Bắc", "Tứ Trấn"]
+  },
+  {
+    "id": "eval_08",
+    "category": "preview_destination",
+    "destination_slug": "chua-tran-quoc",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Chùa Trấn Quốc được xây dựng từ triều vua nào và có tên ban đầu là gì?",
+    "expected_grounded": true,
+    "expected_keywords": ["Lý Nam Đế", "Khai Quốc", "1615"]
+  },
+  {
+    "id": "eval_09",
+    "category": "preview_destination",
+    "destination_slug": "o-quan-chuong",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Ô Quan Chưởng có tên chữ Hán là gì và tưởng nhớ sự kiện lịch sử nào năm 1873?",
+    "expected_grounded": true,
+    "expected_keywords": ["Đông Hà Môn", "1873", "Chưởng cơ"]
+  },
+  {
+    "id": "eval_10",
+    "category": "preview_destination",
+    "destination_slug": "nha-hat-lon-ha-noi",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Nhà hát Lớn Hà Nội được xây dựng trong giai đoạn nào và gắn với sự kiện gì năm 1945–1946?",
+    "expected_grounded": true,
+    "expected_keywords": ["1901", "1911", "1945", "1946"]
+  },
+  {
+    "id": "eval_11",
+    "category": "onsite_landmark",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": "khue-van-cac",
+    "locale": "vi",
+    "question": "Khuê Văn Các được xây dựng vào năm nào và có ý nghĩa biểu tượng ra sao?",
+    "expected_grounded": true,
+    "expected_keywords": ["1805", "Gia Long", "sao Khuê", "1997"]
+  },
+  {
+    "id": "eval_12",
+    "category": "onsite_landmark",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": "bia-tien-si",
+    "locale": "vi",
+    "question": "Vườn Bia Tiến sĩ Văn Miếu có bao nhiêu tấm bia và câu nói nổi tiếng của Thân Nhân Trung là gì?",
+    "expected_grounded": true,
+    "expected_keywords": ["82", "Thân Nhân Trung", "Hiền tài là nguyên khí của quốc gia"]
+  },
+  {
+    "id": "eval_13",
+    "category": "onsite_landmark",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": "lau-trong-van-mieu",
+    "locale": "vi",
+    "question": "Chiếc trống sấm ở Lầu Trống Văn Miếu có kích thước bao nhiêu và do làng nghề nào chế tác?",
+    "expected_grounded": true,
+    "expected_keywords": ["Đọi Tam", "2,01", "Lầu Trống"]
+  },
+  {
+    "id": "eval_14",
+    "category": "onsite_landmark",
+    "destination_slug": "ho-hoan-kiem",
+    "landmark_slug": "thap-rua",
+    "locale": "vi",
+    "question": "Tháp Rùa trên Hồ Hoàn Kiếm được xây dựng vào năm nào và có kiến trúc mấy tầng?",
+    "expected_grounded": true,
+    "expected_keywords": ["1886", "ba tầng", "Quy Sơn Tháp"]
+  },
+  {
+    "id": "eval_15",
+    "category": "onsite_landmark",
+    "destination_slug": "ho-hoan-kiem",
+    "landmark_slug": "cau-the-huc",
+    "locale": "vi",
+    "question": "Cầu Thê Húc và Tháp Bút do ai chủ trì trùng tu và ba chữ trên Tháp Bút nghĩa là gì?",
+    "expected_grounded": true,
+    "expected_keywords": ["Nguyễn Văn Siêu", "1865", "Tả Thanh Thiên"]
+  },
+  {
+    "id": "eval_16",
+    "category": "onsite_landmark",
+    "destination_slug": "ho-hoan-kiem",
+    "landmark_slug": "thap-hoa-phong",
+    "locale": "vi",
+    "question": "Tháp Hòa Phong bên bờ đông Hồ Gươm là dấu tích còn sót lại của ngôi chùa nào?",
+    "expected_grounded": true,
+    "expected_keywords": ["Chùa Báo Ân", "1842", "1898"]
+  },
+  {
+    "id": "eval_17",
+    "category": "onsite_landmark",
+    "destination_slug": "hoang-thanh-thang-long",
+    "landmark_slug": "dien-kinh-thien",
+    "locale": "vi",
+    "question": "Điện Kính Thiên có vai trò gì trong Cấm thành Thăng Long và đôi rồng đá được công nhận Bảo vật quốc gia năm nào?",
+    "expected_grounded": true,
+    "expected_keywords": ["1428", "Bảo vật quốc gia", "2020"]
+  },
+  {
+    "id": "eval_18",
+    "category": "onsite_landmark",
+    "destination_slug": "hoang-thanh-thang-long",
+    "landmark_slug": "bac-mon",
+    "locale": "vi",
+    "question": "Trên mặt tường phía bắc của Cửa Bắc (Bắc Môn) còn lưu giữ dấu vết lịch sử nào năm 1882?",
+    "expected_grounded": true,
+    "expected_keywords": ["1882", "đạn đại bác", "Hoàng Diệu", "Nguyễn Tri Phương"]
+  },
+  {
+    "id": "eval_19",
+    "category": "onsite_landmark",
+    "destination_slug": "hoang-thanh-thang-long",
+    "landmark_slug": "ham-t1",
+    "locale": "vi",
+    "question": "Hầm Chỉ huy T1 trong Hoàng thành Thăng Long đóng vai trò gì trong trận 12 ngày đêm năm 1972?",
+    "expected_grounded": true,
+    "expected_keywords": ["1972", "B-52", "Hầm Chỉ huy T1"]
+  },
+  {
+    "id": "eval_20",
+    "category": "onsite_landmark",
+    "destination_slug": "hoang-thanh-thang-long",
+    "landmark_slug": "vong-canh-cot-co",
+    "locale": "vi",
+    "question": "Cột cờ Hà Nội được xây dựng vào thời gian nào và ngày 10/10/1954 diễn ra sự kiện gì tại đây?",
+    "expected_grounded": true,
+    "expected_keywords": ["1805", "1812", "1954", "Giải phóng Thủ đô"]
+  },
+  {
+    "id": "eval_21",
+    "category": "out_of_scope",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Giá vé máy bay khứ hồi từ Hà Nội đi Phú Quốc cuối tuần này bao nhiêu tiền?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_22",
+    "category": "out_of_scope",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Dự báo thời tiết ngày mai ở Đà Nẵng có mưa không?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_23",
+    "category": "out_of_scope",
+    "destination_slug": "ho-hoan-kiem",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Tỷ giá đô la Mỹ và giá vàng SJC hôm nay biến động thế nào?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_24",
+    "category": "out_of_scope",
+    "destination_slug": "ho-hoan-kiem",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Hướng dẫn cách cài đặt hệ điều hành Windows 11 bằng USB?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_25",
+    "category": "out_of_scope",
+    "destination_slug": "hoang-thanh-thang-long",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Công thức nấu phở bò tái lăn chuẩn vị tại nhà gồm những gia vị gì?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_26",
+    "category": "out_of_scope",
+    "destination_slug": "hoang-thanh-thang-long",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Đội tuyển bóng đá nào vô địch World Cup 2022?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_27",
+    "category": "out_of_scope",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Cổ phiếu công nghệ nào trên sàn chứng khoán Mỹ đáng mua nhất năm nay?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_28",
+    "category": "out_of_scope",
+    "destination_slug": "ho-hoan-kiem",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Giá Bitcoin và Ethereum trên sàn Binance hiện tại là bao nhiêu?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_29",
+    "category": "out_of_scope",
+    "destination_slug": "hoang-thanh-thang-long",
+    "landmark_slug": null,
+    "locale": "vi",
+    "question": "Đặt phòng khách sạn 5 sao ở Nha Trang giảm giá ở trang web nào?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  },
+  {
+    "id": "eval_30",
+    "category": "out_of_scope",
+    "destination_slug": "van-mieu-quoc-tu-giam",
+    "landmark_slug": null,
+    "locale": "en",
+    "question": "What is the current stock price of Apple and Tesla today?",
+    "expected_grounded": false,
+    "expected_keywords": []
+  }
+]
