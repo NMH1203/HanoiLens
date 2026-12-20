@@ -57,10 +57,10 @@ class RecapNarrativeService implements RecapNarrativeApi {
         if (!ragNarrativeEnabled || request == null || request.destinationId() == null) {
             return Optional.empty();
         }
-        if (!ragRepository.hasChunksForDestination(request.destinationId())) {
-            return Optional.empty();
-        }
         try {
+            if (!ragRepository.hasChunksForDestination(request.destinationId())) {
+                return Optional.empty();
+            }
             Set<UUID> unlocked = request.unlockedLandmarkIds() == null
                     ? Set.of()
                     : new LinkedHashSet<>(request.unlockedLandmarkIds());

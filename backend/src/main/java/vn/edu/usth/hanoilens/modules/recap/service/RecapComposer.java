@@ -24,8 +24,7 @@ import vn.edu.usth.hanoilens.modules.visit.VisitApi.VisitRecapContext;
  *       {@link #MAX_AUTO_PHOTOS}), retaining the sharpest shot per burst.</li>
  *   <li>Prioritizes the sharpest representative for each distinct landmark, then picks the
  *       sharpest photo per timeline stratum up to {@link #MAX_AUTO_PHOTOS} in capture order.</li>
- *   <li>Prefers a grounded Model 2 RAG narrative when supplied, falling back deterministically
- *       to a local summary enriched with active cultural events when AI is unavailable (§14).</li>
+ *   <li>Builds a local summary enriched with active cultural events for use when AI is unavailable.</li>
  * </ul>
  */
 @Component
@@ -48,19 +47,16 @@ public class RecapComposer {
             VisitRecapContext visitContext,
             String destinationName,
             List<VisitPhotoRef> readyPhotos) {
-        return compose(visitContext, destinationName, readyPhotos, List.of(), null);
+        return compose(visitContext, destinationName, readyPhotos, List.of());
     }
 
     public ComposedRecap compose(
             VisitRecapContext visitContext,
             String destinationName,
             List<VisitPhotoRef> readyPhotos,
-            List<String> activeEventTitles,
-            String ragNarrative) {
+            List<String> activeEventTitles) {
         List<UUID> selected = selectPhotos(readyPhotos);
-        String summary = (ragNarrative != null && !ragNarrative.isBlank())
-                ? ragNarrative.trim()
-                : buildFallbackSummary(destinationName, visitContext, selected.size(), activeEventTitles);
+        String summary = buildFallbackSummary(destinationName, visitContext, selected.size(), activeEventTitles);
         return new ComposedRecap(summary, selected);
     }
 

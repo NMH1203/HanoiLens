@@ -2,10 +2,12 @@ package vn.edu.usth.hanoilens;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -190,7 +192,7 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
 
         doThrow(new RuntimeException("Simulated recap composition failure"))
-                .when(recapComposer).compose(any(), any(), any(), any(), any());
+                .when(recapComposer).compose(any(), any(), any(), any());
 
         String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
                         .header("Authorization", "Bearer " + owner.token())
@@ -533,6 +535,8 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
 
         UUID visitOnline = insertActiveVisit(owner.userId(), destinationId);
         insertReadyPhoto(owner.userId(), visitOnline, destinationId, Instant.now().minusSeconds(30));
+        insertReadyPhoto(owner.userId(), visitOnline, destinationId, Instant.now().minusSeconds(20));
+        jdbc.update("UPDATE photos SET perceptual_hash = '0000000000000000' WHERE visit_id = ?", visitOnline);
 
         String onlineEnd = mvc.perform(post("/v1/visits/" + visitOnline + "/end")
                         .header("Authorization", "Bearer " + owner.token())
@@ -545,6 +549,8 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
 
         JsonNode onlineRecap = pollRecapUntilTerminal(owner.token(), onlineRecapId);
         assertThat(onlineRecap.get("status").asText()).isEqualTo("READY");
+        assertThat(onlineRecap.get("photoCount").asInt()).isEqualTo(1);
+        verify(ragInferenceClient).embedQuestion(argThat(prompt -> prompt.contains("with 1 photos")));
         assertThat(onlineRecap.get("summary").asText())
                 .contains("Hành trình tại Văn Miếu - Quốc Tử Giám")
                 .contains("1070");
@@ -573,6 +579,31 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
                 .contains("Hội chữ Xuân Văn Miếu")
                 .contains("Memorable afternoon.")
                 .doesNotContain("Unapproved Draft Event");
+    }
+
+    @Test
+    @DisplayName("T39: Photos becoming ready during composition are included in a refreshed recap")
+    void photoReadyDuringComposition_refreshesAfterProcessing() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        java.util.concurrent.atomic.AtomicBoolean first = new java.util.concurrent.atomic.AtomicBoolean(true);
+        doAnswer(invocation -> {
+            if (first.getAndSet(false)) {
+                UUID photoId = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
+                // Simulate the PhotoReady handler running while the recap is still PROCESSING.
+                assertThat(recapStateService.claimLatePhotoRefresh(
+                        owner.userId(), visitId, photoId, Duration.ofHours(1))).isEmpty();
+            }
+            return invocation.callRealMethod();
+        }).when(recapComposer).compose(any(), any(), any(), any());
+
+        String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "end-race-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isAccepted()).andReturn().getResponse().getContentAsString();
+        String recapId = json.readTree(endResp).at("/data/recap/id").asText();
+        assertThat(pollRecapUntilPhotoCount(owner.token(), recapId, 1).get("status").asText()).isEqualTo("READY");
     }
 
     @Test
@@ -742,7 +773,7 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         UUID p1 = insertReadyPhoto(owner.userId(), visitId, destinationId, Instant.now());
 
         doThrow(new RuntimeException("Transient failure"))
-                .when(recapComposer).compose(any(), any(), any(), any(), any());
+                .when(recapComposer).compose(any(), any(), any(), any());
 
         String endResp = mvc.perform(post("/v1/visits/" + visitId + "/end")
                         .header("Authorization", "Bearer " + owner.token())

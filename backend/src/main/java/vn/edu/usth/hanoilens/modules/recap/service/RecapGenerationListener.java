@@ -2,12 +2,15 @@ package vn.edu.usth.hanoilens.modules.recap.service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
@@ -54,6 +57,7 @@ public class RecapGenerationListener {
     private final RecapNarrativeApi narrativeApi;
     private final MediaApi mediaApi;
     private final RecapComposer composer;
+    private final ApplicationEventPublisher events;
     private final int photoWaitMaxAttempts;
     private final long photoWaitIntervalMs;
     private final Duration latePhotoRefreshWindow;
@@ -66,6 +70,7 @@ public class RecapGenerationListener {
             RecapNarrativeApi narrativeApi,
             MediaApi mediaApi,
             RecapComposer composer,
+            ApplicationEventPublisher events,
             @Value("${hanoilens.recap.photo-wait-max-attempts:10}") int photoWaitMaxAttempts,
             @Value("${hanoilens.recap.photo-wait-interval-ms:300}") long photoWaitIntervalMs,
             @Value("${hanoilens.recap.late-photo-refresh-window-minutes:60}") long latePhotoRefreshWindowMinutes) {
@@ -76,6 +81,7 @@ public class RecapGenerationListener {
         this.narrativeApi = narrativeApi;
         this.mediaApi = mediaApi;
         this.composer = composer;
+        this.events = events;
         this.photoWaitMaxAttempts = Math.max(0, photoWaitMaxAttempts);
         this.photoWaitIntervalMs = Math.max(0L, photoWaitIntervalMs);
         this.latePhotoRefreshWindow = Duration.ofMinutes(Math.max(1L, latePhotoRefreshWindowMinutes));
@@ -150,25 +156,45 @@ public class RecapGenerationListener {
             List<String> activeEventTitles = findActiveEventTitles(visitContext);
             List<VisitPhotoRef> readyPhotos = mediaApi.findReadyVisitPhotos(userId, visitId);
 
-            int expectedPhotoCount = Math.min(readyPhotos.size(), RecapComposer.MAX_AUTO_PHOTOS);
+            ComposedRecap composed = composer.compose(
+                    visitContext, destinationName, readyPhotos, activeEventTitles);
             String ragNarrative = narrativeApi.generateJourneyNarrative(new NarrativeRequest(
                             visitContext.destinationId(),
                             destinationSlug,
                             destinationName,
                             visitContext.unlockedLandmarkIds(),
-                            expectedPhotoCount,
+                            composed.selectedPhotoIds().size(),
                             activeEventTitles,
                             visitContext.endNote()))
                     .orElse(null);
 
-            ComposedRecap composed = composer.compose(
-                    visitContext, destinationName, readyPhotos, activeEventTitles, ragNarrative);
-
-            stateService.markReady(recapId, token, composed.summaryText(), composed.selectedPhotoIds(), Instant.now());
+            String summary = ragNarrative != null && !ragNarrative.isBlank()
+                    ? ragNarrative.trim() : composed.summaryText();
+            if (stateService.markReady(recapId, token, summary, composed.selectedPhotoIds(), Instant.now())) {
+                try {
+                    refreshPhotosReadyDuringGeneration(userId, visitId, readyPhotos);
+                } catch (RuntimeException ex) {
+                    log.warn("Late photo reconciliation failed: recapId={} exception={}",
+                            recapId, ex.getClass().getSimpleName());
+                }
+            }
         } catch (RuntimeException ex) {
             stateService.markFailed(recapId, token, CODE_GENERATION_FAILED);
             log.error("Async recap generation failed: recapId={} errorCode={} exception={}",
                     recapId, CODE_GENERATION_FAILED, ex.getClass().getSimpleName());
+        }
+    }
+
+    private void refreshPhotosReadyDuringGeneration(UUID userId, UUID visitId, List<VisitPhotoRef> previous) {
+        // A PhotoReady event can arrive while the recap is PROCESSING and be ignored.
+        Set<UUID> previousIds = new HashSet<>();
+        previous.forEach(photo -> previousIds.add(photo.id()));
+        for (VisitPhotoRef photo : mediaApi.findReadyVisitPhotos(userId, visitId)) {
+            if (!previousIds.contains(photo.id())) {
+                stateService.claimLatePhotoRefresh(userId, visitId, photo.id(), latePhotoRefreshWindow)
+                        .ifPresent(recapId -> events.publishEvent(new RecapRegenerateRequested(userId, visitId, recapId)));
+                break;
+            }
         }
     }
 

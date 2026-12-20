@@ -101,10 +101,10 @@ public class RecapProcessingStateService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void markReady(UUID recapId, UUID token, String summaryText, List<UUID> selectedPhotoIds, Instant generatedAt) {
+    public boolean markReady(UUID recapId, UUID token, String summaryText, List<UUID> selectedPhotoIds, Instant generatedAt) {
         Recap recap = recaps.findByIdForUpdate(recapId).orElse(null);
         if (recap == null || !recap.isClaimedBy(token)) {
-            return;
+            return false;
         }
         recapPhotos.deleteByRecapId(recapId);
         if (selectedPhotoIds != null && !selectedPhotoIds.isEmpty()) {
@@ -115,6 +115,7 @@ public class RecapProcessingStateService {
         }
         recap.markReady(summaryText, generatedAt);
         recaps.save(recap);
+        return true;
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
