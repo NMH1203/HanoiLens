@@ -57,7 +57,9 @@ A merged file is never edited — changes go into a new `V6__…` file. When the
 ```bash
 cd backend
 cp .env.example .env                    # local-only credentials and S3 config
-docker compose up -d db minio createbuckets # PostgreSQL, MinIO, and the upload bucket
+docker compose up -d                    # PostgreSQL, MinIO, bucket init, AI runtime (8001), and Spring Boot backend (8080) in one `hanoilens` stack
+# Or run only infrastructure in Docker and start Spring Boot locally:
+docker compose up -d db minio createbuckets
 mvn spring-boot:run                     # Flyway migrates, Hibernate only validates (ddl-auto=validate)
 mvn test                                # needs Docker: Testcontainers uses image hanoilens/postgres-postgis-pgvector:16-3.4
                                         # (run `docker compose build db` once), or set HANOILENS_TEST_DB_URL
