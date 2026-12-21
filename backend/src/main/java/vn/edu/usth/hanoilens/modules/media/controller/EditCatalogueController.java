@@ -9,6 +9,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.EditPresetsResponse;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.StickerEntryDto;
 import vn.edu.usth.hanoilens.modules.media.service.EditCatalogueService;
@@ -31,7 +32,7 @@ class EditCatalogueController {
     @GetMapping("/v1/stickers")
     ResponseEntity<ApiResponse<List<StickerEntryDto>>> listStickers(@AuthenticationPrincipal Jwt jwt) {
         UUID userId = Principals.userId(jwt);
-        List<StickerEntryDto> stickers = catalogueService.listStickers(userId);
+        List<StickerEntryDto> stickers = catalogueService.listStickers(userId, currentMediaBaseUrl());
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePrivate())
                 .body(ApiResponse.of(stickers));
@@ -41,6 +42,13 @@ class EditCatalogueController {
     ResponseEntity<ApiResponse<EditPresetsResponse>> listEditPresets() {
         return ResponseEntity.ok()
                 .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic())
-                .body(ApiResponse.of(catalogueService.listEditPresets()));
+                .body(ApiResponse.of(catalogueService.listEditPresets(currentMediaBaseUrl())));
+    }
+
+    private static String currentMediaBaseUrl() {
+        return ServletUriComponentsBuilder.fromCurrentContextPath()
+                .path("/media")
+                .build()
+                .toUriString();
     }
 }

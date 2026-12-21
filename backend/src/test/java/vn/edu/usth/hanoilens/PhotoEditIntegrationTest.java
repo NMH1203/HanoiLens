@@ -21,17 +21,22 @@ import com.drew.metadata.exif.GpsDirectory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
+import java.awt.Font;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,10 +48,17 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CaptionLayerDto;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoEditRequest;
+import vn.edu.usth.hanoilens.modules.media.service.EditCatalogueService;
+import vn.edu.usth.hanoilens.modules.media.service.PhotoEditRecoveryService;
+import vn.edu.usth.hanoilens.modules.media.service.PhotoEditRenderer;
+import vn.edu.usth.hanoilens.modules.media.service.PhotoEditStateService;
 import vn.edu.usth.hanoilens.shared.Ids;
 
 /**
@@ -65,6 +77,10 @@ class PhotoEditIntegrationTest extends IntegrationTestBase {
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
+    @Autowired EditCatalogueService catalogueService;
+    @Autowired PhotoEditRenderer photoEditRenderer;
+    @Autowired PhotoEditRecoveryService photoEditRecoveryService;
+    @Autowired PhotoEditStateService photoEditStateService;
 
     @SpyBean S3StorageAdapter storageAdapter;
 
@@ -251,7 +267,11 @@ class PhotoEditIntegrationTest extends IntegrationTestBase {
         assertThat(sha256Hex(inMemoryBucket.get(originalKey))).isEqualTo(originalSha256);
 
         // 2) Rendered EDIT variant exists under its own derived key and has zero EXIF/GPS metadata
-        String derivedEditKey = "photos/" + owner.userId() + "/derived/" + photoId + "/edit-" + variantId + ".jpg";
+        String storedEditUri = jdbc.queryForObject(
+                "SELECT asset_url FROM photo_variants WHERE id = ?", String.class, UUID.fromString(variantId));
+        assertThat(storedEditUri).isNotBlank();
+        String derivedEditKey = storageAdapter.extractObjectKey(storedEditUri).orElseThrow();
+        assertThat(derivedEditKey).startsWith("photos/" + owner.userId() + "/derived/" + photoId + "/edit-" + variantId);
         assertThat(inMemoryBucket).containsKey(derivedEditKey);
         byte[] renderedBytes = inMemoryBucket.get(derivedEditKey);
 
@@ -405,22 +425,343 @@ class PhotoEditIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
 
-        // Editing a FAILED photo -> 409 INVALID_PHOTO_STATE
-        UUID failedPhotoId = Ids.newId();
-        jdbc.update("""
-                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
-                                    captured_at, location_precision, processing_status, processing_error_code, processed_at)
-                VALUES (?, ?, ?, ?, ?, now(), 'DESTINATION', 'FAILED', 'INVALID_IMAGE', now())
-                """, failedPhotoId, owner.userId(), visitId, destinationId,
-                "s3://hanoilens-media/photos/" + owner.userId() + "/2026/12/bad-" + failedPhotoId + ".jpg");
+        // Editing non-READY photos (PENDING, PROCESSING, FAILED) -> 409 INVALID_PHOTO_STATE
+        for (String nonReadyStatus : new String[] {"PENDING", "PROCESSING", "FAILED"}) {
+            UUID nonReadyPhotoId = Ids.newId();
+            jdbc.update("""
+                    INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                        captured_at, location_precision, processing_status, processing_error_code, processed_at)
+                    VALUES (?, ?, ?, ?, ?, now(), 'DESTINATION', ?, ?, ?)
+                    """, nonReadyPhotoId, owner.userId(), visitId, destinationId,
+                    "s3://hanoilens-media/photos/" + owner.userId() + "/2026/12/state-" + nonReadyPhotoId + ".jpg",
+                    nonReadyStatus,
+                    "FAILED".equals(nonReadyStatus) ? "INVALID_IMAGE" : null,
+                    "FAILED".equals(nonReadyStatus) ? Timestamp.from(Instant.now()) : null);
 
-        mvc.perform(post("/v1/photos/" + failedPhotoId + "/edits")
+            mvc.perform(post("/v1/photos/" + nonReadyPhotoId + "/edits")
+                            .header("Authorization", "Bearer " + owner.token())
+                            .header("Idempotency-Key", "edit-state-" + nonReadyStatus + "-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"colorPreset\":\"HANOI_FILM\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.error.code").value("INVALID_PHOTO_STATE"));
+        }
+
+        // Unknown / malformed sticker IDs -> 422 VALIDATION_ERROR
+        for (String invalidStickerId : new String[] {
+                "stk_does_not_exist",
+                "stk_stamp_not-a-uuid",
+                "stk_stamp_" + UUID.randomUUID()
+        }) {
+            mvc.perform(post("/v1/photos/" + photoId + "/edits")
+                            .header("Authorization", "Bearer " + owner.token())
+                            .header("Idempotency-Key", "edit-bad-stk-" + UUID.randomUUID())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"stickers\":[{\"stickerId\":\"" + invalidStickerId + "\",\"x\":0.5,\"y\":0.5}]}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        }
+    }
+
+    @Test
+    @DisplayName("T48: All advertised sticker/preset/font preview assets are served via /media/** and handwriting fonts cover Vietnamese")
+    void cataloguePreviewAssetsAreReachableAndFontsCoverVietnamese() throws Exception {
+        UserSession owner = registerAndLogin();
+
+        String stickersResp = mvc.perform(get("/v1/stickers")
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode stickers = json.readTree(stickersResp).at("/data");
+        assertThat(stickers.size()).isGreaterThanOrEqualTo(5);
+        for (JsonNode entry : stickers) {
+            assertStaticMediaAssetDecodes(entry.get("imageUrl").asText());
+        }
+
+        String presetsResp = mvc.perform(get("/v1/edit-presets")
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode presetsData = json.readTree(presetsResp).at("/data");
+        for (JsonNode preset : presetsData.at("/colorPresets")) {
+            assertStaticMediaAssetDecodes(preset.get("previewUrl").asText());
+        }
+        for (JsonNode font : presetsData.at("/captionFonts")) {
+            assertStaticMediaAssetDecodes(font.get("previewUrl").asText());
+        }
+
+        // Verify every bundled caption font supports full Vietnamese diacritics and handwriting brush is genuine script
+        String vietnameseSample = "Một sáng ở Văn Miếu - Đống Đa, Hà Nội ăâđêôơưĂÂĐÊÔƠƯ ệồừữỹ";
+        for (String fontId : catalogueService.allCaptionFontIds()) {
+            String resource = catalogueService.resolveCaptionFontResource(fontId).orElseThrow();
+            try (InputStream in = new ClassPathResource(resource).getInputStream()) {
+                Font font = Font.createFont(Font.TRUETYPE_FONT, in);
+                assertThat(font.canDisplayUpTo(vietnameseSample))
+                        .as("Font %s (%s) must display all Vietnamese diacritics", fontId, font.getFontName())
+                        .isEqualTo(-1);
+                if (EditCatalogueService.FONT_HANDWRITING_BRUSH.equals(fontId)) {
+                    assertThat(font.getFontName()).containsIgnoringCase("Pacifico");
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("T48: Landmark stamp rendering uses the exact catalogue artwork and falls back safely when artwork is missing")
+    void landmarkStampRendering_matchesCatalogueArtworkAndFallsBackWhenUnavailable() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        byte[] darkPhoto = createSolidJpeg(320, 320, new Color(25, 25, 25));
+        UUID photoId = insertReadyPhotoWithS3Original(owner.userId(), visitId, destinationId, darkPhoto);
+
+        // Unlock landmark so stamp sticker is available
+        UUID recognitionId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO recognition_results
+                    (id, user_id, destination_id, landmark_id, photo_id, confidence, presence_confirmed, result_status)
+                VALUES (?, ?, ?, ?, ?, 0.96, true, 'MATCHED')
+                """, recognitionId, owner.userId(), destinationId, landmarkId, photoId);
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/v1/visits/" + visitId + "/landmarks/" + landmarkId)
                         .header("Authorization", "Bearer " + owner.token())
-                        .header("Idempotency-Key", "edit-failed-photo-" + UUID.randomUUID())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"colorPreset\":\"HANOI_FILM\"}"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("INVALID_PHOTO_STATE"));
+                        .content("{\"recognitionId\":\"" + recognitionId + "\"}"))
+                .andExpect(status().isCreated());
+
+        // Configure custom bright-cyan stamp artwork in S3 for this landmark
+        String customStampKey = "stamps/landmark-" + landmarkId + ".png";
+        String customStampUri = "s3://hanoilens-media/" + customStampKey;
+        inMemoryBucket.put(customStampKey, createSolidPng(128, 128, new Color(0, 225, 235)));
+        jdbc.update("UPDATE stamps SET icon_asset_url = ? WHERE landmark_id = ?", customStampUri, landmarkId);
+
+        String stampStickerId = "stk_stamp_" + landmarkId;
+
+        // 1) GET /v1/stickers advertises a signed HTTP GET URL for this exact custom S3 artwork
+        String stickersResp = mvc.perform(get("/v1/stickers")
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode stampEntry = findById(json.readTree(stickersResp).at("/data"), stampStickerId);
+        assertThat(stampEntry).isNotNull();
+        assertThat(stampEntry.get("imageUrl").asText())
+                .startsWith("http")
+                .contains(customStampKey)
+                .contains("X-Amz-Signature=");
+
+        // 2) Render edit with this landmark stamp at the center -> rendered pixel at center must be bright cyan
+        String editBody = """
+                {
+                  "stickers": [
+                    { "stickerId": "%s", "x": 0.5, "y": 0.5, "scale": 1.4, "rotationDegrees": 0 }
+                  ]
+                }
+                """.formatted(stampStickerId);
+        String editResp = mvc.perform(post("/v1/photos/" + photoId + "/edits")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "edit-custom-art-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editBody))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String customVariantId = json.readTree(editResp).at("/data/id").asText();
+        assertThat(pollEditVariantUntilTerminal(owner.token(), photoId, customVariantId).get("status").asText())
+                .isEqualTo("READY");
+
+        String customStoredUri = jdbc.queryForObject(
+                "SELECT asset_url FROM photo_variants WHERE id = ?", String.class, UUID.fromString(customVariantId));
+        BufferedImage customRendered = ImageIO.read(new ByteArrayInputStream(
+                inMemoryBucket.get(storageAdapter.extractObjectKey(customStoredUri).orElseThrow())));
+        Color centerColor = new Color(customRendered.getRGB(160, 160));
+        assertThat(centerColor.getRed()).isLessThan(50);
+        assertThat(centerColor.getGreen()).isGreaterThan(180);
+        assertThat(centerColor.getBlue()).isGreaterThan(190);
+
+        // 3) Remove custom artwork from S3 -> renderer falls back safely to default template and still reaches READY
+        inMemoryBucket.remove(customStampKey);
+        String fallbackResp = mvc.perform(post("/v1/photos/" + photoId + "/edits")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "edit-fallback-art-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editBody))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String fallbackVariantId = json.readTree(fallbackResp).at("/data/id").asText();
+        assertThat(pollEditVariantUntilTerminal(owner.token(), photoId, fallbackVariantId).get("status").asText())
+                .isEqualTo("READY");
+
+        String fallbackStoredUri = jdbc.queryForObject(
+                "SELECT asset_url FROM photo_variants WHERE id = ?", String.class, UUID.fromString(fallbackVariantId));
+        BufferedImage fallbackRendered = ImageIO.read(new ByteArrayInputStream(
+                inMemoryBucket.get(storageAdapter.extractObjectKey(fallbackStoredUri).orElseThrow())));
+        Color fallbackCenter = new Color(fallbackRendered.getRGB(160, 160));
+        // Must no longer be the custom cyan artwork
+        assertThat(fallbackCenter.getBlue()).isLessThan(120);
+    }
+
+    @Test
+    @DisplayName("T48: Colour presets and Vietnamese captions produce verifiable visual changes in rendered output")
+    void colorPresetsAndVietnameseCaptions_visiblyTransformOutput() throws Exception {
+        byte[] midToneSample = createSolidJpeg(240, 180, new Color(100, 120, 140));
+
+        BufferedImage baseImg = ImageIO.read(new ByteArrayInputStream(
+                photoEditRenderer.render(midToneSample, new PhotoEditRequest(null, null, null, null, null, null))));
+        BufferedImage filmImg = ImageIO.read(new ByteArrayInputStream(
+                photoEditRenderer.render(midToneSample,
+                        new PhotoEditRequest(null, null, null, EditCatalogueService.PRESET_HANOI_FILM, null, null))));
+        BufferedImage sepiaImg = ImageIO.read(new ByteArrayInputStream(
+                photoEditRenderer.render(midToneSample,
+                        new PhotoEditRequest(null, null, null, EditCatalogueService.PRESET_SEPIA_1990, null, null))));
+        BufferedImage fadedImg = ImageIO.read(new ByteArrayInputStream(
+                photoEditRenderer.render(midToneSample,
+                        new PhotoEditRequest(null, null, null, EditCatalogueService.PRESET_FADED_POSTCARD, null, null))));
+
+        double[] baseAvg = avgRgb(baseImg);
+        double[] filmAvg = avgRgb(filmImg);
+        double[] sepiaAvg = avgRgb(sepiaImg);
+        double[] fadedAvg = avgRgb(fadedImg);
+
+        // HANOI_FILM warms red relative to blue compared to base
+        assertThat(filmAvg[0] - filmAvg[2]).isGreaterThan((baseAvg[0] - baseAvg[2]) + 15.0);
+        // SEPIA_1990 shifts a cool-blue input (R-B=-40) strongly warm sepia (R > G > B, R-B >= +20)
+        assertThat(sepiaAvg[0]).isGreaterThan(sepiaAvg[1]);
+        assertThat(sepiaAvg[1]).isGreaterThan(sepiaAvg[2]);
+        assertThat(sepiaAvg[0] - sepiaAvg[2]).isGreaterThan((baseAvg[0] - baseAvg[2]) + 50.0);
+        // FADED_POSTCARD reduces saturation and differs distinctly from sepia & base
+        assertThat(Math.abs(fadedAvg[0] - sepiaAvg[0]) + Math.abs(fadedAvg[2] - sepiaAvg[2])).isGreaterThan(15.0);
+
+        // Caption rendering on white canvas paints visible dark Vietnamese glyph pixels
+        byte[] whiteCanvas = createSolidJpeg(400, 200, new Color(250, 250, 250));
+        PhotoEditRequest captionReq = new PhotoEditRequest(
+                null, null, null, null, null,
+                List.of(new CaptionLayerDto(
+                        "Một sáng ở Văn Miếu",
+                        EditCatalogueService.FONT_HANDWRITING_BRUSH,
+                        "#111111",
+                        0.1, 0.55, 1.2, 0.0)));
+        BufferedImage captioned = ImageIO.read(new ByteArrayInputStream(
+                photoEditRenderer.render(whiteCanvas, captionReq)));
+        int darkPixels = 0;
+        for (int y = 0; y < captioned.getHeight(); y++) {
+            for (int x = 0; x < captioned.getWidth(); x++) {
+                Color c = new Color(captioned.getRGB(x, y));
+                if (c.getRed() < 100 && c.getGreen() < 100 && c.getBlue() < 100) {
+                    darkPixels++;
+                }
+            }
+        }
+        assertThat(darkPixels).isGreaterThan(200);
+    }
+
+    @Test
+    @DisplayName("T48: Interrupted PENDING/PROCESSING edit variants recover safely and stale worker claims are fenced")
+    void recoveryService_resumesInterruptedEditsAndFencesStaleWorker() throws Exception {
+        UserSession owner = registerAndLogin();
+        UUID visitId = insertActiveVisit(owner.userId(), destinationId);
+        byte[] originalBytes = createJpegWithExifGps(320, 240, 1);
+        String originalSha = sha256Hex(originalBytes);
+        UUID photoId = insertReadyPhotoWithS3Original(owner.userId(), visitId, destinationId, originalBytes);
+
+        // 1) Insert one stale PENDING and one stale PROCESSING variant (backdated 10 minutes)
+        UUID stuckPendingId = Ids.newId();
+        UUID stuckProcessingId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO photo_variants (id, photo_id, user_id, kind, status, edit_recipe, created_at)
+                VALUES (?, ?, ?, 'EDIT', 'PENDING', '{"colorPreset":"HANOI_FILM"}'::jsonb, now() - interval '10 minutes')
+                """, stuckPendingId, photoId, owner.userId());
+        jdbc.update("""
+                INSERT INTO photo_variants (id, photo_id, user_id, kind, status, edit_recipe, created_at,
+                                            processing_token, processing_started_at)
+                VALUES (?, ?, ?, 'EDIT', 'PROCESSING', '{"colorPreset":"SEPIA_1990"}'::jsonb,
+                        now() - interval '10 minutes', ?, now() - interval '10 minutes')
+                """, stuckProcessingId, photoId, owner.userId(), UUID.randomUUID());
+
+        int dispatched = photoEditRecoveryService.recoverInterruptedEdits(Duration.ofMinutes(2));
+        assertThat(dispatched).isGreaterThanOrEqualTo(2);
+
+        assertThat(pollEditVariantUntilTerminal(owner.token(), photoId, stuckPendingId.toString()).get("status").asText())
+                .isEqualTo("READY");
+        assertThat(pollEditVariantUntilTerminal(owner.token(), photoId, stuckProcessingId.toString()).get("status").asText())
+                .isEqualTo("READY");
+
+        // Original photo bytes remain strictly immutable after recovery
+        String originalKey = "photos/" + owner.userId() + "/2026/12/orig-" + photoId + ".jpg";
+        assertThat(sha256Hex(inMemoryBucket.get(originalKey))).isEqualTo(originalSha);
+
+        // 2) Token fencing: a reclaimed stale worker cannot overwrite a newer active claim
+        UUID fencedVariantId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO photo_variants (id, photo_id, user_id, kind, status, edit_recipe, created_at)
+                VALUES (?, ?, ?, 'EDIT', 'PENDING', '{}'::jsonb, now())
+                """, fencedVariantId, photoId, owner.userId());
+        UUID oldToken = UUID.randomUUID();
+        UUID newToken = UUID.randomUUID();
+        assertThat(photoEditStateService.markProcessingIfPending(fencedVariantId, oldToken)).isTrue();
+        assertThat(photoEditStateService.reclaimProcessingToPending(fencedVariantId, Instant.now().plusSeconds(1))).isTrue();
+        assertThat(photoEditStateService.markProcessingIfPending(fencedVariantId, newToken)).isTrue();
+
+        assertThat(photoEditStateService.markReady(
+                fencedVariantId, oldToken, "s3://hanoilens-media/stale.jpg", Instant.now())).isFalse();
+        photoEditStateService.markFailed(fencedVariantId, oldToken, "STALE_ERROR", Instant.now());
+        assertThat(jdbc.queryForObject("SELECT status FROM photo_variants WHERE id = ?", String.class, fencedVariantId))
+                .isEqualTo("PROCESSING");
+
+        assertThat(photoEditStateService.markReady(
+                fencedVariantId, newToken, "s3://hanoilens-media/current.jpg", Instant.now())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT asset_url FROM photo_variants WHERE id = ?", String.class, fencedVariantId))
+                .isEqualTo("s3://hanoilens-media/current.jpg");
+    }
+
+    private void assertStaticMediaAssetDecodes(String url) throws Exception {
+        URI uri = URI.create(url);
+        byte[] bytes = mvc.perform(get(uri.getPath()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsByteArray();
+        BufferedImage img = ImageIO.read(new ByteArrayInputStream(bytes));
+        assertThat(img).as("Asset at %s must be a valid image", url).isNotNull();
+        assertThat(img.getWidth()).isGreaterThan(0);
+        assertThat(img.getHeight()).isGreaterThan(0);
+    }
+
+    private static double[] avgRgb(BufferedImage img) {
+        double r = 0, g = 0, b = 0;
+        long n = (long) img.getWidth() * img.getHeight();
+        for (int y = 0; y < img.getHeight(); y++) {
+            for (int x = 0; x < img.getWidth(); x++) {
+                int rgb = img.getRGB(x, y);
+                r += (rgb >> 16) & 0xFF;
+                g += (rgb >> 8) & 0xFF;
+                b += rgb & 0xFF;
+            }
+        }
+        return new double[] {r / n, g / n, b / n};
+    }
+
+    private static byte[] createSolidJpeg(int width, int height, Color color) throws IOException {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(color);
+            g.fillRect(0, 0, width, height);
+        } finally {
+            g.dispose();
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(img, "jpeg", out)).isTrue();
+        return out.toByteArray();
+    }
+
+    private static byte[] createSolidPng(int width, int height, Color color) throws IOException {
+        BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.setColor(color);
+            g.fillRect(0, 0, width, height);
+        } finally {
+            g.dispose();
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertThat(ImageIO.write(img, "png", out)).isTrue();
+        return out.toByteArray();
     }
 
     private JsonNode pollEditVariantUntilTerminal(String token, UUID photoId, String variantId) throws Exception {

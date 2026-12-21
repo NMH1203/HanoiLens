@@ -13,7 +13,6 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import javax.imageio.ImageIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
@@ -25,6 +24,7 @@ import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CropDto;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoEditRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.StickerLayerDto;
 import vn.edu.usth.hanoilens.modules.media.service.EditCatalogueService.ResolvedSticker;
+import vn.edu.usth.hanoilens.modules.media.service.StampArtworkLoader.LoadedArtwork;
 
 /**
  * Pure server-side non-destructive photo edit renderer (Task T48, API.md §8, SECURITY.md §6):
@@ -48,19 +48,21 @@ public class PhotoEditRenderer {
     private final ImageValidationService validationService;
     private final ImageProcessingService imageProcessingService;
     private final EditCatalogueService catalogueService;
+    private final StampArtworkLoader artworkLoader;
     private final MediaProperties mediaProperties;
 
-    private final Map<String, BufferedImage> stickerImageCache = new ConcurrentHashMap<>();
     private final Map<String, Font> fontCache = new ConcurrentHashMap<>();
 
     public PhotoEditRenderer(
             ImageValidationService validationService,
             ImageProcessingService imageProcessingService,
             EditCatalogueService catalogueService,
+            StampArtworkLoader artworkLoader,
             MediaProperties mediaProperties) {
         this.validationService = validationService;
         this.imageProcessingService = imageProcessingService;
         this.catalogueService = catalogueService;
+        this.artworkLoader = artworkLoader;
         this.mediaProperties = mediaProperties;
     }
 
@@ -266,10 +268,11 @@ public class PhotoEditRenderer {
                 if (resolved == null) {
                     continue;
                 }
-                BufferedImage stickerImg = loadStickerImage(resolved.classpathResource());
-                if (stickerImg == null) {
+                LoadedArtwork loaded = artworkLoader.load(resolved);
+                if (loaded == null || loaded.image() == null) {
                     continue;
                 }
+                BufferedImage stickerImg = loaded.image();
                 int drawSize = Math.max(16, (int) Math.round(baseSize * layer.effectiveScale()));
                 double cx = layer.x() * w;
                 double cy = layer.y() * h;
@@ -283,7 +286,8 @@ public class PhotoEditRenderer {
                     String overlayText = null;
                     if (resolved.allowsText() && layer.text() != null && !layer.text().isBlank()) {
                         overlayText = layer.text().trim();
-                    } else if ("STAMP".equals(resolved.type()) && resolved.label() != null && !resolved.label().isBlank()) {
+                    } else if ("STAMP".equals(resolved.type()) && !loaded.customArtwork()
+                            && resolved.label() != null && !resolved.label().isBlank()) {
                         overlayText = resolved.label().trim();
                     }
 
@@ -349,18 +353,6 @@ public class PhotoEditRenderer {
         } finally {
             g.dispose();
         }
-    }
-
-    private BufferedImage loadStickerImage(String classpathResource) {
-        return stickerImageCache.computeIfAbsent(classpathResource, path -> {
-            try (InputStream in = new ClassPathResource(path).getInputStream()) {
-                return ImageIO.read(in);
-            } catch (IOException ex) {
-                log.warn("Failed to load bundled sticker asset: path={} exception={}",
-                        path, ex.getClass().getSimpleName());
-                return null;
-            }
-        });
     }
 
     private Font loadFont(String classpathResource, float size) {

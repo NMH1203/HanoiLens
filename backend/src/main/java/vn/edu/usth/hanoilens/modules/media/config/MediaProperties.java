@@ -16,7 +16,7 @@ public class MediaProperties {
     public static final int DEFAULT_THUMBNAIL_MAX_EDGE = 400;
     public static final int DEFAULT_PREVIEW_MAX_EDGE = 1_280;
     public static final float DEFAULT_JPEG_QUALITY = 0.85f;
-    public static final String DEFAULT_PUBLIC_ASSET_BASE_URL = "https://cdn.hanoilens.vn/media";
+    public static final String DEFAULT_PUBLIC_ASSET_BASE_URL = "";
 
     private long maxFileBytes = DEFAULT_MAX_FILE_BYTES;
     private int maxWidth = DEFAULT_MAX_WIDTH;

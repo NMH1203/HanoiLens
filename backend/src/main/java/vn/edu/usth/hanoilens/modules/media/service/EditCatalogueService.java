@@ -13,7 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.usth.hanoilens.modules.destination.StampCatalogueApi;
 import vn.edu.usth.hanoilens.modules.destination.StampCatalogueApi.DestinationStamps;
 import vn.edu.usth.hanoilens.modules.destination.StampCatalogueApi.StampRef;
+import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
+import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.EditPresetsResponse;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PresetEntryDto;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.StickerEntryDto;
@@ -22,6 +24,10 @@ import vn.edu.usth.hanoilens.modules.visit.VisitApi;
 /**
  * Provides the photo editor sticker catalogue (including per-user unlocked landmark stamps) and
  * curated nostalgic colour presets + Vietnamese-capable caption fonts (API.md §8, Task T48).
+ *
+ * <p>Catalogue URLs and server-side rendering share the same bundled static resources under
+ * {@code static/media/} and the same landmark stamp artwork metadata so the editor preview and
+ * rendered variant remain consistent.
  */
 @Service
 public class EditCatalogueService {
@@ -33,9 +39,13 @@ public class EditCatalogueService {
     public static final String PRESET_FADED_POSTCARD = "FADED_POSTCARD";
 
     public static final String FONT_HANDWRITING_BRUSH = "fnt_handwriting_brush";
+    public static final String FONT_HANDWRITING_PEN = "fnt_handwriting_pen";
     public static final String FONT_SANS_CLEAN = "fnt_sans_clean";
     public static final String FONT_HERITAGE_SERIF = "fnt_heritage_serif";
     public static final String FONT_POSTMARK_MONO = "fnt_postmark_mono";
+
+    public static final String DEFAULT_STAMP_RESOURCE = "static/media/stickers/stk_stamp_template.png";
+    private static final String DEFAULT_FALLBACK_BASE_URL = "http://localhost:8080/media";
 
     public record ResolvedSticker(
             String id,
@@ -43,7 +53,8 @@ public class EditCatalogueService {
             boolean allowsText,
             UUID landmarkId,
             String label,
-            String classpathResource
+            String artworkSourceUri,
+            String fallbackClasspathResource
     ) {
     }
 
@@ -62,8 +73,6 @@ public class EditCatalogueService {
     private record FontDef(String id, String name, String assetPath, String classpathResource) {
     }
 
-    private static final String DEFAULT_STAMP_RESOURCE = "media/stickers/stk_stamp_template.png";
-
     private static final Map<String, BuiltInStickerDef> BUILT_IN_STICKERS = new LinkedHashMap<>();
     private static final Map<String, PresetDef> COLOR_PRESETS = new LinkedHashMap<>();
     private static final Map<String, FontDef> CAPTION_FONTS = new LinkedHashMap<>();
@@ -71,27 +80,31 @@ public class EditCatalogueService {
     static {
         registerSticker(new BuiltInStickerDef(
                 "stk_postmark_hanoi", "POSTMARK", false,
-                "/stickers/stk_postmark_hanoi.png", "media/stickers/stk_postmark_hanoi.png"));
+                "/stickers/stk_postmark_hanoi.png", "static/media/stickers/stk_postmark_hanoi.png"));
         registerSticker(new BuiltInStickerDef(
                 "stk_date", "DATE", true,
-                "/stickers/stk_date.png", "media/stickers/stk_date.png"));
+                "/stickers/stk_date.png", "static/media/stickers/stk_date.png"));
         registerSticker(new BuiltInStickerDef(
                 "stk_text_hanoi_heart", "TEXT", true,
-                "/stickers/stk_text_hanoi_heart.png", "media/stickers/stk_text_hanoi_heart.png"));
+                "/stickers/stk_text_hanoi_heart.png", "static/media/stickers/stk_text_hanoi_heart.png"));
         registerSticker(new BuiltInStickerDef(
                 "stk_heart_red", "HEART", false,
-                "/stickers/stk_heart_red.png", "media/stickers/stk_heart_red.png"));
+                "/stickers/stk_heart_red.png", "static/media/stickers/stk_heart_red.png"));
         registerSticker(new BuiltInStickerDef(
                 "stk_badge_explorer", "BADGE", false,
-                "/stickers/stk_badge_explorer.png", "media/stickers/stk_badge_explorer.png"));
+                "/stickers/stk_badge_explorer.png", "static/media/stickers/stk_badge_explorer.png"));
 
         registerPreset(new PresetDef(PRESET_HANOI_FILM, "Hanoi Film", "/presets/hanoi-film.jpg"));
         registerPreset(new PresetDef(PRESET_SEPIA_1990, "Sepia 1990", "/presets/sepia-1990.jpg"));
         registerPreset(new PresetDef(PRESET_FADED_POSTCARD, "Faded Postcard", "/presets/faded-postcard.jpg"));
 
+        // Genuine SIL OFL handwriting fonts + sans/serif/mono, all verified for full Vietnamese diacritics.
         registerFont(new FontDef(
                 FONT_HANDWRITING_BRUSH, "Handwriting Brush",
-                "/fonts/handwriting-brush.png", "media/fonts/DroidSerif-Italic.ttf"));
+                "/fonts/handwriting-brush.png", "media/fonts/Pacifico-Regular.ttf"));
+        registerFont(new FontDef(
+                FONT_HANDWRITING_PEN, "Handwriting Pen",
+                "/fonts/handwriting-pen.png", "media/fonts/PatrickHand-Regular.ttf"));
         registerFont(new FontDef(
                 FONT_SANS_CLEAN, "Clean Sans",
                 "/fonts/sans-clean.png", "media/fonts/DroidSans.ttf"));
@@ -118,14 +131,25 @@ public class EditCatalogueService {
     private final StampCatalogueApi stampCatalogueApi;
     private final VisitApi visitApi;
     private final MediaProperties mediaProperties;
+    private final S3StorageAdapter storageAdapter;
+    private final S3Properties s3Properties;
 
     public EditCatalogueService(
             StampCatalogueApi stampCatalogueApi,
             VisitApi visitApi,
-            MediaProperties mediaProperties) {
+            MediaProperties mediaProperties,
+            S3StorageAdapter storageAdapter,
+            S3Properties s3Properties) {
         this.stampCatalogueApi = stampCatalogueApi;
         this.visitApi = visitApi;
         this.mediaProperties = mediaProperties;
+        this.storageAdapter = storageAdapter;
+        this.s3Properties = s3Properties;
+    }
+
+    @Transactional
+    public List<StickerEntryDto> listStickers(UUID userId) {
+        return listStickers(userId, effectiveBaseUrl(null));
     }
 
     /**
@@ -133,8 +157,8 @@ public class EditCatalogueService {
      * {@code available} against the caller's unlocked landmarks across every visit.
      */
     @Transactional
-    public List<StickerEntryDto> listStickers(UUID userId) {
-        String baseUrl = mediaProperties.getPublicAssetBaseUrl();
+    public List<StickerEntryDto> listStickers(UUID userId, String requestAssetBaseUrl) {
+        String baseUrl = effectiveBaseUrl(requestAssetBaseUrl);
         Set<UUID> unlockedLandmarkIds = visitApi.findAllUnlockedLandmarkIds(userId);
         List<StickerEntryDto> result = new ArrayList<>();
 
@@ -160,7 +184,7 @@ public class EditCatalogueService {
                 result.add(new StickerEntryDto(
                         landmarkStickerId(stamp.landmarkId()),
                         "STAMP",
-                        resolveStampImageUrl(stamp.artworkUrl(), baseUrl),
+                        resolveStampCatalogueUrl(stamp.artworkUrl(), baseUrl),
                         false,
                         stamp.landmarkId(),
                         unlockedLandmarkIds.contains(stamp.landmarkId())));
@@ -171,7 +195,12 @@ public class EditCatalogueService {
 
     @Transactional(readOnly = true)
     public EditPresetsResponse listEditPresets() {
-        String baseUrl = mediaProperties.getPublicAssetBaseUrl();
+        return listEditPresets(effectiveBaseUrl(null));
+    }
+
+    @Transactional(readOnly = true)
+    public EditPresetsResponse listEditPresets(String requestAssetBaseUrl) {
+        String baseUrl = effectiveBaseUrl(requestAssetBaseUrl);
         List<PresetEntryDto> colorPresets = COLOR_PRESETS.values().stream()
                 .map(p -> new PresetEntryDto(p.id(), p.name(), baseUrl + p.assetPath()))
                 .toList();
@@ -193,9 +222,14 @@ public class EditCatalogueService {
         return def == null ? Optional.empty() : Optional.of(def.classpathResource());
     }
 
+    public List<String> allCaptionFontIds() {
+        return List.copyOf(CAPTION_FONTS.keySet());
+    }
+
     /**
      * Resolves a sticker ID from an edit recipe into either a built-in decorative sticker or a
-     * verified published landmark stamp. Returns empty if the sticker ID is unknown.
+     * verified published landmark stamp carrying the same artwork source URI advertised in
+     * {@link #listStickers}. Returns empty if the sticker ID is unknown.
      */
     @Transactional
     public Optional<ResolvedSticker> resolveSticker(String stickerId) {
@@ -208,6 +242,7 @@ public class EditCatalogueService {
                     builtIn.id(),
                     builtIn.type(),
                     builtIn.allowsText(),
+                    null,
                     null,
                     null,
                     builtIn.classpathResource()));
@@ -227,6 +262,7 @@ public class EditCatalogueService {
                             false,
                             landmarkId,
                             stamp.name(),
+                            stamp.artworkUrl(),
                             DEFAULT_STAMP_RESOURCE));
         }
         return Optional.empty();
@@ -236,16 +272,40 @@ public class EditCatalogueService {
         return LANDMARK_STAMP_PREFIX + landmarkId;
     }
 
-    private static String resolveStampImageUrl(String artworkUrl, String baseUrl) {
+    String effectiveBaseUrl(String requestAssetBaseUrl) {
+        String configured = mediaProperties.getPublicAssetBaseUrl();
+        if (configured != null && !configured.isBlank()) {
+            return configured;
+        }
+        if (requestAssetBaseUrl != null && !requestAssetBaseUrl.isBlank()) {
+            String trimmed = requestAssetBaseUrl.trim();
+            return trimmed.endsWith("/") ? trimmed.substring(0, trimmed.length() - 1) : trimmed;
+        }
+        return DEFAULT_FALLBACK_BASE_URL;
+    }
+
+    private String resolveStampCatalogueUrl(String artworkUrl, String baseUrl) {
         if (artworkUrl != null && !artworkUrl.isBlank()) {
-            try {
-                URI uri = URI.create(artworkUrl.trim());
-                if (uri.isAbsolute() && ("http".equalsIgnoreCase(uri.getScheme())
-                        || "https".equalsIgnoreCase(uri.getScheme()))) {
-                    return uri.toString();
+            String trimmed = artworkUrl.trim();
+            if (trimmed.startsWith("s3://")) {
+                String signed = storageAdapter.toPresignedGetUrl(
+                        trimmed, s3Properties.getPresignedExpiryDuration());
+                if (signed != null && !signed.isBlank() && !signed.startsWith("s3://")) {
+                    return signed;
                 }
-            } catch (IllegalArgumentException ignored) {
-                // Fall back to default catalogue URI below.
+            } else if (trimmed.startsWith("/media/")) {
+                String relative = trimmed.substring("/media".length());
+                return baseUrl + relative;
+            } else {
+                try {
+                    URI uri = URI.create(trimmed);
+                    if (uri.isAbsolute() && ("http".equalsIgnoreCase(uri.getScheme())
+                            || "https".equalsIgnoreCase(uri.getScheme()))) {
+                        return uri.toString();
+                    }
+                } catch (IllegalArgumentException ignored) {
+                    // Fall back to bundled template below.
+                }
             }
         }
         return baseUrl + "/stickers/stk_stamp_template.png";

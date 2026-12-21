@@ -13,12 +13,13 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.MediaAsyncConfig;
 import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoEditRequest;
 
 /**
  * Asynchronously renders a non-destructive {@code EDIT} variant after {@link PhotoEditRequested}
- * commits, uploads the EXIF-stripped JPEG under a separate derived key without touching the
- * immutable original, and transitions {@code photo_variants.status} to {@code READY}/{@code FAILED}
- * (Task T48).
+ * commits (or via {@link PhotoEditRecoveryService}), uploads the EXIF-stripped JPEG under a
+ * claim-scoped derived key without touching the immutable original, and transitions
+ * {@code photo_variants.status} with token fencing (Task T48).
  */
 @Component
 @ConditionalOnProperty(
@@ -55,34 +56,57 @@ public class PhotoEditListener {
         if (event == null || event.variantId() == null) {
             return;
         }
-        if (!stateService.markProcessingIfPending(event.variantId())) {
+        processEdit(event.variantId(), event.photoId(), event.userId(), event.originalAssetUrl(), event.recipe());
+    }
+
+    @Async(MediaAsyncConfig.MEDIA_TASK_EXECUTOR)
+    public void processEditAsync(
+            UUID variantId,
+            UUID photoId,
+            UUID userId,
+            String originalAssetUrl,
+            PhotoEditRequest recipe) {
+        processEdit(variantId, photoId, userId, originalAssetUrl, recipe);
+    }
+
+    void processEdit(
+            UUID variantId,
+            UUID photoId,
+            UUID userId,
+            String originalAssetUrl,
+            PhotoEditRequest recipe) {
+        if (variantId == null) {
+            return;
+        }
+        UUID token = UUID.randomUUID();
+        if (!stateService.markProcessingIfPending(variantId, token)) {
             return;
         }
 
-        String editKey = buildEditDerivedKey(event.userId(), event.photoId(), event.variantId());
+        String editKey = buildEditDerivedKey(userId, photoId, variantId, token);
         boolean uploaded = false;
         try {
-            String originalKey = storageAdapter.extractObjectKey(event.originalAssetUrl()).orElse(null);
+            String originalKey = storageAdapter.extractObjectKey(originalAssetUrl).orElse(null);
             if (originalKey == null || originalKey.isBlank()) {
-                stateService.markFailed(event.variantId(), CODE_ORIGINAL_NOT_FOUND, Instant.now());
+                stateService.markFailed(variantId, token, CODE_ORIGINAL_NOT_FOUND, Instant.now());
                 log.warn("Photo edit failed (invalid original URI): variantId={} errorCode={}",
-                        event.variantId(), CODE_ORIGINAL_NOT_FOUND);
+                        variantId, CODE_ORIGINAL_NOT_FOUND);
                 return;
             }
 
             Optional<byte[]> originalBytes = storageAdapter.getObjectBytes(
                     originalKey, mediaProperties.getMaxFileBytes());
             if (originalBytes.isEmpty()) {
-                stateService.markFailed(event.variantId(), CODE_ORIGINAL_NOT_FOUND, Instant.now());
+                stateService.markFailed(variantId, token, CODE_ORIGINAL_NOT_FOUND, Instant.now());
                 log.warn("Photo edit failed (original missing): variantId={} errorCode={}",
-                        event.variantId(), CODE_ORIGINAL_NOT_FOUND);
+                        variantId, CODE_ORIGINAL_NOT_FOUND);
                 return;
             }
 
-            byte[] renderedJpeg = renderer.render(originalBytes.get(), event.recipe());
+            byte[] renderedJpeg = renderer.render(originalBytes.get(), recipe);
 
-            // Skip S3 write if the parent photo or variant was deleted during rendering.
-            if (!stateService.isProcessing(event.variantId())) {
+            // Skip S3 write if the parent photo was deleted or this claim was reclaimed during rendering.
+            if (!stateService.isClaimedBy(variantId, token)) {
                 return;
             }
 
@@ -90,28 +114,29 @@ public class PhotoEditListener {
             uploaded = true;
 
             boolean transitioned = stateService.markReady(
-                    event.variantId(),
+                    variantId,
+                    token,
                     storageAdapter.getStorageUri(editKey),
                     Instant.now());
             if (!transitioned) {
-                bestEffortDelete(event.variantId(), editKey);
-                log.info("Photo variant deleted before READY; cleaned up rendered asset: variantId={}",
-                        event.variantId());
+                bestEffortDelete(variantId, editKey);
+                log.info("Photo variant deleted or reclaimed before READY; cleaned up rendered asset: variantId={}",
+                        variantId);
             }
         } catch (ImageValidationException ex) {
             if (uploaded) {
-                bestEffortDelete(event.variantId(), editKey);
+                bestEffortDelete(variantId, editKey);
             }
-            stateService.markFailed(event.variantId(), ex.getErrorCode(), Instant.now());
+            stateService.markFailed(variantId, token, ex.getErrorCode(), Instant.now());
             log.warn("Photo edit rejected by validation: variantId={} errorCode={}",
-                    event.variantId(), ex.getErrorCode());
+                    variantId, ex.getErrorCode());
         } catch (RuntimeException ex) {
             if (uploaded) {
-                bestEffortDelete(event.variantId(), editKey);
+                bestEffortDelete(variantId, editKey);
             }
-            stateService.markFailed(event.variantId(), CODE_EDIT_RENDER_FAILED, Instant.now());
+            stateService.markFailed(variantId, token, CODE_EDIT_RENDER_FAILED, Instant.now());
             log.error("Async photo edit failed: variantId={} errorCode={} exception={}",
-                    event.variantId(), CODE_EDIT_RENDER_FAILED, ex.getClass().getSimpleName());
+                    variantId, CODE_EDIT_RENDER_FAILED, ex.getClass().getSimpleName());
         }
     }
 
@@ -124,7 +149,7 @@ public class PhotoEditListener {
         }
     }
 
-    static String buildEditDerivedKey(UUID userId, UUID photoId, UUID variantId) {
-        return String.format("photos/%s/derived/%s/edit-%s.jpg", userId, photoId, variantId);
+    static String buildEditDerivedKey(UUID userId, UUID photoId, UUID variantId, UUID claimToken) {
+        return String.format("photos/%s/derived/%s/edit-%s-%s.jpg", userId, photoId, variantId, claimToken);
     }
 }

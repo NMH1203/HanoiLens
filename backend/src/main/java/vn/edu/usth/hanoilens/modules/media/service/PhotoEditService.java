@@ -54,9 +54,9 @@ public class PhotoEditService {
         Photo photo = photos.findByIdAndUserId(photoId, userId)
                 .orElseThrow(() -> ApiException.notFound("Photo not found."));
 
-        if (Photo.STATUS_FAILED.equals(photo.getProcessingStatus())) {
+        if (!Photo.STATUS_READY.equals(photo.getProcessingStatus())) {
             throw ApiException.conflict("INVALID_PHOTO_STATE",
-                    "Cannot create edit variants for a photo that failed processing.");
+                    "Edit variants can only be created from a READY source photo.");
         }
 
         PhotoEditRequest recipe = request != null

@@ -57,6 +57,12 @@ public class PhotoVariant {
     @Column(name = "processed_at")
     private Instant processedAt;
 
+    @Column(name = "processing_token")
+    private UUID processingToken;
+
+    @Column(name = "processing_started_at")
+    private Instant processingStartedAt;
+
     protected PhotoVariant() {
     }
 
@@ -117,6 +123,10 @@ public class PhotoVariant {
         return processedAt;
     }
 
+    public boolean isClaimedBy(UUID token) {
+        return token != null && token.equals(processingToken) && STATUS_PROCESSING.equals(status);
+    }
+
     public void markReady(String assetUrl, Instant processedAt) {
         if (assetUrl == null || assetUrl.isBlank()) {
             throw new IllegalArgumentException("assetUrl must not be blank for READY variant.");
@@ -128,6 +138,8 @@ public class PhotoVariant {
         this.errorCode = null;
         this.assetUrl = assetUrl;
         this.processedAt = processedAt;
+        this.processingToken = null;
+        this.processingStartedAt = null;
     }
 
     public void markFailed(String errorCode, Instant processedAt) {
@@ -137,5 +149,7 @@ public class PhotoVariant {
                 ? safe.substring(0, MAX_ERROR_CODE_LENGTH)
                 : safe;
         this.processedAt = processedAt;
+        this.processingToken = null;
+        this.processingStartedAt = null;
     }
 }

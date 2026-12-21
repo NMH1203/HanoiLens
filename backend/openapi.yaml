@@ -780,8 +780,10 @@ paths:
       operationId: createPhotoEdit
       summary: Create a non-destructive edit variant
       description: |
-        Requires `Idempotency-Key`. The original is never modified; the rendered variant strips GPS and device EXIF.
-        A landmark stamp sticker is accepted only if the user unlocked that landmark (`422 STICKER_NOT_AVAILABLE`).
+        Requires `Idempotency-Key`. The original photo must be `READY` (`409 INVALID_PHOTO_STATE` otherwise) and is never
+        modified; the rendered variant strips GPS and device EXIF.
+        A landmark stamp sticker (`stk_stamp_<landmarkId>`) is accepted only if the user unlocked that landmark
+        (`422 STICKER_NOT_AVAILABLE`).
         Ownership: another user's photo returns 404.
       x-rate-limit-group: MEDIA
       parameters:
