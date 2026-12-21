@@ -1,7 +1,8 @@
-# Local development database for Hanoi Lens (PostgreSQL 16 + PostGIS + pgvector).
+# Local development stack for Hanoi Lens (PostgreSQL 16 + PostGIS + pgvector, MinIO, Spring Boot backend).
 #
 #   cp .env.example .env
-#   docker compose up -d db                 # start the database
+#   docker compose up -d db backend         # start the database + Spring Boot backend
+#   docker compose up -d                    # start db + minio + createbuckets + backend
 #   docker compose --profile migrate run --rm flyway migrate   # apply migrations without the Spring app
 #   docker compose down -v                  # stop AND wipe local data
 #
@@ -77,6 +78,41 @@ services:
       mc alias set local http://minio:9000 ${S3_ACCESS_KEY:-minioadmin} ${S3_SECRET_KEY:-minioadmin};
       mc mb --ignore-existing local/${S3_BUCKET_NAME:-hanoilens-media}
 
+  backend:
+    image: maven:3.9-eclipse-temurin-17
+    container_name: hanoilens-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /app
+    command: ["mvn", "spring-boot:run"]
+    ports:
+      # Bound to localhost only; change BACKEND_PORT if 8080 is already taken.
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - .:/app
+      - hanoilens-m2-cache:/root/.m2
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-hanoilens}
+      DB_USER: ${DB_USER:-hanoilens}
+      DB_PASSWORD: ${DB_PASSWORD:-hanoilens_dev}
+      JWT_SECRET: ${JWT_SECRET:-local-dev-only-secret-change-me-0123456789abcdef}
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_PRESIGN_ENDPOINT: ${S3_PUBLIC_PRESIGN_ENDPOINT:-http://localhost:9000}
+      S3_REGION: ${S3_REGION:-ap-southeast-1}
+      S3_BUCKET_NAME: ${S3_BUCKET_NAME:-hanoilens-media}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
+      S3_PRESIGNED_PUT_EXPIRY_MINUTES: ${S3_PRESIGNED_PUT_EXPIRY_MINUTES:-10}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
 volumes:
   hanoilens-db-data:
   hanoilens-s3-data:
+  hanoilens-m2-cache:
