@@ -5,10 +5,12 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import vn.edu.usth.hanoilens.modules.media.PhotoReady;
 import vn.edu.usth.hanoilens.modules.media.PhotoValidated;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.MediaAsyncConfig;
@@ -35,16 +37,19 @@ public class PhotoProcessingListener {
     private final S3StorageAdapter storageAdapter;
     private final MediaProperties mediaProperties;
     private final ImageProcessingService processingService;
+    private final ApplicationEventPublisher events;
 
     public PhotoProcessingListener(
             PhotoProcessingStateService stateService,
             S3StorageAdapter storageAdapter,
             MediaProperties mediaProperties,
-            ImageProcessingService processingService) {
+            ImageProcessingService processingService,
+            ApplicationEventPublisher events) {
         this.stateService = stateService;
         this.storageAdapter = storageAdapter;
         this.mediaProperties = mediaProperties;
         this.processingService = processingService;
+        this.events = events;
     }
 
     @Async(MediaAsyncConfig.MEDIA_TASK_EXECUTOR)
@@ -83,16 +88,21 @@ public class PhotoProcessingListener {
             storageAdapter.putObjectBytes(previewKey, variants.previewBytes(), variants.outputContentType());
             previewUploaded = true;
 
+            Instant readyAt = Instant.now();
             boolean transitioned = stateService.markReady(
                     event.photoId(),
                     storageAdapter.getStorageUri(thumbKey),
                     storageAdapter.getStorageUri(previewKey),
-                    Instant.now()
+                    readyAt,
+                    variants.sharpnessScore(),
+                    variants.perceptualHash()
             );
             if (!transitioned) {
                 cleanupPartialDerivedObjects(event.photoId(), thumbKey, thumbUploaded, previewKey, previewUploaded);
                 log.info("Photo deleted or no longer processing before READY; cleaned up derived objects: photoId={}",
                         event.photoId());
+            } else {
+                events.publishEvent(new PhotoReady(event.photoId(), event.userId(), event.visitId(), readyAt));
             }
         } catch (ImageValidationException ex) {
             cleanupPartialDerivedObjects(event.photoId(), thumbKey, thumbUploaded, previewKey, previewUploaded);

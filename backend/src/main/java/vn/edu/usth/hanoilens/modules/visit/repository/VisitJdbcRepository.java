@@ -90,4 +90,21 @@ public class VisitJdbcRepository {
                 }, visitIds.toArray());
         return counts;
     }
+
+    /** Batch-loads visited landmark IDs for a page of visits in a single query (no N+1). */
+    public java.util.Map<UUID, List<UUID>> findVisitedLandmarkIdsByVisitIds(Collection<UUID> visitIds) {
+        java.util.Map<UUID, List<UUID>> byVisit = new java.util.HashMap<>();
+        if (visitIds.isEmpty()) {
+            return byVisit;
+        }
+        String placeholders = visitIds.stream().map(id -> "?").collect(Collectors.joining(","));
+        jdbc.query("SELECT visit_id, landmark_id FROM visit_landmarks WHERE visit_id IN ("
+                        + placeholders + ") ORDER BY visited_at, landmark_id",
+                rs -> {
+                    UUID visitId = rs.getObject("visit_id", UUID.class);
+                    UUID landmarkId = rs.getObject("landmark_id", UUID.class);
+                    byVisit.computeIfAbsent(visitId, k -> new java.util.ArrayList<>()).add(landmarkId);
+                }, visitIds.toArray());
+        return byVisit;
+    }
 }

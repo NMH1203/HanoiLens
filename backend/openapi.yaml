@@ -1102,6 +1102,7 @@ paths:
               schema: { $ref: '#/components/schemas/RecapEnvelope' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '500': { $ref: '#/components/responses/InternalError' }
   /recaps/{recapId}/regenerate:
@@ -2450,6 +2451,9 @@ components:
         id: { type: string, example: rcp_01 }
         type: { $ref: '#/components/schemas/RecapType' }
         status: { $ref: '#/components/schemas/ProcessingStatus' }
+        title: { type: string, nullable: true }
+        note: { type: string, nullable: true }
+        errorCode: { type: string, nullable: true, description: Short machine-readable error code when status is FAILED. }
         destination: { $ref: '#/components/schemas/NamedRef' }
         periodStart: { type: string, format: date-time }
         periodEnd: { type: string, format: date-time }
@@ -2484,8 +2488,8 @@ components:
       additionalProperties: false
       minProperties: 1
       properties:
-        title: { type: string, maxLength: 120 }
-        note: { type: string, maxLength: 500 }
+        title: { type: string, maxLength: 120, nullable: true }
+        note: { type: string, maxLength: 500, nullable: true }
         photoIds:
           type: array
           maxItems: 50

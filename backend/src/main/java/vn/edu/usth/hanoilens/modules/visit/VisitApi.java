@@ -1,5 +1,9 @@
 package vn.edu.usth.hanoilens.modules.visit;
 
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -12,6 +16,22 @@ public interface VisitApi {
     record VisitRef(UUID id, UUID userId, UUID destinationId, String status, String locationPrecision) {
     }
 
+    /** Context of a visit needed to compose and display a destination journey recap. */
+    record VisitRecapContext(
+            UUID visitId,
+            UUID userId,
+            UUID destinationId,
+            Instant startedAt,
+            Instant endedAt,
+            String endNote,
+            List<UUID> unlockedLandmarkIds
+    ) {
+    }
+
+    /** Ended visit whose initial synchronous PENDING recap creation failed and requires recovery. */
+    record AutoRecapPendingVisit(UUID visitId, UUID userId, UUID destinationId, Instant endedAt) {
+    }
+
     /**
      * Finds a visit owned by {@code userId}.
      * Returns empty if not found or owned by a different user (BOLA).
@@ -19,8 +39,27 @@ public interface VisitApi {
     Optional<VisitRef> findOwnedVisit(UUID userId, UUID visitId);
 
     /**
+     * Finds recap context for a single visit owned by {@code userId}.
+     */
+    Optional<VisitRecapContext> findVisitContext(UUID userId, UUID visitId);
+
+    /**
+     * Batch-loads recap context for multiple visits owned by {@code userId}.
+     */
+    Map<UUID, VisitRecapContext> findVisitContexts(UUID userId, Collection<UUID> visitIds);
+
+    /**
      * Landmarks of {@code destinationId} that {@code userId} has unlocked on any of their visits.
      * An unlocked landmark stays unlocked in later visits. Returns an empty set if there are none.
      */
     Set<UUID> findUnlockedLandmarkIds(UUID userId, UUID destinationId);
+
+    /**
+     * Returns ended visits that requested an automatic journey recap whose initial recap insert failed
+     * and still need recovery.
+     */
+    List<AutoRecapPendingVisit> findVisitsPendingAutoRecap(int limit);
+
+    /** Clears the pending auto-recap recovery flag once a journey recap row exists for the visit. */
+    void markAutoRecapCreated(UUID visitId);
 }

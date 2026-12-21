@@ -2,6 +2,7 @@ package vn.edu.usth.hanoilens.modules.media.repository;
 
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -41,7 +42,9 @@ public interface PhotoRepository extends JpaRepository<Photo, UUID> {
                    p.processingErrorCode = null,
                    p.thumbnailAssetUrl = :thumbnailAssetUrl,
                    p.previewAssetUrl = :previewAssetUrl,
-                   p.processedAt = :processedAt
+                   p.processedAt = :processedAt,
+                   p.sharpnessScore = :sharpnessScore,
+                   p.perceptualHash = :perceptualHash
              WHERE p.id = :id
                AND p.processingStatus = :processingStatus
             """)
@@ -51,7 +54,9 @@ public interface PhotoRepository extends JpaRepository<Photo, UUID> {
             @Param("readyStatus") String readyStatus,
             @Param("thumbnailAssetUrl") String thumbnailAssetUrl,
             @Param("previewAssetUrl") String previewAssetUrl,
-            @Param("processedAt") Instant processedAt);
+            @Param("processedAt") Instant processedAt,
+            @Param("sharpnessScore") Double sharpnessScore,
+            @Param("perceptualHash") String perceptualHash);
 
     @Query("""
             SELECT p FROM Photo p
@@ -75,4 +80,20 @@ public interface PhotoRepository extends JpaRepository<Photo, UUID> {
             @Param("cursorAt") Instant cursorAt,
             @Param("cursorId") UUID cursorId,
             Pageable pageable);
+
+    @Query("""
+            SELECT p FROM Photo p
+            WHERE p.visitId = :visitId
+              AND p.userId = :userId
+              AND p.processingStatus = 'READY'
+            ORDER BY p.capturedAt ASC, p.id ASC
+            """)
+    List<Photo> findReadyByVisitIdAndUserIdOrderByCapturedAtAscIdAsc(
+            @Param("visitId") UUID visitId,
+            @Param("userId") UUID userId);
+
+    List<Photo> findByUserIdAndIdIn(UUID userId, Collection<UUID> ids);
+
+    boolean existsByVisitIdAndUserIdAndProcessingStatusIn(
+            UUID visitId, UUID userId, Collection<String> statuses);
 }

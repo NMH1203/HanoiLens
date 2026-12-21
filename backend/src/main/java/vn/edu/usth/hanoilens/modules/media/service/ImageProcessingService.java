@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Iterator;
+import java.util.Locale;
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageWriteParam;
@@ -60,11 +61,92 @@ public class ImageProcessingService {
         BufferedImage thumbnail = resizeMaxDimension(upright, mediaProperties.getThumbnailMaxEdge());
         BufferedImage preview = resizeMaxDimension(upright, mediaProperties.getPreviewMaxEdge());
 
+        double sharpnessScore = computeSharpnessScore(thumbnail);
+        String perceptualHash = computePerceptualHash(thumbnail);
+
         float quality = mediaProperties.getJpegQuality();
         byte[] thumbnailBytes = encodeCleanJpeg(thumbnail, quality);
         byte[] previewBytes = encodeCleanJpeg(preview, quality);
 
-        return new ProcessedVariants(thumbnailBytes, previewBytes, OUTPUT_CONTENT_TYPE);
+        return new ProcessedVariants(
+                thumbnailBytes, previewBytes, OUTPUT_CONTENT_TYPE, sharpnessScore, perceptualHash);
+    }
+
+    /**
+     * Computes deterministic image sharpness via Variance of Laplacian on grayscale luminance.
+     * Higher values indicate crisper edges; blurry or flat images score near {@code 0.0}.
+     */
+    double computeSharpnessScore(BufferedImage image) {
+        if (image == null || image.getWidth() < 3 || image.getHeight() < 3) {
+            return 0.0;
+        }
+        int w = image.getWidth();
+        int h = image.getHeight();
+        double[][] luma = new double[h][w];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                luma[y][x] = rgbToLuma(image.getRGB(x, y));
+            }
+        }
+        double sum = 0.0;
+        double sumSq = 0.0;
+        long count = 0;
+        for (int y = 1; y < h - 1; y++) {
+            for (int x = 1; x < w - 1; x++) {
+                double lap = luma[y - 1][x] + luma[y + 1][x]
+                        + luma[y][x - 1] + luma[y][x + 1]
+                        - 4.0 * luma[y][x];
+                sum += lap;
+                sumSq += lap * lap;
+                count++;
+            }
+        }
+        if (count == 0) {
+            return 0.0;
+        }
+        double mean = sum / count;
+        double variance = Math.max(0.0, (sumSq / count) - (mean * mean));
+        return Math.round(variance * 100.0) / 100.0;
+    }
+
+    /**
+     * Computes a 64-bit grayscale difference hash (dHash) encoded as 16 lowercase hex characters
+     * for privacy-safe, content-based near-duplicate detection in automatic recaps (T39).
+     */
+    String computePerceptualHash(BufferedImage image) {
+        if (image == null || image.getWidth() < 2 || image.getHeight() < 2) {
+            return null;
+        }
+        BufferedImage scaled = new BufferedImage(9, 8, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = scaled.createGraphics();
+        try {
+            g.setColor(Color.WHITE);
+            g.fillRect(0, 0, 9, 8);
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            g.drawImage(image, 0, 0, 9, 8, null);
+        } finally {
+            g.dispose();
+        }
+        long bits = 0L;
+        int bitIndex = 0;
+        for (int y = 0; y < 8; y++) {
+            for (int x = 0; x < 8; x++) {
+                double left = rgbToLuma(scaled.getRGB(x, y));
+                double right = rgbToLuma(scaled.getRGB(x + 1, y));
+                if (left > right) {
+                    bits |= (1L << bitIndex);
+                }
+                bitIndex++;
+            }
+        }
+        return String.format(Locale.ROOT, "%016x", bits);
+    }
+
+    private static double rgbToLuma(int rgb) {
+        int r = (rgb >> 16) & 0xFF;
+        int g = (rgb >> 8) & 0xFF;
+        int b = rgb & 0xFF;
+        return 0.299 * r + 0.587 * g + 0.114 * b;
     }
 
     int readExifOrientation(byte[] originalBytes) {

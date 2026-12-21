@@ -38,6 +38,18 @@ public class KnowledgeRagRepository {
         this.mapper = mapper;
     }
 
+    /** Fast existence check so recap generation skips external embedding calls when no chunks exist. */
+    public boolean hasChunksForDestination(UUID destinationId) {
+        if (destinationId == null) {
+            return false;
+        }
+        Boolean exists = jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM knowledge_chunks WHERE destination_id = ?)",
+                Boolean.class,
+                destinationId);
+        return Boolean.TRUE.equals(exists);
+    }
+
     /**
      * Retrieves top-K historical chunks scoped strictly to:
      * <ul>

@@ -15,6 +15,8 @@ import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
 import vn.edu.usth.hanoilens.modules.destination.StampCatalogueApi;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.DestinationRef;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.LandmarkRef;
+import vn.edu.usth.hanoilens.modules.identity.IdentityApi;
+import vn.edu.usth.hanoilens.modules.identity.UserView;
 import vn.edu.usth.hanoilens.modules.visit.RecognitionLookup;
 import vn.edu.usth.hanoilens.modules.visit.RecognitionLookup.RecognitionRef;
 import vn.edu.usth.hanoilens.modules.visit.VisitEnded;
@@ -61,17 +63,19 @@ public class VisitService {
     private final DestinationApi destinations;
     private final StampCatalogueApi stamps;
     private final RecognitionLookup recognitions;
+    private final IdentityApi identities;
     private final ApplicationEventPublisher events;
 
     VisitService(VisitRepository visits, VisitQueryRepository queries, VisitJdbcRepository jdbc,
             DestinationApi destinations, StampCatalogueApi stamps, RecognitionLookup recognitions,
-            ApplicationEventPublisher events) {
+            IdentityApi identities, ApplicationEventPublisher events) {
         this.visits = visits;
         this.queries = queries;
         this.jdbc = jdbc;
         this.destinations = destinations;
         this.stamps = stamps;
         this.recognitions = recognitions;
+        this.identities = identities;
         this.events = events;
     }
 
@@ -183,11 +187,22 @@ public class VisitService {
         move(j, OPEN, Visit.ENDED, j.getPausedAt(), endedAt, request.note(), now);
 
         // Stamps are collected on arrival / unlock (T38), not when the visit ends; no rewards (ADR 011).
-        // TODO(T11): create the recap only when profile.autoJourneyAlbum is true, otherwise return recap = null.
+        EndedVisit ended = new EndedVisit(j.getId(), Visit.ENDED, endedAt);
+        boolean autoAlbum = identities.findUser(userId)
+                .map(UserView::autoJourneyAlbum)
+                .orElse(true);
+        if (!autoAlbum) {
+            return new EndVisitResponse(ended, null);
+        }
         UUID recapId = Ids.newId();
-        events.publishEvent(new VisitEnded(userId, j.getId(), recapId, endedAt));
-        return new EndVisitResponse(new EndedVisit(j.getId(), Visit.ENDED, endedAt),
-                new RecapRef(recapId, "PENDING"));
+        VisitEnded event = new VisitEnded(userId, j.getId(), recapId, endedAt);
+        events.publishEvent(event);
+        if (!event.recapCreated()) {
+            // Persist auto-recap intent inside the committed visit transaction so recovery can create
+            // the missing journey recap later without rolling back the ended visit (T39).
+            visits.setAutoRecapPending(j.getId(), true);
+        }
+        return new EndVisitResponse(ended, event.recapCreated() ? new RecapRef(recapId, "PENDING") : null);
     }
 
     // ---- landmark unlock ---------------------------------------------------------------------------
