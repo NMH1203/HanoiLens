@@ -1,8 +1,9 @@
-# Local development stack for Hanoi Lens (PostgreSQL 16 + PostGIS + pgvector, MinIO, Spring Boot backend).
+# Local development stack for Hanoi Lens (PostgreSQL 16 + PostGIS + pgvector, MinIO, AI runtime, Spring Boot backend).
+# All services belong to a single Docker Compose project (`hanoilens`).
 #
 #   cp .env.example .env
-#   docker compose up -d db backend         # start the database + Spring Boot backend
-#   docker compose up -d                    # start db + minio + createbuckets + backend
+#   docker compose up -d                    # start db + minio + createbuckets + ai-runtime + backend
+#   docker compose up -d db minio createbuckets   # start infrastructure only
 #   docker compose --profile migrate run --rm flyway migrate   # apply migrations without the Spring app
 #   docker compose down -v                  # stop AND wipe local data
 #
@@ -70,13 +71,43 @@ services:
 
   createbuckets:
     image: cgr.dev/chainguard/minio:latest
+    container_name: hanoilens-createbuckets
     depends_on:
       minio:
         condition: service_healthy
     entrypoint: ["/bin/sh", "-ec"]
-    command: >
-      mc alias set local http://minio:9000 ${S3_ACCESS_KEY:-minioadmin} ${S3_SECRET_KEY:-minioadmin};
-      mc mb --ignore-existing local/${S3_BUCKET_NAME:-hanoilens-media}
+    command:
+      - |
+        mc alias set local http://minio:9000 "${S3_ACCESS_KEY:-minioadmin}" "${S3_SECRET_KEY:-minioadmin}"
+        mc mb --ignore-existing "local/${S3_BUCKET_NAME:-hanoilens-media}"
+
+  ai-runtime:
+    build: ../ai-runtime
+    image: hanoilens/ai-runtime:dev
+    container_name: hanoilens-ai-runtime
+    restart: unless-stopped
+    ports:
+      # Bound to localhost only; change AI_PORT if 8001 is already taken.
+      - "127.0.0.1:${AI_PORT:-8001}:8001"
+    volumes:
+      - ../ai-runtime:/app
+      - hanoilens-hf-cache:/root/.cache/huggingface
+    environment:
+      PYTHONUNBUFFERED: "1"
+      HF_HOME: /root/.cache/huggingface
+      VISION_CHECKPOINT_PATH: ${VISION_CHECKPOINT_PATH:-models/best_hanoilens_dinov2_multilabel.pt}
+      VISION_CONFIDENCE_THRESHOLD: ${VISION_CONFIDENCE_THRESHOLD:-0.75}
+      RAG_USE_DETERMINISTIC_EMBEDDING: ${RAG_USE_DETERMINISTIC_EMBEDDING:-false}
+      RAG_MIN_SIMILARITY_SCORE: ${RAG_MIN_SIMILARITY_SCORE:-0.45}
+      RAG_LLM_API_URL: ${RAG_LLM_API_URL:-}
+      RAG_LLM_MODEL: ${RAG_LLM_MODEL:-gemini-2.0-flash}
+      RAG_API_KEY: ${RAG_API_KEY:-}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health')\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
 
   backend:
     image: maven:3.9-eclipse-temurin-17
@@ -84,6 +115,12 @@ services:
     restart: unless-stopped
     depends_on:
       db:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      createbuckets:
+        condition: service_completed_successfully
+      ai-runtime:
         condition: service_healthy
     working_dir: /app
     command: ["mvn", "spring-boot:run"]
@@ -99,12 +136,13 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-hanoilens_dev}
       JWT_SECRET: ${JWT_SECRET:-local-dev-only-secret-change-me-0123456789abcdef}
       S3_ENDPOINT: http://minio:9000
-      S3_PUBLIC_PRESIGN_ENDPOINT: ${S3_PUBLIC_PRESIGN_ENDPOINT:-http://localhost:9000}
+      S3_PUBLIC_PRESIGN_ENDPOINT: ${S3_PUBLIC_PRESIGN_ENDPOINT:-http://10.0.2.2:9000}
       S3_REGION: ${S3_REGION:-ap-southeast-1}
       S3_BUCKET_NAME: ${S3_BUCKET_NAME:-hanoilens-media}
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:-minioadmin}
       S3_SECRET_KEY: ${S3_SECRET_KEY:-minioadmin}
       S3_PRESIGNED_PUT_EXPIRY_MINUTES: ${S3_PRESIGNED_PUT_EXPIRY_MINUTES:-10}
+      HANOILENS_AI_BASE_URL: http://ai-runtime:8001
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health | grep -q UP"]
       interval: 10s
@@ -116,3 +154,4 @@ volumes:
   hanoilens-db-data:
   hanoilens-s3-data:
   hanoilens-m2-cache:
+  hanoilens-hf-cache:
