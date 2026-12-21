@@ -2,6 +2,9 @@ package vn.edu.usth.hanoilens.modules.media.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -164,5 +167,95 @@ public final class MediaDtos {
         public boolean hasAnyField() {
             return captionProvided || landmarkIdProvided || locationPrecisionProvided || techniqueTagsProvided;
         }
+    }
+
+    // ---- Photo Editor Catalogue & Non-Destructive Edit Recipe DTOs (Task T48) ----
+
+    public record StickerEntryDto(
+            String id,
+            String type,
+            String imageUrl,
+            boolean allowsText,
+            UUID landmarkId,
+            boolean available
+    ) {
+    }
+
+    public record PresetEntryDto(
+            String id,
+            String name,
+            String previewUrl
+    ) {
+    }
+
+    public record EditPresetsResponse(
+            List<PresetEntryDto> colorPresets,
+            List<PresetEntryDto> captionFonts
+    ) {
+    }
+
+    public record CropDto(
+            @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double x,
+            @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double y,
+            @NotNull @DecimalMin(value = "0.0", inclusive = false) @DecimalMax("1.0") Double width,
+            @NotNull @DecimalMin(value = "0.0", inclusive = false) @DecimalMax("1.0") Double height
+    ) {
+    }
+
+    public record AdjustmentsDto(
+            @DecimalMin("-1.0") @DecimalMax("1.0") Double exposure,
+            @DecimalMin("-1.0") @DecimalMax("1.0") Double highlights,
+            @DecimalMin("-1.0") @DecimalMax("1.0") Double shadows,
+            @DecimalMin("-1.0") @DecimalMax("1.0") Double temperature
+    ) {
+    }
+
+    public record StickerLayerDto(
+            @NotBlank String stickerId,
+            @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double x,
+            @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double y,
+            @DecimalMin("0.2") @DecimalMax("3.0") Double scale,
+            @DecimalMin("-180.0") @DecimalMax("180.0") Double rotationDegrees,
+            @Size(max = 40) String text
+    ) {
+        public double effectiveScale() {
+            return scale == null ? 1.0 : scale;
+        }
+
+        public double effectiveRotationDegrees() {
+            return rotationDegrees == null ? 0.0 : rotationDegrees;
+        }
+    }
+
+    public record CaptionLayerDto(
+            @NotBlank @Size(max = 80) String text,
+            @NotBlank String fontId,
+            @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "color must be a 6-digit hex code like #FFF8F1") String color,
+            @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double x,
+            @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double y,
+            @DecimalMin("0.2") @DecimalMax("3.0") Double scale,
+            @DecimalMin("-180.0") @DecimalMax("180.0") Double rotationDegrees
+    ) {
+        public String effectiveColor() {
+            return (color == null || color.isBlank()) ? "#FFFFFF" : color;
+        }
+
+        public double effectiveScale() {
+            return scale == null ? 1.0 : scale;
+        }
+
+        public double effectiveRotationDegrees() {
+            return rotationDegrees == null ? 0.0 : rotationDegrees;
+        }
+    }
+
+    public record PhotoEditRequest(
+            @Valid CropDto crop,
+            @DecimalMin("-180.0") @DecimalMax("180.0") Double rotationDegrees,
+            @Valid AdjustmentsDto adjustments,
+            @Size(max = 64) String colorPreset,
+            @Size(max = 20) List<@NotNull @Valid StickerLayerDto> stickers,
+            @Size(max = 5) List<@NotNull @Valid CaptionLayerDto> captions
+    ) {
     }
 }
