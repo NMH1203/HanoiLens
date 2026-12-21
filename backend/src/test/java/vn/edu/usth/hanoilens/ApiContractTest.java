@@ -286,9 +286,9 @@ class ApiContractTest extends IntegrationTestBase {
         UUID dstId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
-                                          status, summary, area, is_featured)
+                                          status, summary, is_featured)
                 VALUES (?, ?, 'Contract Recap Heritage', 'Hoàn Kiếm', 'CIRCLE', 21.0287, 105.8523, 250, 'PUBLISHED',
-                        'Heritage for recap contract test.', 'CENTRAL', true)
+                        'Heritage for recap contract test.', true)
                 """, dstId, "contract-rcp-" + dstId);
         UUID visitId = UUID.randomUUID();
         jdbc.update("""

@@ -69,16 +69,19 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
     @SpyBean RagInferenceClient ragInferenceClient;
 
     private UUID destinationId;
+    /** Unique per test and never containing "Văn Miếu" (with area=NULL) so rows left in the shared DB cannot crowd seeded heritage searches. */
+    private String destinationName;
 
     @BeforeEach
     void setUp() {
         destinationId = Ids.newId();
+        destinationName = "Recap test heritage " + destinationId;
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
-                                          status, summary, area, is_featured)
-                VALUES (?, ?, 'Văn Miếu - Quốc Tử Giám', 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
-                        'Temple of Literature.', 'CENTRAL', true)
-                """, destinationId, "vm-t39-" + destinationId);
+                                          status, summary, is_featured)
+                VALUES (?, ?, ?, 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
+                        'Recap test site.', true)
+                """, destinationId, "rcp-t39-" + destinationId, destinationName);
     }
 
     @AfterEach
@@ -118,9 +121,9 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         assertThat(readyRecap.get("status").asText()).isEqualTo("READY");
         assertThat(readyRecap.get("type").asText()).isEqualTo("DESTINATION");
         assertThat(readyRecap.at("/destination/id").asText()).isEqualTo(destinationId.toString());
-        assertThat(readyRecap.at("/destination/name").asText()).isEqualTo("Văn Miếu - Quốc Tử Giám");
+        assertThat(readyRecap.at("/destination/name").asText()).isEqualTo(destinationName);
         assertThat(readyRecap.get("summary").asText())
-                .contains("Văn Miếu - Quốc Tử Giám")
+                .contains(destinationName)
                 .contains("3 photos")
                 .contains("Quiet morning walk.");
         assertThat(readyRecap.get("readyAt").asText()).isNotBlank();
@@ -575,7 +578,7 @@ class RecapFlowIntegrationTest extends IntegrationTestBase {
         JsonNode offlineRecap = pollRecapUntilTerminal(owner.token(), offlineRecapId);
         assertThat(offlineRecap.get("status").asText()).isEqualTo("READY");
         assertThat(offlineRecap.get("summary").asText())
-                .contains("Văn Miếu - Quốc Tử Giám")
+                .contains(destinationName)
                 .contains("Hội chữ Xuân Văn Miếu")
                 .contains("Memorable afternoon.")
                 .doesNotContain("Unapproved Draft Event");
