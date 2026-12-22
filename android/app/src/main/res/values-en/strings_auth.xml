@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_login_title">Sign in</string>
+    <string name="auth_login_subtitle">Sign in to keep your heritage stamp collection, journey photos and history chats with Hanoi Lens.</string>
+    <string name="auth_email_label">Email</string>
+    <string name="auth_email_hint">you@example.com</string>
+    <string name="auth_password_label">Password</string>
+    <string name="auth_login_action">Sign in</string>
+    <string name="auth_login_to_register">Don\'t have an account? Create one</string>
+    <string name="auth_register_title">Create account</string>
+    <string name="auth_register_subtitle">Create a private space for your Hanoi memories — we don\'t track your route.</string>
+    <string name="auth_display_name_label">Display name</string>
+    <string name="auth_display_name_hint">e.g. Minh Le</string>
+    <string name="auth_password_helper">At least 10 characters. Mix upper case, lower case and numbers.</string>
+    <string name="auth_terms_checkbox">I agree to Hanoi Lens\'s Terms of Use and Privacy Policy</string>
+    <string name="auth_privacy_note">Hanoi Lens only checks your location instantly to unlock heritage sites and deletes the coordinates right after.</string>
+    <string name="auth_register_action">Create account</string>
+    <string name="auth_register_to_login">Already have an account? Sign in</string>
+    <string name="auth_error_invalid_credentials">Incorrect email or password.</string>
+    <string name="auth_error_email_required">Please enter your email address.</string>
+    <string name="auth_error_email_invalid">That email address isn\'t in a valid format.</string>
+    <string name="auth_error_password_required">Please enter your password.</string>
+    <string name="auth_error_password_short">Password must be at least 10 characters.</string>
+    <string name="auth_error_display_name_required">Please enter a display name.</string>
+    <string name="auth_error_display_name_long">Display name can be at most 80 characters.</string>
+    <string name="auth_error_terms_required">Please agree to the Terms and Privacy Policy to continue.</string>
+    <string name="auth_error_register_conflict">We couldn\'t create an account with these details. If you already have an account, sign in.</string>
+    <string name="auth_error_rate_limited_minutes">Too many sign-in attempts. Try again in %1$d minutes.</string>
+    <string name="auth_error_rate_limited_seconds">Too many attempts in a row. Try again in %1$d seconds.</string>
+    <string name="auth_error_offline">You need a network connection to do this.</string>
+    <string name="auth_error_server">Can\'t reach the server. The system may be busy, try again in a few minutes.</string>
+    <string name="profile_guest_title">Not signed in</string>
+    <string name="profile_guest_body">Sign in or create an account to sync your heritage stamps, photo journal and privacy settings.</string>
+    <string name="profile_signed_in_badge">Secured by Android Keystore session</string>
+    <string name="profile_location_precision_format">Default location precision: %1$s</string>
+    <string name="profile_auto_album_on">Automatic journey album: On</string>
+    <string name="profile_auto_album_off">Automatic journey album: Off</string>
+    <string name="profile_refresh_action">Refresh profile</string>
+    <string name="profile_logout_action">Sign out</string>
+    <string name="profile_logout_confirm_title">Sign out of Hanoi Lens?</string>
+    <string name="profile_logout_confirm_body">Your session on this device will be safely removed from the Keystore.</string>
+    <string name="profile_logout_cancel">Cancel</string>
+</resources>

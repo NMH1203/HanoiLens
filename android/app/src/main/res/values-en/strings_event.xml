@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="evt_loading">Loading events…</string>
+    <string name="evt_load_error">Couldn\'t load events. Please try again.</string>
+    <string name="evt_network_error">No network connection. Check your network and try again.</string>
+    <string name="evt_gone">This event is no longer listed.</string>
+    <string name="evt_retry">Try again</string>
+    <string name="evt_back">Back</string>
+    <string name="evt_empty">No events in the next 30 days.</string>
+    <string name="evt_section_title">Upcoming events</string>
+    <string name="evt_see_all">See all</string>
+    <string name="evt_phase_scheduled">Upcoming</string>
+    <string name="evt_phase_ongoing">Happening now</string>
+    <string name="evt_phase_ended">Ended</string>
+    <string name="evt_venue_unknown">Venue unknown</string>
+    <string name="evt_no_description">No description for this event yet.</string>
+    <string name="evt_source_unknown">Event source unknown.</string>
+    <string name="evt_source_line">Source: %1$s · checked %2$s</string>
+    <string name="evt_open_source">Open source page</string>
+    <string name="evt_no_browser">Couldn\'t find an app to open the link.</string>
+    <string name="evt_directions">Directions</string>
+    <string name="evt_view_heritage">View heritage site</string>
+    <string name="evt_create_memory">Create event memory</string>
+    <string name="evt_ended_note">This event has ended, so new memories can\'t be created.</string>
+    <string name="evt_capture">Take photo</string>
+    <string name="evt_memory_note">Photos are saved to your Journal automatically.</string>
+    <string name="evt_memory_empty">No photos from this event yet.</string>
+</resources>

@@ -22,7 +22,7 @@ import vn.edu.usth.hanoilens.viewmodel.ExploreViewModel;
 public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding> {
 
     /** Home shows a short featured list; the full catalogue is the heritage list (P08). */
-    private static final int HOME_ITEM_LIMIT = 6;
+    private static final int HOME_ITEM_LIMIT = 10;
 
     private ExploreViewModel viewModel;
     private DestinationAdapter adapter;
