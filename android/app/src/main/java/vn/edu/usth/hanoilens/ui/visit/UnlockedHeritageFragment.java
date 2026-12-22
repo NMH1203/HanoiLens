@@ -13,7 +13,6 @@ import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.databinding.FragmentUnlockedHeritageBinding;
 import vn.edu.usth.hanoilens.location.UnlockResult;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
-import vn.edu.usth.hanoilens.ui.explore.HeritagePreviewFragment;
 
 /**
  * P17 "Đã mở khóa di sản": shown automatically once the arrival check returned INSIDE and the visit started.
@@ -32,7 +31,6 @@ public class UnlockedHeritageFragment extends BaseFragment<FragmentUnlockedHerit
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         Bundle args = requireArguments();
-        final String destinationId = args.getString(UnlockResult.ARG_DESTINATION_ID, "");
         String name = args.getString(UnlockResult.ARG_DESTINATION_NAME, "");
         boolean newStamp = args.getBoolean(UnlockResult.ARG_NEW_STAMP, false);
         String artworkUrl = args.getString(UnlockResult.ARG_STAMP_ARTWORK_URL);
@@ -58,12 +56,10 @@ public class UnlockedHeritageFragment extends BaseFragment<FragmentUnlockedHerit
             playStampAnimation();
         }
 
-        // P18 (heritage page on site) is a later task; the heritage preview is the closest page for now.
-        getBinding().btnUnlockedExplore.setOnClickListener(v -> {
-            Bundle target = new Bundle();
-            target.putString(HeritagePreviewFragment.ARG_DESTINATION_ID, destinationId);
-            NavHostFragment.findNavController(this).navigate(R.id.action_unlocked_to_heritage_preview, target);
-        });
+        // "Khám phá ngay" opens P18 (heritage page on site). HeritageExploreFragment loads the user's open visit itself
+        // (GET /visits/active), so no argument is needed. The action pops P17 so Back never returns to it.
+        getBinding().btnUnlockedExplore.setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.action_unlocked_to_heritage_explore));
         getBinding().btnUnlockedLater.setOnClickListener(v ->
                 NavHostFragment.findNavController(this).popBackStack());
     }
