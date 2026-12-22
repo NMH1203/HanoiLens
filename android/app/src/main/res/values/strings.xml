@@ -18,6 +18,10 @@
     <string name="explore_home_title">Khám phá Hà Nội</string>
     <string name="explore_home_subtitle">Chọn một di sản để xem lịch sử và đường đi.</string>
     <string name="explore_search_hint">Tìm di sản</string>
+    <!-- P06 card "Tiếp tục chuyến đi" (shown while GET /visits/active returns an ACTIVE or PAUSED visit) -->
+    <string name="explore_resume_label">Tiếp tục chuyến đi</string>
+    <string name="explore_resume_progress">%1$s · %2$d/%3$d công trình</string>
+    <string name="explore_resume_description">Tiếp tục chuyến đi ở %1$s</string>
     <string name="explore_section_heritage">Di sản nổi bật</string>
     <string name="explore_view_all">Xem tất cả</string>
     <string name="explore_empty">Chưa có di sản nào để hiển thị.</string>
@@ -147,4 +151,7 @@
     <!-- [Duy] -->
 
     <!-- [Tiệp] -->
+    <string name="map_search_hint">Tìm trên bản đồ</string>
+    <string name="map_filter_heritage">Di sản</string>
+    <string name="map_view_detail">Xem chi tiết</string>
 </resources>

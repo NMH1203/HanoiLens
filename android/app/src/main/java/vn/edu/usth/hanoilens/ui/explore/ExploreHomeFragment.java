@@ -9,9 +9,11 @@ import androidx.annotation.Nullable;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import com.bumptech.glide.Glide;
 import java.util.List;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.local.DestinationEntity;
+import vn.edu.usth.hanoilens.data.model.VisitDto;
 import vn.edu.usth.hanoilens.databinding.FragmentExploreHomeBinding;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.viewmodel.ExploreViewModel;
@@ -46,12 +48,23 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
                 NavHostFragment.findNavController(this).navigate(R.id.action_explore_to_heritage_list));
         getBinding().btnExploreRetry.setOnClickListener(v -> viewModel.refreshDestinations());
 
+        // "Tiếp tục chuyến đi" -> P18. HeritageExploreFragment resumes a PAUSED visit by itself, so no argument is needed.
+        getBinding().cardExploreResume.setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.nav_heritage_explore));
+
         TrackingBannerController.bind(this, getBinding().includeExploreTracking, null);
 
         setupObservers();
 
         // Trigger initial refresh from network to populate local Room cache
         viewModel.refreshDestinations();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // Coming back from P18 (pause / finish) must update the card, so ask again every time the home is shown.
+        viewModel.refreshOpenVisit();
     }
 
     private void openPreview(@NonNull DestinationEntity destination) {
@@ -70,6 +83,15 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
             updateErrorBlock();
         });
 
+        // "Tiếp tục chuyến đi" card: visible only while the user has an ACTIVE or PAUSED visit
+        viewModel.getOpenVisit().observe(getViewLifecycleOwner(), this::bindResumeCard);
+        viewModel.getOpenVisitHeritage().observe(getViewLifecycleOwner(), heritage -> {
+            Glide.with(getBinding().ivExploreResumeCover)
+                    .load(heritage == null ? null : heritage.getCoverImageUrl())
+                    .centerCrop()
+                    .into(getBinding().ivExploreResumeCover);
+        });
+
         // Observe network loading state
         viewModel.getIsLoading().observe(getViewLifecycleOwner(), isLoading -> {
             getBinding().progressExploreLoading.setVisibility(
@@ -82,6 +104,19 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
             getBinding().tvExploreError.setText(error);
             updateErrorBlock();
         });
+    }
+
+    private void bindResumeCard(@Nullable VisitDto visit) {
+        if (getView() == null) return;
+        if (visit == null || visit.getDestination() == null) {
+            getBinding().cardExploreResume.setVisibility(View.GONE);
+            return;
+        }
+        String name = visit.getDestination().getName() == null ? "" : visit.getDestination().getName();
+        getBinding().tvExploreResumeProgress.setText(getString(R.string.explore_resume_progress,
+                name, visit.getUnlockedLandmarkCount(), visit.getLandmarkCount()));
+        getBinding().cardExploreResume.setContentDescription(getString(R.string.explore_resume_description, name));
+        getBinding().cardExploreResume.setVisibility(View.VISIBLE);
     }
 
     /** Full-block error only when there is nothing cached to show; otherwise the cached list stays usable. */

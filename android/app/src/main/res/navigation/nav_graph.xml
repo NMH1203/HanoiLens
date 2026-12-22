@@ -87,8 +87,8 @@
             android:defaultValue="0"
             app:argType="integer" />
         <action
-            android:id="@+id/action_unlocked_to_heritage_preview"
-            app:destination="@id/nav_heritage_preview"
+            android:id="@+id/action_unlocked_to_heritage_explore"
+            app:destination="@id/nav_heritage_explore"
             app:popUpTo="@id/nav_unlocked"
             app:popUpToInclusive="true" />
     </fragment>
