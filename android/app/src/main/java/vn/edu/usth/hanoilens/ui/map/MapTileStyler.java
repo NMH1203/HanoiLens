@@ -1,5 +1,7 @@
 package vn.edu.usth.hanoilens.ui.map;
 
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
 import org.osmdroid.views.MapView;
@@ -17,6 +19,14 @@ public final class MapTileStyler {
                 mapView.getContext(), vn.edu.usth.hanoilens.R.color.surface_container_highest);
         tiles.setLoadingBackgroundColor(placeholder);
         tiles.setLoadingLineColor(placeholder);
-        // Do not tint the raster tiles: preserve OSM's full-color roads, parks, and water.
+        // Soften and warm the tiles toward the paper look in Figma P09. Pins are separate overlays.
+        ColorMatrix matrix = new ColorMatrix();
+        matrix.setSaturation(0.7f);
+        matrix.postConcat(new ColorMatrix(new float[]{
+                1f, 0, 0, 0, 6,
+                0, 0.98f, 0, 0, 5,
+                0, 0, 0.93f, 0, 4,
+                0, 0, 0, 1, 0}));
+        tiles.setColorFilter(new ColorMatrixColorFilter(matrix));
     }
 }

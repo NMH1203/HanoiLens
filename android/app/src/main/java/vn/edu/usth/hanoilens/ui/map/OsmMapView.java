@@ -17,7 +17,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.ColorUtils;
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.MapView;
 import org.osmdroid.views.overlay.Marker;
@@ -26,7 +25,6 @@ import org.osmdroid.views.overlay.mylocation.GpsMyLocationProvider;
 import org.osmdroid.views.overlay.mylocation.MyLocationNewOverlay;
 import java.util.ArrayList;
 import java.util.List;
-import java.io.File;
 
 /** Shared OSM canvas for the city map, visit map and heritage preview. */
 public final class OsmMapView extends FrameLayout {
@@ -58,6 +56,7 @@ public final class OsmMapView extends FrameLayout {
     private final MyLocationNewOverlay myLocationOverlay;
     private final List<org.osmdroid.views.overlay.Overlay> placeOverlays = new ArrayList<>();
     private PlaceClickListener placeClickListener;
+    private final TextView attribution;
 
     public OsmMapView(@NonNull Context context) {
         this(context, null);
@@ -69,15 +68,9 @@ public final class OsmMapView extends FrameLayout {
 
     public OsmMapView(@NonNull Context context, @Nullable AttributeSet attrs, int defStyleAttr) {
         super(context, attrs, defStyleAttr);
-        File cache = new File(context.getCacheDir(), "osmdroid");
-        File tileCache = new File(cache, "tiles");
-        cache.mkdirs();
-        tileCache.mkdirs();
-        org.osmdroid.config.Configuration.getInstance().setUserAgentValue(context.getPackageName());
-        org.osmdroid.config.Configuration.getInstance().setOsmdroidBasePath(cache);
-        org.osmdroid.config.Configuration.getInstance().setOsmdroidTileCache(tileCache);
+        HanoiTileSource.configure(context);
         mapView = new MapView(context);
-        mapView.setTileSource(TileSourceFactory.MAPNIK);
+        mapView.setTileSource(HanoiTileSource.OSM);
         mapView.setMultiTouchControls(true);
         mapView.setTilesScaledToDpi(true);
         mapView.setMinZoomLevel(10.0);
@@ -89,7 +82,7 @@ public final class OsmMapView extends FrameLayout {
         myLocationOverlay = new MyLocationNewOverlay(new GpsMyLocationProvider(context), mapView);
         mapView.getOverlays().add(myLocationOverlay);
 
-        TextView attribution = new TextView(context);
+        attribution = new TextView(context);
         attribution.setText("© OpenStreetMap contributors");
         attribution.setTextColor(Color.rgb(55, 54, 50));
         attribution.setTextSize(10);
@@ -104,6 +97,13 @@ public final class OsmMapView extends FrameLayout {
         addView(attribution, attributionParams);
 
         applySystemTheme();
+    }
+
+    /** Keeps the OSM credit visible above anything drawn over the bottom of the map. */
+    public void setAttributionBottomInset(int pixels) {
+        FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) attribution.getLayoutParams();
+        params.bottomMargin = pixels + dp(6);
+        attribution.setLayoutParams(params);
     }
 
     public void setPlaceClickListener(@Nullable PlaceClickListener listener) {
@@ -211,6 +211,7 @@ public final class OsmMapView extends FrameLayout {
             mapView.setLayerType(View.LAYER_TYPE_HARDWARE, darkMapPaint);
         } else {
             mapView.setLayerType(View.LAYER_TYPE_NONE, null);
+            MapTileStyler.apply(mapView);
         }
     }
 

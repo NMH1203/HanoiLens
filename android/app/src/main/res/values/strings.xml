@@ -156,4 +156,7 @@
     <!-- [Duy] -->
 
     <!-- [Tiệp] -->
+    <string name="map_search_hint">Tìm trên bản đồ</string>
+    <string name="map_filter_heritage">Di sản</string>
+    <string name="map_view_detail">Xem chi tiết</string>
 </resources>
