@@ -74,6 +74,12 @@ final class DirectionsFlow {
         }
     }
 
+    /** Open the map again without restarting the tracking period. */
+    void reopen(@NonNull Request request) {
+        pending = request;
+        openMapOnly();
+    }
+
     // --- P44: location permission ------------------------------------------------------------------------
 
     private void showForegroundExplanation() {

@@ -11,14 +11,18 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import com.bumptech.glide.Glide;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.snackbar.Snackbar;
 import java.util.List;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.DestinationDetailDto;
 import vn.edu.usth.hanoilens.data.model.GeoPointDto;
 import vn.edu.usth.hanoilens.data.model.LandmarkDto;
+import vn.edu.usth.hanoilens.data.model.VisitDto;
 import vn.edu.usth.hanoilens.databinding.FragmentHeritagePreviewBinding;
 import vn.edu.usth.hanoilens.ui.ai.HistoricalRagChatFragment;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
+import vn.edu.usth.hanoilens.location.GeofenceManager;
 import vn.edu.usth.hanoilens.util.HeritageLabels;
 import vn.edu.usth.hanoilens.location.TrackingTarget;
 import vn.edu.usth.hanoilens.viewmodel.HeritagePreviewViewModel;
@@ -34,6 +38,7 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
     private final DirectionsFlow directionsFlow = new DirectionsFlow(this);
     private HeritagePreviewViewModel viewModel;
     private LandmarkAdapter landmarkAdapter;
+    private TrackingTarget trackingTarget;
 
     @Override
     protected FragmentHeritagePreviewBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -60,6 +65,10 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
         getBinding().btnPreviewLandmarksRetry.setOnClickListener(v -> viewModel.retryLandmarks());
 
         TrackingBannerController.bind(this, getBinding().includePreviewTracking, destinationId);
+        GeofenceManager.getInstance(requireContext()).getActiveTarget().observe(getViewLifecycleOwner(), target -> {
+            trackingTarget = target;
+            renderActions();
+        });
 
         setupObservers();
         viewModel.init(destinationId);
@@ -67,6 +76,15 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
 
     private void setupObservers() {
         viewModel.getDetail().observe(getViewLifecycleOwner(), this::bindDetail);
+        viewModel.getOpenVisit().observe(getViewLifecycleOwner(), visit -> renderActions());
+        viewModel.getEndingVisit().observe(getViewLifecycleOwner(), ending -> renderActions());
+        viewModel.getEndResult().observe(getViewLifecycleOwner(), event -> {
+            Boolean success = event == null ? null : event.getContentIfNotHandled();
+            if (success != null) {
+                Snackbar.make(requireView(), success ? R.string.preview_visit_ended : R.string.visit_flow_action_error,
+                        Snackbar.LENGTH_LONG).show();
+            }
+        });
         viewModel.getLandmarks().observe(getViewLifecycleOwner(), this::bindLandmarks);
         viewModel.getLandmarksFailed().observe(getViewLifecycleOwner(), failed -> renderLandmarksState());
         viewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
@@ -86,6 +104,12 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
                     R.string.preview_back_to_explore,
                     v -> NavHostFragment.findNavController(this).popBackStack(R.id.nav_explore, false));
         });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (viewModel != null) viewModel.refreshOpenVisit();
     }
 
     private void showState(int titleRes, int bodyRes, int actionRes, View.OnClickListener action) {
@@ -127,16 +151,48 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
             NavHostFragment.findNavController(this).navigate(R.id.action_heritage_preview_to_ai_chat, args);
         });
 
-        // "Chỉ đường" (ADR 013): arm one on-device geofence for this heritage, then open the external map app.
-        // Only the heritage's public centre is used here; the user's position is never read by this screen.
-        final GeoPointDto center = detail.getGeofence() == null ? null : detail.getGeofence().getCenter();
-        final Integer radius = detail.getGeofence() == null ? null : detail.getGeofence().getRadiusMeters();
+        renderActions();
+    }
+
+    private void renderActions() {
+        if (getView() == null) return;
+        DestinationDetailDto detail = viewModel.getDetail().getValue();
+        VisitDto visit = viewModel.getOpenVisit().getValue();
+        boolean sameVisit = detail != null && visit != null && visit.isOpenForDestination(detail.getId());
+        boolean ending = Boolean.TRUE.equals(viewModel.getEndingVisit().getValue());
+        getBinding().btnPreviewFinishVisit.setVisibility(sameVisit ? View.VISIBLE : View.GONE);
+        getBinding().btnPreviewFinishVisit.setEnabled(sameVisit && !ending);
+        if (sameVisit) {
+            getBinding().btnPreviewDirections.setText(R.string.preview_open_visit);
+            getBinding().btnPreviewDirections.setEnabled(!ending);
+            getBinding().btnPreviewDirections.setOnClickListener(v -> NavHostFragment.findNavController(this)
+                    .navigate(R.id.action_heritage_preview_to_heritage_explore));
+            getBinding().btnPreviewFinishVisit.setOnClickListener(v ->
+                    new MaterialAlertDialogBuilder(requireContext())
+                            .setTitle(R.string.visit_flow_finish_title)
+                            .setMessage(R.string.visit_flow_finish_message)
+                            .setPositiveButton(R.string.visit_flow_finish, (dialog, which) -> viewModel.endVisit(visit.getId()))
+                            .setNegativeButton(R.string.visit_flow_cancel, null)
+                            .show());
+            return;
+        }
+
+        boolean tracking = detail != null && detail.getId() != null && trackingTarget != null
+                && detail.getId().equals(trackingTarget.getDestinationId());
+        getBinding().btnPreviewDirections.setText(tracking ? R.string.preview_reopen_directions : R.string.preview_directions);
+        GeoPointDto center = detail == null || detail.getGeofence() == null ? null : detail.getGeofence().getCenter();
+        Integer radius = detail == null || detail.getGeofence() == null ? null : detail.getGeofence().getRadiusMeters();
         getBinding().btnPreviewDirections.setEnabled(center != null);
         getBinding().btnPreviewDirections.setOnClickListener(v -> {
             if (center == null) return;
-            directionsFlow.start(new DirectionsFlow.Request(detail.getId(), detail.getName(),
+            DirectionsFlow.Request request = new DirectionsFlow.Request(detail.getId(), detail.getName(),
                     center.getLatitude(), center.getLongitude(),
-                    radius == null ? TrackingTarget.FALLBACK_RADIUS_METERS : radius));
+                    radius == null ? TrackingTarget.FALLBACK_RADIUS_METERS : radius);
+            if (tracking) {
+                directionsFlow.reopen(request);
+            } else {
+                directionsFlow.start(request);
+            }
         });
     }
 

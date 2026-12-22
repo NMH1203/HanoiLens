@@ -69,7 +69,7 @@
     <!-- P43 Settings -->
     <string name="settings_title">Cài đặt</string>
     <string name="settings_theme_heading">Giao diện hiển thị</string>
-    <string name="settings_language_heading">Ngôn ngữ</string>
+    <string name="settings_language_heading">Ngôn ngữ hồ sơ</string>
     <string name="settings_lang_vi">Tiếng Việt (vi-VN)</string>
     <string name="settings_lang_en">English (en-US)</string>
     <string name="settings_lang_saved">Đã cập nhật ngôn ngữ hồ sơ.</string>

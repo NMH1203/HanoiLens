@@ -13,10 +13,11 @@
     <string name="explore_loading">Đang tải địa điểm…</string>
     <string name="explore_load_error">Không thể làm mới danh sách địa điểm.</string>
 
+    <!-- [Hoàng] -->
     <!-- Explore Hanoi (P06), Search (P07), Heritage list (P08), Heritage preview (P10) -->
     <string name="explore_home_title">Khám phá Hà Nội</string>
     <string name="explore_home_subtitle">Chọn một di sản để xem lịch sử và đường đi.</string>
-    <string name="explore_search_hint">Tìm di sản, sự kiện…</string>
+    <string name="explore_search_hint">Tìm di sản</string>
     <!-- P06 card "Tiếp tục chuyến đi" (shown while GET /visits/active returns an ACTIVE or PAUSED visit) -->
     <string name="explore_resume_label">Tiếp tục chuyến đi</string>
     <string name="explore_resume_progress">%1$s · %2$d/%3$d công trình</string>
@@ -30,7 +31,6 @@
     <string name="state_server_error_title">Không kết nối được máy chủ</string>
     <string name="state_server_error_body">Hệ thống có thể đang bận. Thử lại sau ít phút.</string>
 
-    <string name="heritage_tag">Di tích</string>
     <string name="heritage_area_central">Trung tâm</string>
     <string name="heritage_area_west">Phía Tây</string>
     <string name="heritage_area_north">Phía Bắc</string>
@@ -65,6 +65,9 @@
 
     <string name="preview_ask_ai">Hỏi AI về di sản này</string>
     <string name="preview_directions">Chỉ đường</string>
+    <string name="preview_reopen_directions">Mở lại chỉ đường</string>
+    <string name="preview_open_visit">Mở trang di sản</string>
+    <string name="preview_visit_ended">Đã kết thúc hành trình.</string>
     <string name="preview_directions_unavailable">Không mở được ứng dụng bản đồ.</string>
     <string name="preview_section_history">Lịch sử</string>
     <string name="preview_section_architecture">Kiến trúc</string>
@@ -82,7 +85,9 @@
 
     <!-- Chỉ đường + tự mở khóa (P16/P44/P44b), Đã mở khóa di sản (P17) -->
     <string name="tracking_banner_message">Đang theo dõi để tự mở khóa khi bạn tới %1$s</string>
-    <string name="tracking_stop">Dừng theo dõi</string>
+    <string name="tracking_stop">Kết thúc hành trình</string>
+    <string name="tracking_stop_title">Kết thúc chỉ đường?</string>
+    <string name="tracking_stop_message">Dừng theo dõi điểm đến. Hanoi Lens sẽ không tự mở khóa khi bạn tới nơi.</string>
     <string name="tracking_simulate">Giả lập đi tới nơi (debug)</string>
     <string name="permission_location_title">Cho phép dùng vị trí</string>
     <string name="permission_location_body">Hanoi Lens dùng vị trí để tự mở khóa di sản khi bạn tới nơi. Lộ trình của bạn không được lưu.</string>
@@ -109,6 +114,14 @@
     <string name="unlocked_explore">Khám phá di sản</string>
     <string name="unlocked_later">Để sau</string>
     <string name="unlocked_stamp_description">Tem di sản</string>
+
+    <!-- [Ninh] -->
+
+    <!-- [Hiền Anh] -->
+
+    <!-- [Lương] -->
+
+    <!-- [Quỳnh Anh] -->
     <string name="camera_optional_recognition_hint">Nhận diện công trình là không bắt buộc</string>
     <string name="camera_zoom_05x">0.5×</string>
     <string name="camera_zoom_1x">1×</string>
@@ -140,7 +153,7 @@
     <string name="camera_no_visit_action">Khám phá di sản</string>
     <string name="camera_refresh_status">Kiểm tra lại</string>
 
-    <string name="map_search_hint">Tìm trên bản đồ</string>
-    <string name="map_filter_heritage">Di sản</string>
-    <string name="map_view_detail">Xem chi tiết</string>
+    <!-- [Duy] -->
+
+    <!-- [Tiệp] -->
 </resources>
