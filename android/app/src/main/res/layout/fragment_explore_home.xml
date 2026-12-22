@@ -22,7 +22,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_2"
         android:text="@string/explore_home_subtitle"
-        android:visibility="gone"
         android:textAppearance="?attr/textAppearanceBodyMedium"
         android:textColor="@color/on_surface_variant" />
 

@@ -12,10 +12,14 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.osmdroid.config.Configuration;
+import org.osmdroid.config.IConfigurationProvider;
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory;
 import org.osmdroid.util.GeoPoint;
 import org.osmdroid.views.overlay.Marker;
 import org.osmdroid.views.overlay.Polygon;
@@ -50,7 +54,6 @@ public class VisitMapFragment extends BaseFragment<FragmentVisitMapBinding> {
 
     @Override
     protected FragmentVisitMapBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
-        HanoiTileSource.configure(requireContext());
         return FragmentVisitMapBinding.inflate(inflater, container, false);
     }
 
@@ -59,7 +62,13 @@ public class VisitMapFragment extends BaseFragment<FragmentVisitMapBinding> {
         super.onViewCreated(view, savedInstanceState);
         viewModel = new ViewModelProvider(requireParentFragment()).get(VisitViewModel.class);
 
-        getBinding().mapVisit.setTileSource(HanoiTileSource.OSM);
+        IConfigurationProvider config = Configuration.getInstance();
+        config.setUserAgentValue(requireContext().getPackageName());
+        File cache = new File(requireContext().getCacheDir(), "osmdroid");     // no storage permission needed
+        config.setOsmdroidBasePath(cache);
+        config.setOsmdroidTileCache(new File(cache, "tiles"));
+
+        getBinding().mapVisit.setTileSource(TileSourceFactory.MAPNIK);
         getBinding().mapVisit.setMultiTouchControls(true);
         getBinding().mapVisit.getController().setZoom(17.0);
 

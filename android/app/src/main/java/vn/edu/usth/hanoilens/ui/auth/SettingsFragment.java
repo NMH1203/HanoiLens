@@ -22,7 +22,6 @@ import vn.edu.usth.hanoilens.location.LocationSimulator;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper.PermissionKind;
-import vn.edu.usth.hanoilens.util.AppLocaleManager;
 import vn.edu.usth.hanoilens.util.ThemeModeManager;
 import vn.edu.usth.hanoilens.viewmodel.AuthViewModel;
 
@@ -36,6 +35,7 @@ import vn.edu.usth.hanoilens.viewmodel.AuthViewModel;
 public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
 
     private static final String KEY_NOTIFICATIONS_ENABLED = "arrival_notifications_enabled";
+    private static final String KEY_LOCAL_LOCALE = "preferred_locale";
 
     private AuthViewModel viewModel;
     private boolean suppressRadioCallbacks = false;
@@ -101,17 +101,21 @@ public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
     }
 
     private void setupLanguageControls() {
-        String savedLocale = AppLocaleManager.getSaved(requireContext());
+        SharedPreferences prefs = requireContext()
+                .getSharedPreferences(ThemeModeManager.PREFS_NAME, Context.MODE_PRIVATE);
+        String savedLocale = prefs.getString(KEY_LOCAL_LOCALE, "vi-VN");
         applyLocaleSelection(savedLocale);
 
         getBinding().rgLanguage.setOnCheckedChangeListener((group, checkedId) -> {
             if (suppressRadioCallbacks) return;
-            String locale = checkedId == R.id.rb_lang_en ? AppLocaleManager.EN : AppLocaleManager.VI;
+            String locale = checkedId == R.id.rb_lang_en ? "en-US" : "vi-VN";
+            prefs.edit().putString(KEY_LOCAL_LOCALE, locale).apply();
             if (viewModel.hasSession()) {
                 viewModel.updateProfilePreferences(null, locale, null, null);
+            } else {
+                Snackbar.make(getBinding().getRoot(),
+                        R.string.settings_lang_saved, Snackbar.LENGTH_SHORT).show();
             }
-            // Switches the whole app and recreates the activity, so this must come last.
-            AppLocaleManager.set(requireContext(), locale);
         });
     }
 
@@ -169,9 +173,8 @@ public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
     }
 
     private void bindProfile(@Nullable UserProfileDto profile) {
-        // The radio mirrors the language the app is actually showing, not the server copy.
-        if (profile == null || getView() == null) return;
-        applyLocaleSelection(AppLocaleManager.getSaved(requireContext()));
+        if (profile == null || getView() == null || profile.getLocale() == null) return;
+        applyLocaleSelection(profile.getLocale());
     }
 
     private void applyLocaleSelection(@NonNull String locale) {

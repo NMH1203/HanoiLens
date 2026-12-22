@@ -6,7 +6,6 @@ import vn.edu.usth.hanoilens.data.repository.OfflineUploadQueueManager;
 import vn.edu.usth.hanoilens.location.AppForegroundTracker;
 import vn.edu.usth.hanoilens.location.ArrivalNotifier;
 import vn.edu.usth.hanoilens.location.GeofenceManager;
-import vn.edu.usth.hanoilens.util.AppLocaleManager;
 import vn.edu.usth.hanoilens.util.ThemeModeManager;
 
 /**
@@ -19,7 +18,6 @@ public class HanoiLensApplication extends Application {
     public void onCreate() {
         super.onCreate();
         ThemeModeManager.applySavedTheme(this);
-        AppLocaleManager.applySaved(this);
         AppForegroundTracker.register(this);
         ArrivalNotifier.createChannel(this);
         // Reloads the watched heritage after a process restart and removes an expired geofence right away.

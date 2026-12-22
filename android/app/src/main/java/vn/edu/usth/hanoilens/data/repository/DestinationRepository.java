@@ -79,6 +79,9 @@ public class DestinationRepository {
                                            Response<ApiResponse<List<DestinationDto>>> response) {
                         if (response.isSuccessful() && response.body() != null && response.body().getData() != null) {
                             List<DestinationDto> dtos = response.body().getData();
+                            // Only a complete answer may evict cached rows; a partial page says nothing about the rest.
+                            PaginationMetadata pagination = response.body().getPagination();
+                            final boolean completeCatalogue = pagination == null || !pagination.hasMore();
                             DB_EXECUTOR.execute(() -> {
                                 try {
                                     List<DestinationEntity> entities = new ArrayList<>();
@@ -100,6 +103,10 @@ public class DestinationRepository {
                                         ));
                                     }
                                     destinationDao.insertAll(entities);
+                                    if (completeCatalogue && !entities.isEmpty()) {
+                                        // Everything the server still lists was just re-stamped with `now`.
+                                        destinationDao.deleteCachedBefore(now);
+                                    }
                                     notifySuccess(callback);
                                 } catch (RuntimeException exception) {
                                     notifyError(callback);

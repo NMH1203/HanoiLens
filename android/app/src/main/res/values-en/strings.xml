@@ -53,6 +53,9 @@
     <string name="list_load_more_error">Couldn\'t load more.</string>
     <string name="preview_ask_ai">Ask AI about this site</string>
     <string name="preview_directions">Directions</string>
+    <string name="preview_reopen_directions">Open directions again</string>
+    <string name="preview_open_visit">Open site page</string>
+    <string name="preview_visit_ended">Journey ended.</string>
     <string name="preview_directions_unavailable">Couldn\'t open a maps app.</string>
     <string name="preview_section_history">History</string>
     <string name="preview_section_architecture">Architecture</string>
@@ -67,7 +70,9 @@
     <string name="chat_title">Ask AI</string>
     <string name="chat_placeholder">The history Q&amp;A assistant will arrive in a later update. You can still read the history on the heritage page.</string>
     <string name="tracking_banner_message">Tracking so we can unlock %1$s when you arrive</string>
-    <string name="tracking_stop">Stop tracking</string>
+    <string name="tracking_stop">End journey</string>
+    <string name="tracking_stop_title">End directions?</string>
+    <string name="tracking_stop_message">Stop watching this destination. Hanoi Lens will no longer unlock it automatically when you arrive.</string>
     <string name="tracking_simulate">Simulate arrival (debug)</string>
     <string name="permission_location_title">Allow location access</string>
     <string name="permission_location_body">Hanoi Lens uses your location to unlock heritage sites when you arrive. Your route isn\'t saved.</string>

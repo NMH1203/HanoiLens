@@ -29,4 +29,10 @@ public class VisitDto {
     public int getLandmarkCount() { return landmarkCount; }
     public int getPhotoCount() { return photoCount; }
     public String getLocationPrecision() { return locationPrecision; }
+
+    public boolean isOpenForDestination(String destinationId) {
+        return id != null && destinationId != null && destination != null
+                && destinationId.equals(destination.getId())
+                && (ACTIVE.equals(status) || PAUSED.equals(status));
+    }
 }

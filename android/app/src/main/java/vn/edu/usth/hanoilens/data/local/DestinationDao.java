@@ -25,4 +25,11 @@ public interface DestinationDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertAll(List<DestinationEntity> destinations);
 
+    /**
+     * Removes cached rows older than {@code cutoff} (epoch millis). {@code insertAll} only adds or replaces, so
+     * without this a destination that was hidden or removed on the server stayed on Home forever.
+     */
+    @Query("DELETE FROM destinations WHERE cachedAt < :cutoff")
+    int deleteCachedBefore(long cutoff);
+
 }
