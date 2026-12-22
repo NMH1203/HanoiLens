@@ -98,14 +98,7 @@ public class PhotoEditRenderer {
 
     private BufferedImage toOpaqueRgb(BufferedImage src) {
         if (src.getType() == BufferedImage.TYPE_INT_RGB) {
-            BufferedImage copy = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_RGB);
-            Graphics2D g = copy.createGraphics();
-            try {
-                g.drawImage(src, 0, 0, null);
-            } finally {
-                g.dispose();
-            }
-            return copy;
+            return src;
         }
         BufferedImage rgb = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_RGB);
         Graphics2D g = rgb.createGraphics();

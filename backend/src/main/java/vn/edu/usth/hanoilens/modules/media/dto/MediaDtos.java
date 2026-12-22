@@ -1,5 +1,6 @@
 package vn.edu.usth.hanoilens.modules.media.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.Valid;
@@ -194,6 +195,7 @@ public final class MediaDtos {
     ) {
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public record CropDto(
             @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double x,
             @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double y,
@@ -202,6 +204,7 @@ public final class MediaDtos {
     ) {
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public record AdjustmentsDto(
             @DecimalMin("-1.0") @DecimalMax("1.0") Double exposure,
             @DecimalMin("-1.0") @DecimalMax("1.0") Double highlights,
@@ -210,6 +213,7 @@ public final class MediaDtos {
     ) {
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public record StickerLayerDto(
             @NotBlank String stickerId,
             @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double x,
@@ -227,6 +231,7 @@ public final class MediaDtos {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public record CaptionLayerDto(
             @NotBlank @Size(max = 80) String text,
             @NotBlank String fontId,
@@ -249,6 +254,7 @@ public final class MediaDtos {
         }
     }
 
+    @JsonIgnoreProperties(ignoreUnknown = false)
     public record PhotoEditRequest(
             @Valid CropDto crop,
             @DecimalMin("-180.0") @DecimalMax("180.0") Double rotationDegrees,

@@ -310,13 +310,21 @@ class PhotoEditIntegrationTest extends IntegrationTestBase {
         UUID photoId = insertReadyPhotoWithS3Original(owner.userId(), visitId, destinationId,
                 createJpegWithExifGps(320, 240, 1));
 
-        // GET /v1/edit-presets returns curated colour presets + Vietnamese fonts with public Cache-Control
+        // GET /v1/edit-presets returns curated colour presets + Vietnamese fonts with private Cache-Control
         mvc.perform(get("/v1/edit-presets")
                         .header("Authorization", "Bearer " + owner.token()))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("public")))
+                .andExpect(header().string("Cache-Control", org.hamcrest.Matchers.containsString("private")))
                 .andExpect(jsonPath("$.data.colorPresets[0].id").value("HANOI_FILM"))
                 .andExpect(jsonPath("$.data.captionFonts[0].id").value("fnt_handwriting_brush"));
+
+        // Unknown top-level property rejected (additionalProperties: false)
+        mvc.perform(post("/v1/photos/" + photoId + "/edits")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "edit-unknown-prop-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"colorPreset\":\"HANOI_FILM\",\"unexpectedFlag\":true}"))
+                .andExpect(status().isBadRequest());
 
         // Missing Idempotency-Key -> 400
         mvc.perform(post("/v1/photos/" + photoId + "/edits")

@@ -41,7 +41,7 @@ class EditCatalogueController {
     @GetMapping("/v1/edit-presets")
     ResponseEntity<ApiResponse<EditPresetsResponse>> listEditPresets() {
         return ResponseEntity.ok()
-                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePublic())
+                .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                 .body(ApiResponse.of(catalogueService.listEditPresets(currentMediaBaseUrl())));
     }
 
