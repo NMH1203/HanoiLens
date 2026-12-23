@@ -63,4 +63,13 @@
     <color name="nav_active_coral">@color/primary</color>
     <color name="nav_inactive_text">@color/on_surface_variant</color>
     <color name="nav_inactive_icon_bg">@color/surface_container_highest</color>
+    <!-- City map: same in light and dark mode (do not override in values-night). -->
+    <color name="map_paper">#FFFBF4</color>
+    <color name="map_ink">#2B2620</color>
+    <color name="map_ink_soft">#6F665B</color>
+    <color name="map_accent">#B5EEDD</color>
+    <color name="map_on_accent">#0F3D33</color>
+    <color name="map_pin">#A63A2B</color>
+    <color name="map_pin_selected">#2D6A5C</color>
+    <color name="map_pin_event">#5B4B9E</color>
 </resources>
