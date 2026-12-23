@@ -10,69 +10,316 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical"
-            android:paddingHorizontal="@dimen/screen_margin"
-            android:paddingTop="@dimen/space_7"
-            android:paddingBottom="@dimen/space_6">
+            android:paddingHorizontal="@dimen/space_6"
+            android:paddingTop="@dimen/space_6"
+            android:paddingBottom="@dimen/space_7">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@color/secondary_container"
-                android:paddingHorizontal="@dimen/space_4"
-                android:paddingVertical="@dimen/space_1"
-                android:text="@string/onboarding_landing_badge"
-                android:textAppearance="?attr/textAppearanceLabelMedium"
-                android:textColor="@color/on_secondary_container" />
-
-            <TextView
-                android:id="@+id/tv_landing_title"
+            <!-- Header: Small Long Bien stamp + Greeting (Figma v3 2139:1857) -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_4"
-                android:text="@string/onboarding_landing_title_default"
-                android:textAppearance="?attr/textAppearanceHeadlineMedium"
+                android:clipChildren="false"
+                android:clipToPadding="false"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:layout_width="116dp"
+                    android:layout_height="146dp"
+                    android:clipChildren="false"
+                    android:clipToPadding="false">
+
+                    <FrameLayout
+                        android:layout_width="104dp"
+                        android:layout_height="132dp"
+                        android:layout_gravity="center"
+                        android:rotation="-5">
+
+                        <ImageView
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:importantForAccessibility="no"
+                            android:scaleType="fitXY"
+                            android:src="@drawable/illus_stamp_long_bien_small" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_marginTop="80dp"
+                            android:text="@string/onboarding_stamp_small_label"
+                            android:textAppearance="?attr/textAppearanceTitleSmall"
+                            android:textColor="@color/on_surface" />
+                    </FrameLayout>
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/space_5"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/onboarding_landing_badge"
+                        android:textAppearance="?attr/textAppearanceTitleSmall"
+                        android:textColor="@color/primary" />
+
+                    <TextView
+                        android:id="@+id/tv_landing_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:text="@string/onboarding_landing_title_default"
+                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
+                        android:textColor="@color/on_surface" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- 4-Step Vertical Timeline (Figma v3 2139:1952) -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:text="@string/onboarding_landing_how_title"
+                android:textAppearance="?attr/textAppearanceTitleMedium"
                 android:textColor="@color/on_surface" />
 
-            <!-- Stamp Passport Preview -->
-            <com.google.android.material.card.MaterialCardView
+            <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_5"
-                app:cardBackgroundColor="@color/tertiary_container"
-                app:cardCornerRadius="@dimen/radius_lg"
-                app:cardElevation="0dp"
-                app:strokeColor="@color/tertiary"
-                app:strokeWidth="1dp">
+                android:layout_marginTop="14dp">
 
-                <TextView
+                <ImageView
+                    android:layout_width="2dp"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="15dp"
+                    android:layout_marginTop="16dp"
+                    android:layout_marginBottom="28dp"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitXY"
+                    android:src="@drawable/ic_route_line_vertical" />
+
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:padding="@dimen/space_5"
-                    android:text="@string/onboarding_passport_title"
-                    android:textAppearance="?attr/textAppearanceTitleMedium"
-                    android:textColor="@color/on_tertiary_container" />
-            </com.google.android.material.card.MaterialCardView>
+                    android:orientation="vertical">
 
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_6"
-                android:text="@string/onboarding_landing_how_title"
-                android:textAppearance="?attr/textAppearanceTitleLarge"
-                android:textColor="@color/on_surface" />
+                    <!-- Step 1 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="top"
+                        android:orientation="horizontal">
 
-            <!-- 4-Step How-It-Works Cards (UI_DESIGN §11.4 P05) -->
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            app:cardBackgroundColor="@color/primary_container"
+                            app:cardCornerRadius="16dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:text="1"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_primary_container" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/onboarding_step_1_title"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_surface" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_1"
+                                android:text="@string/onboarding_step_1_body"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Step 2 (highlighted primary) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:gravity="top"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            app:cardBackgroundColor="@color/primary"
+                            app:cardCornerRadius="16dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:text="2"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_primary" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/onboarding_step_2_title"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_surface" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_1"
+                                android:text="@string/onboarding_step_2_body"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Step 3 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:gravity="top"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            app:cardBackgroundColor="@color/primary_container"
+                            app:cardCornerRadius="16dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:text="3"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_primary_container" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/onboarding_step_3_title"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_surface" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_1"
+                                android:text="@string/onboarding_step_3_body"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Step 4 -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="18dp"
+                        android:gravity="top"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.card.MaterialCardView
+                            android:layout_width="32dp"
+                            android:layout_height="32dp"
+                            app:cardBackgroundColor="@color/primary_container"
+                            app:cardCornerRadius="16dp"
+                            app:cardElevation="0dp"
+                            app:strokeWidth="0dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:gravity="center"
+                                android:text="4"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_primary_container" />
+                        </com.google.android.material.card.MaterialCardView>
+
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="14dp"
+                            android:layout_weight="1"
+                            android:orientation="vertical">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/onboarding_step_4_title"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_surface" />
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="@dimen/space_1"
+                                android:text="@string/onboarding_step_4_body"
+                                android:textAppearance="?attr/textAppearanceBodyMedium"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </FrameLayout>
+
+            <!-- Stamp Teaser Card (Figma v3 2139:1981) -->
             <com.google.android.material.card.MaterialCardView
                 style="@style/Widget.HanoiLens.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_4">
+                android:layout_marginTop="28dp">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -83,111 +330,174 @@
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:text="@string/onboarding_step_1_title"
+                        android:text="@string/onboarding_passport_heading"
                         android:textAppearance="?attr/textAppearanceTitleMedium"
                         android:textColor="@color/on_surface" />
 
-                    <TextView
+                    <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_1"
-                        android:text="@string/onboarding_step_1_body"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="@color/on_surface_variant" />
+                        android:layout_marginTop="@dimen/space_4"
+                        android:orientation="horizontal">
+
+                        <!-- Slot 1 -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/space_4"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <FrameLayout
+                                android:layout_width="88dp"
+                                android:layout_height="88dp"
+                                android:background="@drawable/bg_stamp_slot_dashed">
+
+                                <ImageView
+                                    android:layout_width="28dp"
+                                    android:layout_height="28dp"
+                                    android:layout_gravity="center"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_lock"
+                                    app:tint="@color/outline" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="@string/onboarding_passport_slot_1"
+                                android:textAppearance="?attr/textAppearanceLabelMedium"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+
+                        <!-- Slot 2 -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginEnd="@dimen/space_4"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <FrameLayout
+                                android:layout_width="88dp"
+                                android:layout_height="88dp"
+                                android:background="@drawable/bg_stamp_slot_dashed">
+
+                                <ImageView
+                                    android:layout_width="28dp"
+                                    android:layout_height="28dp"
+                                    android:layout_gravity="center"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_lock"
+                                    app:tint="@color/outline" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="@string/onboarding_passport_slot_2"
+                                android:textAppearance="?attr/textAppearanceLabelMedium"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+
+                        <!-- Slot 3 -->
+                        <LinearLayout
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:gravity="center_horizontal"
+                            android:orientation="vertical">
+
+                            <FrameLayout
+                                android:layout_width="88dp"
+                                android:layout_height="88dp"
+                                android:background="@drawable/bg_stamp_slot_dashed">
+
+                                <ImageView
+                                    android:layout_width="28dp"
+                                    android:layout_height="28dp"
+                                    android:layout_gravity="center"
+                                    android:importantForAccessibility="no"
+                                    android:src="@drawable/ic_lock"
+                                    app:tint="@color/outline" />
+                            </FrameLayout>
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="6dp"
+                                android:text="@string/onboarding_passport_slot_3"
+                                android:textAppearance="?attr/textAppearanceLabelMedium"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+                    </LinearLayout>
 
                     <TextView
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_4"
-                        android:text="@string/onboarding_step_2_title"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_1"
-                        android:text="@string/onboarding_step_2_body"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="@color/on_surface_variant" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_4"
-                        android:text="@string/onboarding_step_3_title"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_1"
-                        android:text="@string/onboarding_step_3_body"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
-                        android:textColor="@color/on_surface_variant" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_4"
-                        android:text="@string/onboarding_step_4_title"
-                        android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_1"
-                        android:text="@string/onboarding_step_4_body"
-                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:text="@string/onboarding_passport_empty_note"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
                         android:textColor="@color/on_surface_variant" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 
-            <!-- Privacy Banner -->
-            <com.google.android.material.card.MaterialCardView
+            <!-- Privacy Note (Figma v3 2139:2001) -->
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_5"
-                app:cardBackgroundColor="@color/secondary_container"
-                app:cardCornerRadius="@dimen/radius_md"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
+                android:layout_marginTop="24dp"
+                android:gravity="top"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:layout_width="20dp"
+                    android:layout_height="20dp"
+                    android:importantForAccessibility="no"
+                    android:src="@drawable/ic_lock"
+                    app:tint="@color/secondary" />
 
                 <TextView
-                    android:layout_width="match_parent"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:padding="@dimen/space_4"
+                    android:layout_marginStart="10dp"
+                    android:layout_weight="1"
                     android:text="@string/onboarding_landing_privacy_banner"
                     android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="@color/on_secondary_container" />
-            </com.google.android.material.card.MaterialCardView>
+                    android:textColor="@color/on_surface_variant" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
-    <!-- Bottom Action Bar (Template T2) -->
+    <!-- Bottom Action Bar (Figma v3 2139:2004: horizontal TextButton + FilledButton) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/surface_container_low"
-        android:orientation="vertical"
+        android:background="@color/surface_container"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
         android:paddingHorizontal="@dimen/screen_margin"
         android:paddingVertical="@dimen/space_4">
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_landing_explore"
-            style="@style/Widget.HanoiLens.Button.Large"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/onboarding_landing_explore_cta" />
+            android:id="@+id/btn_landing_heritage_list"
+            style="@style/Widget.HanoiLens.Button.Text"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/button_height_m"
+            android:text="@string/onboarding_landing_list_cta"
+            android:textColor="@color/primary" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_landing_heritage_list"
-            style="@style/Widget.HanoiLens.Button.Outlined"
-            android:layout_width="match_parent"
+            android:id="@+id/btn_landing_explore"
+            style="@style/Widget.HanoiLens.Button"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_3"
-            android:text="@string/onboarding_landing_list_cta" />
+            android:layout_marginStart="@dimen/space_4"
+            android:layout_weight="1"
+            android:text="@string/onboarding_landing_explore_cta" />
     </LinearLayout>
 </LinearLayout>

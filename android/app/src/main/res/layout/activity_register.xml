@@ -6,13 +6,13 @@
     android:background="@color/surface"
     android:orientation="vertical">
 
-    <!-- Top App Bar (Template T5: Back) -->
+    <!-- Top App Bar (Figma v3 Top app bar Type=Back, 64dp) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="@dimen/top_bar_height"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:paddingHorizontal="@dimen/space_3">
+        android:paddingHorizontal="@dimen/space_2">
 
         <ImageButton
             android:id="@+id/btn_back"
@@ -22,15 +22,6 @@
             android:contentDescription="@string/action_back"
             android:src="@drawable/ic_arrow_back"
             app:tint="@color/on_surface" />
-
-        <TextView
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="@dimen/space_2"
-            android:layout_weight="1"
-            android:text="@string/app_name"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="@color/primary" />
     </LinearLayout>
 
     <ScrollView
@@ -44,7 +35,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical"
             android:paddingHorizontal="@dimen/screen_margin"
-            android:paddingTop="@dimen/space_4"
+            android:paddingTop="@dimen/space_5"
             android:paddingBottom="@dimen/space_7">
 
             <TextView
@@ -52,24 +43,15 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/auth_register_title"
-                android:textAppearance="?attr/textAppearanceHeadlineMedium"
+                android:textAppearance="?attr/textAppearanceDisplaySmall"
                 android:textColor="@color/on_surface" />
-
-            <TextView
-                android:id="@+id/tv_register_subtitle"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_3"
-                android:text="@string/auth_register_subtitle"
-                android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="@color/on_surface_variant" />
 
             <!-- Form-level Error Banner -->
             <com.google.android.material.card.MaterialCardView
                 android:id="@+id/card_form_error"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_5"
+                android:layout_marginTop="@dimen/space_4"
                 android:visibility="gone"
                 app:cardBackgroundColor="@color/error_container"
                 app:cardCornerRadius="@dimen/radius_md"
@@ -85,35 +67,59 @@
                     android:textColor="@color/on_error_container" />
             </com.google.android.material.card.MaterialCardView>
 
-            <com.google.android.material.textfield.TextInputLayout
-                android:id="@+id/til_display_name"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+            <!-- Display Name field -->
+            <TextView
+                android:id="@+id/tv_label_display_name"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_5"
-                android:hint="@string/auth_display_name_label"
-                app:counterEnabled="true"
-                app:counterMaxLength="80"
-                app:errorEnabled="true">
+                android:layout_marginTop="@dimen/space_4"
+                android:text="@string/auth_display_name_label"
+                android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="@color/on_surface_variant" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/til_display_name"
+                style="@style/Widget.HanoiLens.TextInputLayout"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                app:errorEnabled="true"
+                app:helperText="@string/auth_display_name_helper"
+                app:helperTextEnabled="true">
 
                 <com.google.android.material.textfield.TextInputEditText
                     android:id="@+id/et_display_name"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:autofillHints="name"
+                    android:hint="@string/auth_display_name_hint"
                     android:imeOptions="actionNext"
                     android:inputType="textPersonName|textCapWords"
                     android:maxLength="80"
-                    android:maxLines="1" />
+                    android:maxLines="1"
+                    android:minHeight="52dp"
+                    android:paddingVertical="12dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="@color/on_surface"
+                    android:textColorHint="@color/on_surface_variant" />
             </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- Email field -->
+            <TextView
+                android:id="@+id/tv_label_email"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4"
+                android:text="@string/auth_email_label"
+                android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="@color/on_surface_variant" />
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/til_email"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                style="@style/Widget.HanoiLens.TextInputLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
-                android:hint="@string/auth_email_label"
+                android:layout_marginTop="6dp"
                 app:errorEnabled="true">
 
                 <com.google.android.material.textfield.TextInputEditText
@@ -121,18 +127,33 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:autofillHints="emailAddress"
+                    android:hint="@string/auth_email_hint"
                     android:imeOptions="actionNext"
                     android:inputType="textEmailAddress"
-                    android:maxLines="1" />
+                    android:maxLines="1"
+                    android:minHeight="52dp"
+                    android:paddingVertical="12dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="@color/on_surface"
+                    android:textColorHint="@color/on_surface_variant" />
             </com.google.android.material.textfield.TextInputLayout>
+
+            <!-- Password field -->
+            <TextView
+                android:id="@+id/tv_label_password"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4"
+                android:text="@string/auth_password_label"
+                android:textAppearance="?attr/textAppearanceLabelMedium"
+                android:textColor="@color/on_surface_variant" />
 
             <com.google.android.material.textfield.TextInputLayout
                 android:id="@+id/til_password"
-                style="@style/Widget.Material3.TextInputLayout.OutlinedBox"
+                style="@style/Widget.HanoiLens.TextInputLayout"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_2"
-                android:hint="@string/auth_password_label"
+                android:layout_marginTop="6dp"
                 app:endIconMode="password_toggle"
                 app:errorEnabled="true"
                 app:helperText="@string/auth_password_helper"
@@ -143,9 +164,15 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:autofillHints="newPassword"
+                    android:hint="@string/auth_password_hint"
                     android:imeOptions="actionDone"
                     android:inputType="textPassword"
-                    android:maxLines="1" />
+                    android:maxLines="1"
+                    android:minHeight="52dp"
+                    android:paddingVertical="12dp"
+                    android:textAppearance="?attr/textAppearanceBodyLarge"
+                    android:textColor="@color/on_surface"
+                    android:textColorHint="@color/on_surface_variant" />
             </com.google.android.material.textfield.TextInputLayout>
 
             <!-- Terms & Privacy consent -->
@@ -153,11 +180,12 @@
                 android:id="@+id/cb_terms"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_4"
+                android:layout_marginTop="@dimen/space_3"
                 android:minHeight="@dimen/touch_min"
                 android:text="@string/auth_terms_checkbox"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
-                android:textColor="@color/on_surface" />
+                android:textColor="@color/on_surface"
+                app:buttonTint="@color/primary" />
 
             <TextView
                 android:id="@+id/tv_terms_error"
@@ -168,38 +196,15 @@
                 android:textColor="@color/error"
                 android:visibility="gone" />
 
-            <!-- Privacy-by-design reassurance card -->
-            <com.google.android.material.card.MaterialCardView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_4"
-                app:cardBackgroundColor="@color/secondary_container"
-                app:cardCornerRadius="@dimen/radius_md"
-                app:cardElevation="0dp"
-                app:strokeWidth="0dp">
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:padding="@dimen/space_4"
-                    android:text="@string/auth_privacy_note"
-                    android:textAppearance="?attr/textAppearanceBodySmall"
-                    android:textColor="@color/on_secondary_container" />
-            </com.google.android.material.card.MaterialCardView>
-
-            <Space
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
-
+            <!-- Primary CTA (Figma v3 Button 48dp pill) -->
             <FrameLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_6">
+                android:layout_marginTop="@dimen/space_4">
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_register_submit"
-                    style="@style/Widget.HanoiLens.Button.Large"
+                    style="@style/Widget.HanoiLens.Button"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/auth_register_action" />
@@ -216,15 +221,13 @@
                     app:trackThickness="3dp" />
             </FrameLayout>
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_go_login"
-                style="@style/Widget.HanoiLens.Button.Text"
-                android:layout_width="wrap_content"
-                android:layout_height="@dimen/touch_min"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginTop="@dimen/space_3"
-                android:text="@string/auth_register_to_login"
-                android:textColor="@color/primary" />
+            <!-- Inline Privacy Banner below CTA (Figma v3 2117:986) -->
+            <include
+                android:id="@+id/include_register_privacy"
+                layout="@layout/view_inline_privacy_banner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

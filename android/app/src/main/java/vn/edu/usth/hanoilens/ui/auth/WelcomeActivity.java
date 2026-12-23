@@ -1,14 +1,12 @@
 package vn.edu.usth.hanoilens.ui.auth;
 
-import android.content.Intent;
 import android.os.Bundle;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
-import vn.edu.usth.hanoilens.MainActivity;
 import vn.edu.usth.hanoilens.databinding.ActivityWelcomeBinding;
 
 /**
- * P02 Welcome screen — Hanoi Stamp Edition (UI_DESIGN §11.4 A &amp; §12 / T54).
+ * P02 Welcome screen — Hanoi Stamp Edition (Figma v3 2139:1680 / UI_DESIGN §11.4 A &amp; §12).
  */
 public class WelcomeActivity extends AppCompatActivity {
 
@@ -23,10 +21,5 @@ public class WelcomeActivity extends AppCompatActivity {
 
         binding.btnWelcomeLogin.setOnClickListener(v ->
                 startActivity(LoginActivity.newIntent(this, false)));
-
-        binding.btnWelcomeGuest.setOnClickListener(v -> {
-            startActivity(new Intent(this, MainActivity.class));
-            finish();
-        });
     }
 }

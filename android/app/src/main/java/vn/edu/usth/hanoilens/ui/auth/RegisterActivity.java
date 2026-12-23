@@ -11,8 +11,8 @@ import android.view.inputmethod.EditorInfo;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
-import vn.edu.usth.hanoilens.MainActivity;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.databinding.ActivityRegisterBinding;
 import vn.edu.usth.hanoilens.viewmodel.AuthViewModel;
@@ -55,11 +55,16 @@ public class RegisterActivity extends AppCompatActivity {
 
     private void setupInputs() {
         binding.btnBack.setOnClickListener(v -> finish());
+        binding.includeRegisterPrivacy.tvPrivacyBannerText.setText(R.string.auth_privacy_note);
 
         TextWatcher clearOnEdit = new SimpleTextWatcher(() -> {
             binding.tilDisplayName.setError(null);
             binding.tilEmail.setError(null);
             binding.tilPassword.setError(null);
+            int neutral = ContextCompat.getColor(this, R.color.on_surface_variant);
+            binding.tvLabelDisplayName.setTextColor(neutral);
+            binding.tvLabelEmail.setTextColor(neutral);
+            binding.tvLabelPassword.setTextColor(neutral);
             binding.cardFormError.setVisibility(View.GONE);
         });
         binding.etDisplayName.addTextChangedListener(clearOnEdit);
@@ -81,15 +86,6 @@ public class RegisterActivity extends AppCompatActivity {
         });
 
         binding.btnRegisterSubmit.setOnClickListener(v -> triggerRegister());
-
-        binding.btnGoLogin.setOnClickListener(v -> {
-            if (returnToCaller) {
-                startActivity(LoginActivity.newIntent(this, false));
-            } else {
-                startActivity(LoginActivity.newIntent(this, false));
-            }
-            finish();
-        });
     }
 
     private void triggerRegister() {
@@ -113,12 +109,23 @@ public class RegisterActivity extends AppCompatActivity {
             binding.etEmail.setEnabled(!busy);
             binding.etPassword.setEnabled(!busy);
             binding.cbTerms.setEnabled(!busy);
-            binding.btnGoLogin.setEnabled(!busy);
         });
 
-        viewModel.getDisplayNameError().observe(this, err -> binding.tilDisplayName.setError(err));
-        viewModel.getEmailError().observe(this, err -> binding.tilEmail.setError(err));
-        viewModel.getPasswordError().observe(this, err -> binding.tilPassword.setError(err));
+        viewModel.getDisplayNameError().observe(this, err -> {
+            binding.tilDisplayName.setError(err);
+            binding.tvLabelDisplayName.setTextColor(ContextCompat.getColor(
+                    this, err == null ? R.color.on_surface_variant : R.color.error));
+        });
+        viewModel.getEmailError().observe(this, err -> {
+            binding.tilEmail.setError(err);
+            binding.tvLabelEmail.setTextColor(ContextCompat.getColor(
+                    this, err == null ? R.color.on_surface_variant : R.color.error));
+        });
+        viewModel.getPasswordError().observe(this, err -> {
+            binding.tilPassword.setError(err);
+            binding.tvLabelPassword.setTextColor(ContextCompat.getColor(
+                    this, err == null ? R.color.on_surface_variant : R.color.error));
+        });
         viewModel.getTermsError().observe(this, err -> {
             if (err == null || err.isEmpty()) {
                 binding.tvTermsError.setVisibility(View.GONE);

@@ -20,15 +20,17 @@ import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper.PermissionKind;
 import vn.edu.usth.hanoilens.viewmodel.AuthViewModel;
 
 /**
- * P42 Privacy Settings screen (UI_DESIGN §11.4 F / T54).
+ * P42 Privacy Settings screen (Figma v3 2120:1676 / UI_DESIGN §11.4 F).
  *
  * <p>Controls 5-level {@code defaultLocationPrecision} ({@code NONE | DESTINATION | DISTRICT | APPROXIMATE | EXACT}),
- * {@code autoJourneyAlbum} toggle persisted via {@code PATCH /v1/me}, and system Location/Camera
- * permission rationales (P44) + "Mở cài đặt".
+ * {@code autoJourneyAlbum} toggle auto-persisted via {@code PATCH /v1/me}, and system Location/Camera
+ * permission statuses with StatusPill ("Sẵn sàng") or "Mở cài đặt".
  */
 public class PrivacyFragment extends BaseFragment<FragmentPrivacyBinding> {
 
     private AuthViewModel viewModel;
+    private String selectedPrecision = "DESTINATION";
+    private boolean suppressCallbacks = false;
 
     private final ActivityResultLauncher<String> permissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted ->
@@ -48,26 +50,11 @@ public class PrivacyFragment extends BaseFragment<FragmentPrivacyBinding> {
         getBinding().includePrivacyTopBar.getRoot().setTitle(R.string.privacy_title);
         getBinding().includePrivacyTopBar.getRoot().setNavigationOnClickListener(v ->
                 NavHostFragment.findNavController(this).popBackStack());
+        getBinding().includePrivacyBanner.tvPrivacyBannerText.setText(R.string.privacy_architecture_banner);
 
-        getBinding().btnPrivacySave.setOnClickListener(v -> savePreferences());
-
-        getBinding().btnPermLocationRequest.setOnClickListener(v ->
-                PermissionRationaleHelper.showRationale(
-                        requireActivity(),
-                        PermissionKind.LOCATION_FOREGROUND,
-                        perm -> permissionLauncher.launch(perm)));
-
-        getBinding().btnPermOpenSettings.setOnClickListener(v ->
-                PermissionRationaleHelper.openAppSettings(requireContext()));
-
-        getBinding().btnPermCameraRequest.setOnClickListener(v ->
-                PermissionRationaleHelper.showRationale(
-                        requireActivity(),
-                        PermissionKind.CAMERA,
-                        perm -> permissionLauncher.launch(perm)));
-
-        getBinding().btnPermCameraSettings.setOnClickListener(v ->
-                PermissionRationaleHelper.openAppSettings(requireContext()));
+        setupPrecisionRows();
+        setupSwitch();
+        setupPermissionActions();
 
         observeViewModel();
         if (viewModel.hasSession()) {
@@ -81,12 +68,64 @@ public class PrivacyFragment extends BaseFragment<FragmentPrivacyBinding> {
         refreshSystemPermissionStatuses();
     }
 
+    private void setupPrecisionRows() {
+        getBinding().rowPrecNone.setOnClickListener(v -> selectPrecision("NONE", true));
+        getBinding().rowPrecDestination.setOnClickListener(v -> selectPrecision("DESTINATION", true));
+        getBinding().rowPrecDistrict.setOnClickListener(v -> selectPrecision("DISTRICT", true));
+        getBinding().rowPrecApproximate.setOnClickListener(v -> selectPrecision("APPROXIMATE", true));
+        getBinding().rowPrecExact.setOnClickListener(v -> selectPrecision("EXACT", true));
+    }
+
+    private void setupSwitch() {
+        getBinding().switchAutoJourneyAlbum.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (suppressCallbacks) return;
+            savePreferences();
+        });
+    }
+
+    private void setupPermissionActions() {
+        getBinding().btnPermLocationAction.setOnClickListener(v -> {
+            if (PermissionRationaleHelper.isPermanentlyDenied(
+                    requireActivity(), PermissionKind.LOCATION_FOREGROUND)) {
+                PermissionRationaleHelper.openAppSettings(requireContext());
+            } else {
+                PermissionRationaleHelper.showRationale(
+                        requireActivity(),
+                        PermissionKind.LOCATION_FOREGROUND,
+                        perm -> permissionLauncher.launch(perm));
+            }
+        });
+
+        getBinding().btnPermCameraAction.setOnClickListener(v -> {
+            if (PermissionRationaleHelper.isPermanentlyDenied(
+                    requireActivity(), PermissionKind.CAMERA)) {
+                PermissionRationaleHelper.openAppSettings(requireContext());
+            } else {
+                PermissionRationaleHelper.showRationale(
+                        requireActivity(),
+                        PermissionKind.CAMERA,
+                        perm -> permissionLauncher.launch(perm));
+            }
+        });
+    }
+
+    private void selectPrecision(@NonNull String precision, boolean triggerSave) {
+        selectedPrecision = precision;
+        getBinding().rbPrecNone.setChecked("NONE".equals(precision));
+        getBinding().rbPrecDestination.setChecked("DESTINATION".equals(precision));
+        getBinding().rbPrecDistrict.setChecked("DISTRICT".equals(precision));
+        getBinding().rbPrecApproximate.setChecked("APPROXIMATE".equals(precision));
+        getBinding().rbPrecExact.setChecked("EXACT".equals(precision));
+        if (triggerSave && !suppressCallbacks) {
+            savePreferences();
+        }
+    }
+
     private void observeViewModel() {
         viewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
             if (getView() == null) return;
             boolean busy = Boolean.TRUE.equals(loading);
             getBinding().progressPrivacy.setVisibility(busy ? View.VISIBLE : View.GONE);
-            getBinding().btnPrivacySave.setEnabled(!busy && viewModel.hasSession());
         });
 
         viewModel.getCurrentProfile().observe(getViewLifecycleOwner(), this::bindProfile);
@@ -107,35 +146,23 @@ public class PrivacyFragment extends BaseFragment<FragmentPrivacyBinding> {
 
     private void bindProfile(@Nullable UserProfileDto profile) {
         if (profile == null || getView() == null) return;
+        suppressCallbacks = true;
         String prec = profile.getDefaultLocationPrecision();
-        if ("NONE".equals(prec)) {
-            getBinding().rbPrecNone.setChecked(true);
-        } else if ("DISTRICT".equals(prec)) {
-            getBinding().rbPrecDistrict.setChecked(true);
-        } else if ("APPROXIMATE".equals(prec)) {
-            getBinding().rbPrecApproximate.setChecked(true);
-        } else if ("EXACT".equals(prec)) {
-            getBinding().rbPrecExact.setChecked(true);
-        } else {
-            getBinding().rbPrecDestination.setChecked(true);
+        if (!"NONE".equals(prec) && !"DISTRICT".equals(prec)
+                && !"APPROXIMATE".equals(prec) && !"EXACT".equals(prec)) {
+            prec = "DESTINATION";
         }
+        selectPrecision(prec, false);
         getBinding().switchAutoJourneyAlbum.setChecked(profile.isAutoJourneyAlbum());
+        suppressCallbacks = false;
     }
 
     private void savePreferences() {
-        String selectedPrecision = selectedLocationPrecision();
+        if (!viewModel.hasSession()) {
+            return;
+        }
         boolean autoAlbum = getBinding().switchAutoJourneyAlbum.isChecked();
         viewModel.updateProfilePreferences(null, null, selectedPrecision, autoAlbum);
-    }
-
-    @NonNull
-    private String selectedLocationPrecision() {
-        int checkedId = getBinding().rgLocationPrecision.getCheckedRadioButtonId();
-        if (checkedId == R.id.rb_prec_none) return "NONE";
-        if (checkedId == R.id.rb_prec_district) return "DISTRICT";
-        if (checkedId == R.id.rb_prec_approximate) return "APPROXIMATE";
-        if (checkedId == R.id.rb_prec_exact) return "EXACT";
-        return "DESTINATION";
     }
 
     private void refreshSystemPermissionStatuses() {
@@ -143,13 +170,15 @@ public class PrivacyFragment extends BaseFragment<FragmentPrivacyBinding> {
         boolean locGranted = PermissionRationaleHelper.isGranted(
                 requireContext(), PermissionKind.LOCATION_FOREGROUND);
         getBinding().tvPermLocationStatus.setText(locGranted
-                ? R.string.privacy_perm_granted : R.string.privacy_perm_denied);
-        getBinding().btnPermLocationRequest.setVisibility(locGranted ? View.GONE : View.VISIBLE);
+                ? R.string.privacy_perm_location_granted : R.string.privacy_perm_denied);
+        getBinding().pillPermLocationReady.setVisibility(locGranted ? View.VISIBLE : View.GONE);
+        getBinding().btnPermLocationAction.setVisibility(locGranted ? View.GONE : View.VISIBLE);
 
         boolean camGranted = PermissionRationaleHelper.isGranted(
                 requireContext(), PermissionKind.CAMERA);
         getBinding().tvPermCameraStatus.setText(camGranted
                 ? R.string.privacy_perm_granted : R.string.privacy_perm_denied);
-        getBinding().btnPermCameraRequest.setVisibility(camGranted ? View.GONE : View.VISIBLE);
+        getBinding().pillPermCameraReady.setVisibility(camGranted ? View.VISIBLE : View.GONE);
+        getBinding().btnPermCameraAction.setVisibility(camGranted ? View.GONE : View.VISIBLE);
     }
 }
