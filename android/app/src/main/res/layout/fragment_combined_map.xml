@@ -19,17 +19,19 @@
             android:id="@+id/et_map_search"
             android:layout_width="match_parent"
             android:layout_height="52dp"
-            android:background="@drawable/bg_map_cover"
+            android:background="@drawable/bg_map_search"
             android:drawableStart="@drawable/ic_search"
             android:drawablePadding="12dp"
             android:elevation="4dp"
             android:hint="@string/map_search_hint"
+            android:textColorHint="@color/map_ink_soft"
+            android:drawableTint="@color/map_ink_soft"
             android:imeOptions="actionSearch"
             android:importantForAutofill="no"
             android:inputType="text"
             android:paddingStart="16dp"
             android:paddingEnd="16dp"
-            android:textColor="@color/on_surface" />
+            android:textColor="@color/map_ink" />
 
         <com.google.android.material.chip.ChipGroup
             android:layout_width="wrap_content"
@@ -43,7 +45,9 @@
                 android:layout_height="wrap_content"
                 android:checked="true"
                 android:text="@string/map_filter_heritage"
-                app:chipBackgroundColor="@color/secondary_container" />
+                android:textColor="@color/map_on_accent"
+                app:checkedIconTint="@color/map_on_accent"
+                app:chipBackgroundColor="@color/map_accent" />
 
             <com.google.android.material.chip.Chip
                 android:id="@+id/chip_map_events"
@@ -52,9 +56,39 @@
                 android:layout_height="wrap_content"
                 android:checked="true"
                 android:text="@string/nav_events"
-                app:chipBackgroundColor="@color/secondary_container" />
+                android:textColor="@color/map_on_accent"
+                app:checkedIconTint="@color/map_on_accent"
+                app:chipBackgroundColor="@color/map_accent" />
         </com.google.android.material.chip.ChipGroup>
+
+        <com.google.android.material.card.MaterialCardView
+            android:id="@+id/card_map_results"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:visibility="gone"
+            app:cardBackgroundColor="@color/map_paper"
+            app:cardCornerRadius="16dp">
+
+            <LinearLayout
+                android:id="@+id/layout_map_results"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical" />
+        </com.google.android.material.card.MaterialCardView>
     </LinearLayout>
+
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fab_map_my_location"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="16dp"
+        android:layout_marginBottom="136dp"
+        android:contentDescription="@string/map_my_location"
+        android:src="@drawable/ic_my_location"
+        app:backgroundTint="@color/map_accent"
+        app:tint="@color/map_on_accent" />
 
     <!-- Selected place; sits above the floating bottom navigation. -->
     <com.google.android.material.card.MaterialCardView
@@ -66,7 +100,7 @@
         android:layout_marginEnd="16dp"
         android:layout_marginBottom="104dp"
         android:visibility="gone"
-        app:cardBackgroundColor="@color/surface"
+        app:cardBackgroundColor="@color/map_paper"
         app:cardCornerRadius="24dp"
         app:cardElevation="8dp">
 
@@ -87,7 +121,7 @@
                     android:layout_width="72dp"
                     android:layout_height="72dp"
                     android:layout_marginEnd="12dp"
-                    android:background="@color/surface_container_highest"
+                    android:background="@color/map_accent"
                     android:importantForAccessibility="no"
                     android:scaleType="centerCrop" />
 
@@ -102,14 +136,14 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textAppearance="?attr/textAppearanceTitleMedium"
-                        android:textColor="@color/on_surface" />
+                        android:textColor="@color/map_ink" />
 
                     <TextView
                         android:id="@+id/tv_map_place_meta"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:textAppearance="?attr/textAppearanceBodySmall"
-                        android:textColor="@color/on_surface_variant" />
+                        android:textColor="@color/map_ink_soft" />
                 </LinearLayout>
             </LinearLayout>
 
@@ -118,9 +152,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="12dp"
-                android:backgroundTint="@color/secondary_container"
+                android:backgroundTint="@color/map_accent"
                 android:text="@string/map_view_detail"
-                android:textColor="@color/on_secondary_container" />
+                android:textColor="@color/map_on_accent" />
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 </FrameLayout>
