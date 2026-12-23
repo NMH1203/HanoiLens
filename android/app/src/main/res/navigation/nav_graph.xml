@@ -50,6 +50,9 @@
         <action
             android:id="@+id/action_heritage_preview_to_ai_chat"
             app:destination="@id/nav_ai_chat" />
+        <action
+            android:id="@+id/action_heritage_preview_to_heritage_explore"
+            app:destination="@id/nav_heritage_explore" />
     </fragment>
 
     <!-- P17 Đã mở khóa di sản: opened automatically after an arrival check returns INSIDE -->

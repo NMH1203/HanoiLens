@@ -65,6 +65,9 @@
 
     <string name="preview_ask_ai">Hỏi AI về di sản này</string>
     <string name="preview_directions">Chỉ đường</string>
+    <string name="preview_reopen_directions">Mở lại chỉ đường</string>
+    <string name="preview_open_visit">Mở trang di sản</string>
+    <string name="preview_visit_ended">Đã kết thúc hành trình.</string>
     <string name="preview_directions_unavailable">Không mở được ứng dụng bản đồ.</string>
     <string name="preview_section_history">Lịch sử</string>
     <string name="preview_section_architecture">Kiến trúc</string>
@@ -82,7 +85,9 @@
 
     <!-- Chỉ đường + tự mở khóa (P16/P44/P44b), Đã mở khóa di sản (P17) -->
     <string name="tracking_banner_message">Đang theo dõi để tự mở khóa khi bạn tới %1$s</string>
-    <string name="tracking_stop">Dừng theo dõi</string>
+    <string name="tracking_stop">Kết thúc hành trình</string>
+    <string name="tracking_stop_title">Kết thúc chỉ đường?</string>
+    <string name="tracking_stop_message">Dừng theo dõi điểm đến. Hanoi Lens sẽ không tự mở khóa khi bạn tới nơi.</string>
     <string name="tracking_simulate">Giả lập đi tới nơi (debug)</string>
     <string name="permission_location_title">Cho phép dùng vị trí</string>
     <string name="permission_location_body">Hanoi Lens dùng vị trí để tự mở khóa di sản khi bạn tới nơi. Lộ trình của bạn không được lưu.</string>
@@ -151,7 +156,4 @@
     <!-- [Duy] -->
 
     <!-- [Tiệp] -->
-    <string name="map_search_hint">Tìm trên bản đồ</string>
-    <string name="map_filter_heritage">Di sản</string>
-    <string name="map_view_detail">Xem chi tiết</string>
 </resources>

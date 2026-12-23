@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heritage_explore_tab_info">Info</string>
+    <string name="heritage_explore_tab_map">Map</string>
+    <string name="heritage_explore_tab_camera">Camera</string>
+    <string name="heritage_explore_tab_landmarks">Places</string>
+    <string name="heritage_explore_tab_ai">Ask AI</string>
+    <string name="heritage_explore_ai_soon">The AI assistant for heritage sites will arrive in the next update.</string>
+    <string name="visit_flow_loading">Loading visit…</string>
+    <string name="visit_flow_load_error">Couldn\'t load the visit. Please try again.</string>
+    <string name="visit_flow_action_error">That didn\'t work. Please try again.</string>
+    <string name="visit_flow_state_changed">The visit changed elsewhere. Refreshed.</string>
+    <string name="visit_flow_pause">Pause</string>
+    <string name="visit_flow_finish">End journey</string>
+    <string name="visit_flow_cancel">Cancel</string>
+    <string name="visit_flow_pause_title">Pause this visit?</string>
+    <string name="visit_flow_pause_message">Your progress is saved; continue from the home page.</string>
+    <string name="visit_flow_finish_title">End this visit?</string>
+    <string name="visit_flow_finish_message">The visit will end and can\'t be resumed.</string>
+    <string name="visit_flow_unlocked_progress">%1$d/%2$d landmarks unlocked</string>
+    <string name="visit_flow_landmarks_empty">This site has no landmarks yet.</string>
+    <string name="visit_flow_landmark_locked">Photograph and recognize to unlock</string>
+    <string name="visit_flow_landmark_unlocked">Unlocked</string>
+</resources>

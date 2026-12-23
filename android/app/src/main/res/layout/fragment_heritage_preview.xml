@@ -251,9 +251,20 @@
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_preview_directions"
             style="@style/Widget.HanoiLens.Button"
-            android:layout_width="match_parent"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:enabled="false"
             android:text="@string/preview_directions" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_preview_finish_visit"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:layout_weight="1"
+            android:text="@string/visit_flow_finish"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

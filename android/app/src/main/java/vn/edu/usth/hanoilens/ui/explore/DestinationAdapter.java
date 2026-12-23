@@ -8,6 +8,7 @@ import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.ListAdapter;
 import androidx.recyclerview.widget.RecyclerView;
 import com.bumptech.glide.Glide;
+import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.local.DestinationEntity;
 import vn.edu.usth.hanoilens.databinding.ItemDestinationCardBinding;
 import vn.edu.usth.hanoilens.util.HeritageLabels;
@@ -77,8 +78,13 @@ public class DestinationAdapter extends ListAdapter<DestinationEntity, Destinati
             binding.tvDestinationMeta.setText(HeritageLabels.districtAndArea(
                     context, destination.getDistrict(), destination.getArea()));
             binding.tvDestinationSummary.setText(destination.getSummary());
+            // One drawable for "loading", "failed" and "no cover yet" (a null url selects fallback), so a card
+            // never shows a bare grey box.
             Glide.with(binding.ivDestinationCover)
                     .load(destination.getCoverImageUrl())
+                    .placeholder(R.drawable.bg_cover_placeholder)
+                    .error(R.drawable.bg_cover_placeholder)
+                    .fallback(R.drawable.bg_cover_placeholder)
                     .centerCrop()
                     .into(binding.ivDestinationCover);
             binding.cardDestination.setOnClickListener(v -> listener.onDestinationClick(destination));

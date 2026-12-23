@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sys_loading_default">Loading content…</string>
+    <string name="sys_loading_slow_hint">Still loading… the network seems slow.</string>
+    <string name="sys_action_cancel">Cancel</string>
+    <string name="sys_offline_title">No network connection</string>
+    <string name="sys_offline_body">Check your Wi-Fi or mobile data and try again.</string>
+    <string name="sys_offline_open_journal">Open saved Journal</string>
+    <string name="sys_error_500_title">Something went wrong on our side</string>
+    <string name="sys_error_500_body">The system is having a temporary problem. Please try again in a few minutes.</string>
+    <string name="sys_error_request_id_format">Error reference: %1$s</string>
+    <string name="sys_error_copy_id">Copy error code</string>
+    <string name="sys_error_copied_toast">Error code copied to the clipboard.</string>
+    <string name="sys_maintenance_title">Under maintenance</string>
+    <string name="sys_maintenance_body_minutes">The system is under maintenance. Please come back in %1$d minutes.</string>
+    <string name="sys_maintenance_retry_countdown">Try again (%1$ds)</string>
+    <string name="sys_rate_limit_general">You\'re going a bit fast. Try again in %1$d seconds.</string>
+    <string name="sys_forbidden_403_title">You don\'t have permission to view this</string>
+    <string name="sys_forbidden_403_body">This content needs different access.</string>
+    <string name="sys_action_go_home">Go to home</string>
+    <string name="sys_not_found_404_title">Content not found</string>
+    <string name="sys_not_found_404_body">This content may have been deleted or is no longer available.</string>
+    <string name="sys_session_expired_title">Your session has expired</string>
+    <string name="sys_session_expired_body">Sign in again to continue. Photos not yet uploaded are kept on this device.</string>
+    <string name="sys_session_expired_relogin">Sign in again</string>
+    <string name="sys_upload_queued_offline">Photo saved on this device and will upload when you have a connection.</string>
+    <string name="sys_upload_error_too_large">Photo too large (25 MB max).</string>
+    <string name="sys_upload_error_unsupported_type">Only JPEG or PNG photos are supported.</string>
+    <string name="sys_theme_system">Follow system</string>
+    <string name="sys_theme_light">Light (Paper)</string>
+    <string name="sys_theme_dark">Dark</string>
+</resources>

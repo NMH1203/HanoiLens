@@ -5,10 +5,12 @@ import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.databinding.ViewTrackingBannerBinding;
 import vn.edu.usth.hanoilens.location.GeofenceManager;
 import vn.edu.usth.hanoilens.location.LocationSimulator;
+import vn.edu.usth.hanoilens.location.TrackingTarget;
 
 /**
  * Binds the "Đang theo dõi để tự mở khóa khi bạn tới {di sản}" banner (UI_DESIGN P16) to the watched heritage.
@@ -39,8 +41,18 @@ final class TrackingBannerController {
         });
 
         banner.btnTrackingStop.setOnClickListener(v -> {
-            LocationSimulator.getInstance(context).stop();
-            manager.stop();
+            TrackingTarget target = manager.getActive();
+            if (target == null) return;
+            new MaterialAlertDialogBuilder(fragment.requireContext())
+                    .setTitle(R.string.tracking_stop_title)
+                    .setMessage(R.string.tracking_stop_message)
+                    .setPositiveButton(R.string.tracking_stop, (dialog, which) -> {
+                        if (manager.getActive() != target) return;
+                        LocationSimulator.getInstance(context).stop();
+                        manager.stop();
+                    })
+                    .setNegativeButton(R.string.visit_flow_cancel, null)
+                    .show();
         });
 
         boolean simulatorAvailable = LocationSimulator.isAvailable(context);
