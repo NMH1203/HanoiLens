@@ -1,82 +1,105 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="onboarding_splash_tagline">Discover Hanoi heritage through memories and stamps</string>
+    <!-- P01 Splash -->
+    <string name="onboarding_splash_tagline">Hanoi through your lens</string>
     <string name="onboarding_splash_checking">Checking your session…</string>
-    <string name="onboarding_stamp_postmark">HERITAGE POSTMARK · HANOI</string>
-    <string name="onboarding_stamp_artwork_caption">LONG BIEN BRIDGE · 1902</string>
-    <string name="onboarding_welcome_title">Keep Hanoi, one heritage stamp at a time</string>
-    <string name="onboarding_welcome_body">Explore a thousand years of Thang Long history, unlock stamps automatically as you visit, and keep your own private photo journal.</string>
+
+    <!-- P02 Welcome — Stamp Edition -->
+    <string name="onboarding_stamp_title">Long Bien Bridge</string>
+    <string name="onboarding_stamp_subtitle">Hanoi Stamp · 1902</string>
+    <string name="onboarding_stamp_postmark_city">HANOI</string>
+    <string name="onboarding_stamp_postmark_date">07 · 11 · 2026</string>
+    <string name="onboarding_welcome_title">Every place you visit in Hanoi becomes a stamp.</string>
+    <string name="onboarding_welcome_body">Arrive at a heritage site to auto-unlock it. Photograph landmarks to collect stamps and ask AI about the history where you stand.</string>
     <string name="onboarding_welcome_create_account">Create account</string>
-    <string name="onboarding_welcome_have_account">I already have an account · Sign in</string>
-    <string name="onboarding_welcome_browse_guest">Browse heritage sites first</string>
-    <string name="onboarding_landing_badge">New account ready</string>
-    <string name="onboarding_landing_title_format">Welcome to Hanoi Lens, %1$s!</string>
-    <string name="onboarding_landing_title_default">Welcome to Hanoi Lens!</string>
-    <string name="onboarding_landing_how_title">4 steps to enjoy Hanoi Lens</string>
-    <string name="onboarding_step_1_title">1. Preview a site before you go</string>
-    <string name="onboarding_step_1_body">Read the architectural stories and ask the history RAG assistant about each Hanoi heritage site.</string>
-    <string name="onboarding_step_2_title">2. Arrive and unlock automatically</string>
-    <string name="onboarding_step_2_body">The app checks your area instantly to stamp a heritage site without tracking your route.</string>
-    <string name="onboarding_step_3_title">3. Photograph &amp; recognize landmarks</string>
-    <string name="onboarding_step_3_body">Photograph notable buildings in a heritage site to unlock deeper material.</string>
-    <string name="onboarding_step_4_title">4. Collect stamps &amp; Journal</string>
-    <string name="onboarding_step_4_body">Memories are gathered automatically into your stamp book and personal journey album.</string>
-    <string name="onboarding_passport_title">Your Hanoi stamp book is waiting for its first stamp</string>
-    <string name="onboarding_landing_privacy_banner">Privacy promise: no route history, and exact coordinates are deleted right after the check.</string>
+    <string name="onboarding_welcome_have_account">I already have an account</string>
+
+    <!-- P05 Post-registration Landing — Stamp Edition -->
+    <string name="onboarding_stamp_small_label">Long Bien</string>
+    <string name="onboarding_landing_badge">Your account is ready</string>
+    <string name="onboarding_landing_title_format">Your first stamp is waiting for %1$s at the nearest heritage site.</string>
+    <string name="onboarding_landing_title_default">Your first stamp is waiting at the nearest heritage site.</string>
+    <string name="onboarding_landing_how_title">How a journey works</string>
+    <string name="onboarding_step_1_title">Choose a heritage site</string>
+    <string name="onboarding_step_1_body">Read its history and ask AI before you go.</string>
+    <string name="onboarding_step_2_title">Arrive on site</string>
+    <string name="onboarding_step_2_body">The app checks location in the background, auto-unlocks the site, and gives you a heritage stamp.</string>
+    <string name="onboarding_step_3_title">Photograph landmarks</string>
+    <string name="onboarding_step_3_body">Recognized photos unlock the landmark and earn you another stamp.</string>
+    <string name="onboarding_step_4_title">Look back</string>
+    <string name="onboarding_step_4_body">Photos are saved to your Journal. Finish your visit to view your stamp collection.</string>
+    <string name="onboarding_passport_heading">Your stamp book</string>
+    <string name="onboarding_passport_slot_1">Hoan Kiem</string>
+    <string name="onboarding_passport_slot_2">Imperial Citadel</string>
+    <string name="onboarding_passport_slot_3">Old Quarter</string>
+    <string name="onboarding_passport_empty_note">You have no stamps yet. Every heritage site and landmark has its own stamp.</string>
+    <string name="onboarding_landing_privacy_banner">Hanoi Lens does not store your travel route. Exported photos have GPS metadata stripped.</string>
     <string name="onboarding_landing_explore_cta">Explore Hanoi</string>
-    <string name="onboarding_landing_list_cta">See heritage list</string>
-    <string name="profile_stat_heritages">Sites unlocked</string>
-    <string name="profile_stat_landmarks">Landmarks</string>
-    <string name="profile_stat_stamps">Stamps collected</string>
-    <string name="profile_stat_queue">Photos queued</string>
-    <string name="profile_menu_section">Account &amp; App</string>
+    <string name="onboarding_landing_list_cta">Browse sites</string>
+
+    <!-- P41 Profile Full -->
+    <string name="profile_stat_heritages">sites</string>
+    <string name="profile_stat_landmarks">landmarks</string>
+    <string name="profile_stat_stamps">stamps</string>
+    <string name="profile_stat_photos">photos</string>
     <string name="profile_menu_stamps">Stamp collection</string>
-    <string name="profile_menu_stamps_sub">See a summary of your heritage and landmark stamps</string>
+    <string name="profile_menu_stamps_sub_format">%1$d stamps · %2$d sites</string>
     <string name="profile_menu_privacy">Privacy</string>
-    <string name="profile_menu_privacy_sub">Default location precision, automatic album and system permissions</string>
+    <string name="profile_menu_privacy_sub">Location precision, auto albums</string>
     <string name="profile_menu_settings">Settings</string>
-    <string name="profile_menu_settings_sub">Dark mode, language, notifications and version</string>
-    <string name="profile_stamps_dialog_body">You\'ve unlocked %1$d heritage sites, %2$d landmarks and collected %3$d Hanoi stamps in total.</string>
+    <string name="profile_menu_settings_sub">Language, appearance, notifications</string>
+    <string name="profile_stamps_dialog_body">You have unlocked %1$d heritage sites, %2$d landmarks, and collected %3$d Hanoi stamps in total.</string>
+
+    <!-- P42 Privacy -->
     <string name="privacy_title">Privacy</string>
-    <string name="privacy_architecture_banner">Hanoi Lens doesn\'t track your route. The coordinates used for the arrival check are processed instantly in memory and deleted right after the heritage site unlocks.</string>
-    <string name="privacy_precision_heading">Default location precision on memories</string>
-    <string name="privacy_precision_sub">Applies to new visits and photos (albums are always capped at District level).</string>
-    <string name="privacy_prec_none">Hide location (NONE) — no place tag</string>
-    <string name="privacy_prec_destination">Heritage name (DESTINATION) — recommended default</string>
-    <string name="privacy_prec_district">District (DISTRICT) — e.g. Dong Da, Hoan Kiem</string>
-    <string name="privacy_prec_approximate">Nearby area (APPROXIMATE)</string>
-    <string name="privacy_prec_exact">Detailed location (EXACT)</string>
-    <string name="privacy_auto_album_title">Create journey albums automatically</string>
-    <string name="privacy_auto_album_sub">Automatically group photos into a memory album whenever a heritage visit ends</string>
-    <string name="privacy_save_cta">Save privacy settings</string>
-    <string name="privacy_saved_toast">Privacy settings saved to your profile.</string>
-    <string name="privacy_permissions_heading">System permissions</string>
-    <string name="privacy_perm_location_label">Location permission (unlock heritage sites)</string>
-    <string name="privacy_perm_camera_label">Camera permission (photograph &amp; recognize landmarks)</string>
-    <string name="privacy_perm_granted">Status: Granted</string>
-    <string name="privacy_perm_denied">Status: Not granted</string>
-    <string name="privacy_perm_request">Request permission</string>
+    <string name="privacy_architecture_banner">The app does not store routes. Exact coordinates are deleted immediately after arrival verification.</string>
+    <string name="privacy_precision_heading">Default location on photos</string>
+    <string name="privacy_prec_none_title">Do not show</string>
+    <string name="privacy_prec_none_sub">NONE</string>
+    <string name="privacy_prec_destination_title">Heritage name</string>
+    <string name="privacy_prec_destination_sub">DESTINATION · recommended</string>
+    <string name="privacy_prec_district_title">District</string>
+    <string name="privacy_prec_district_sub">DISTRICT</string>
+    <string name="privacy_prec_approximate_title">Approximate coordinates</string>
+    <string name="privacy_prec_approximate_sub">APPROXIMATE</string>
+    <string name="privacy_prec_exact_title">Exact coordinates</string>
+    <string name="privacy_prec_exact_sub">EXACT · only when you choose</string>
+    <string name="privacy_auto_album_title">Auto-create album when visit ends</string>
+    <string name="privacy_saved_toast">Privacy preferences saved to your profile.</string>
+    <string name="privacy_permissions_heading">Device permissions</string>
+    <string name="privacy_perm_location_label">Location</string>
+    <string name="privacy_perm_location_granted">Allowed · precise</string>
+    <string name="privacy_perm_camera_label">Camera</string>
+    <string name="privacy_perm_granted">Allowed</string>
+    <string name="privacy_perm_denied">Not allowed</string>
+    <string name="privacy_perm_ready_pill">Ready</string>
+
+    <!-- P43 Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_theme_heading">Appearance</string>
     <string name="settings_language_heading">Language</string>
-    <string name="settings_lang_vi">Tiếng Việt (vi-VN)</string>
-    <string name="settings_lang_en">English (en-US)</string>
-    <string name="settings_lang_saved">Language updated.</string>
+    <string name="settings_lang_vi">Tiếng Việt</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_saved">Language preference updated.</string>
+    <string name="settings_theme_heading">Appearance</string>
+    <string name="settings_theme_system_sub">Follow system (Light / Dark)</string>
     <string name="settings_notifications_heading">Notifications</string>
-    <string name="settings_notifications_toggle">Notify me when a heritage site unlocks automatically</string>
-    <string name="settings_about_heading">About the app</string>
-    <string name="settings_version_format">Hanoi Lens version %1$s</string>
-    <string name="settings_policy_note">Follows the Privacy-by-Design approach (ADR 011 / ADR 013).</string>
-    <string name="settings_debug_heading">Location test tools (Debug build only)</string>
-    <string name="settings_debug_body">Simulates a 12-step walk into the heritage area you tapped Directions for, so you can test automatic unlock at your desk.</string>
-    <string name="settings_debug_start">Start simulated walk to the site</string>
-    <string name="settings_debug_stop">Stop location simulation</string>
-    <string name="settings_debug_no_target">No heritage site is being tracked. Tap Directions on a site first.</string>
-    <string name="settings_debug_started">Playing the simulated route into the heritage area…</string>
-    <string name="perm_camera_title">Allow camera access</string>
-    <string name="perm_camera_body">Hanoi Lens needs the Camera permission so you can take memory photos during your visit and recognize landmarks to unlock stamps. GPS is removed from photos on export.</string>
-    <string name="perm_storage_title">Allow saving photos to your device</string>
-    <string name="perm_storage_body">Storage permission is needed to save the memory photo (with GPS coordinates fully removed) to your device gallery.</string>
+    <string name="settings_notifications_sub">Notify when a heritage site unlocks</string>
+    <string name="settings_terms_title">Terms and Privacy Policy</string>
+    <string name="settings_terms_dialog_body">Hanoi Lens follows Privacy-by-Design (ADR 011 / ADR 013): no movement routes are stored, exact coordinates are discarded immediately after arrival checks, and GPS EXIF metadata is stripped before export.</string>
+    <string name="settings_version_heading">Version</string>
+    <string name="settings_version_format">%1$s (MVP)</string>
+    <string name="settings_debug_badge">Debug build only</string>
+    <string name="settings_debug_heading">Location simulator (testing)</string>
+    <string name="settings_debug_sub">Place virtual location inside Temple of Literature</string>
+    <string name="settings_debug_no_target">No heritage site is being monitored. Tap Directions on a site first.</string>
+    <string name="settings_debug_started">Simulating arrival toward the heritage site…</string>
+    <string name="settings_debug_stopped">Location simulator stopped.</string>
+
+    <!-- P44 Additional Permission Rationales -->
+    <string name="perm_camera_title">Allow Camera access</string>
+    <string name="perm_camera_body">Hanoi Lens needs Camera access to take photos during your visit and recognize landmarks for stamps. GPS is stripped on export.</string>
+    <string name="perm_storage_title">Allow saving photos</string>
+    <string name="perm_storage_body">Storage permission is needed to save memory photos (with GPS metadata removed) to your gallery.</string>
     <string name="perm_notifications_title">Allow notifications</string>
-    <string name="perm_notifications_body">Hanoi Lens only notifies you when you reach a heritage area to collect a new stamp — no promotional notifications.</string>
+    <string name="perm_notifications_body">Hanoi Lens only notifies you when you arrive at a heritage site to unlock a stamp — never ads.</string>
 </resources>

@@ -1,41 +1,46 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- P03 Login -->
-    <string name="auth_login_title">Đăng nhập</string>
-    <string name="auth_login_subtitle">Đăng nhập để lưu bộ sưu tập tem di sản, ảnh hành trình và trò chuyện lịch sử cùng Hanoi Lens.</string>
+    <!-- P03 Login (Figma v3 2111:3) -->
+    <string name="auth_login_title">Chào mừng trở lại</string>
+    <string name="auth_login_subtitle">Đăng nhập để tiếp tục hành trình và bộ sưu tập tem của bạn.</string>
     <string name="auth_email_label">Email</string>
-    <string name="auth_email_hint">ban@example.com</string>
+    <string name="auth_email_hint">ban@vidu.com</string>
+    <string name="auth_email_helper">Dùng email bạn đăng ký.</string>
     <string name="auth_password_label">Mật khẩu</string>
+    <string name="auth_password_hint">••••••••••••</string>
+    <string name="auth_password_login_helper">Ít nhất 10 ký tự.</string>
     <string name="auth_login_action">Đăng nhập</string>
     <string name="auth_login_to_register">Chưa có tài khoản? Tạo tài khoản</string>
+    <string name="auth_login_privacy_note">Hành trình, ảnh và tem của bạn luôn ở chế độ riêng tư.</string>
 
-    <!-- P04 Register -->
+    <!-- P04 Register (Figma v3 2117:946) -->
     <string name="auth_register_title">Tạo tài khoản</string>
     <string name="auth_register_subtitle">Tạo không gian lưu giữ kỷ niệm Hà Nội riêng tư — không theo dõi lộ trình của bạn.</string>
     <string name="auth_display_name_label">Tên hiển thị</string>
-    <string name="auth_display_name_hint">Ví dụ: Minh Lê</string>
-    <string name="auth_password_helper">Ít nhất 10 ký tự. Nên kết hợp chữ hoa, chữ thường và số.</string>
-    <string name="auth_terms_checkbox">Tôi đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư của Hanoi Lens</string>
-    <string name="auth_privacy_note">Hanoi Lens chỉ kiểm tra vị trí tức thời để mở khóa di sản và xóa tọa độ ngay sau đó.</string>
+    <string name="auth_display_name_hint">Minh Hoàng</string>
+    <string name="auth_display_name_helper">Tên này chỉ hiện với bạn.</string>
+    <string name="auth_password_helper">Ít nhất 10 ký tự, có chữ và số.</string>
+    <string name="auth_terms_checkbox">Tôi đồng ý Điều khoản và Chính sách riêng tư</string>
+    <string name="auth_privacy_note">Không lưu lộ trình, chỉ lưu di sản bạn đã mở khóa.</string>
     <string name="auth_register_action">Tạo tài khoản</string>
     <string name="auth_register_to_login">Đã có tài khoản? Đăng nhập</string>
 
     <!-- Validation & Error messages (UI_DESIGN §7.3 N4/N5/N8 & §7.4 A3/A4) -->
     <string name="auth_error_invalid_credentials">Email hoặc mật khẩu chưa đúng.</string>
     <string name="auth_error_email_required">Vui lòng nhập địa chỉ email.</string>
-    <string name="auth_error_email_invalid">Địa chỉ email chưa đúng định dạng.</string>
+    <string name="auth_error_email_invalid">Email chưa đúng định dạng.</string>
     <string name="auth_error_password_required">Vui lòng nhập mật khẩu.</string>
     <string name="auth_error_password_short">Mật khẩu cần ít nhất 10 ký tự.</string>
     <string name="auth_error_display_name_required">Vui lòng nhập tên hiển thị.</string>
     <string name="auth_error_display_name_long">Tên hiển thị tối đa 80 ký tự.</string>
-    <string name="auth_error_terms_required">Vui lòng đồng ý Điều khoản và Chính sách quyền riêng tư để tiếp tục.</string>
+    <string name="auth_error_terms_required">Vui lòng đồng ý Điều khoản và Chính sách riêng tư để tiếp tục.</string>
     <string name="auth_error_register_conflict">Không thể tạo tài khoản với thông tin này. Nếu bạn đã có tài khoản, hãy đăng nhập.</string>
     <string name="auth_error_rate_limited_minutes">Thử đăng nhập quá nhiều lần. Thử lại sau %1$d phút.</string>
     <string name="auth_error_rate_limited_seconds">Thử quá nhiều lần liên tiếp. Thử lại sau %1$d giây.</string>
     <string name="auth_error_offline">Cần kết nối mạng để thực hiện thao tác này.</string>
     <string name="auth_error_server">Không kết nối được máy chủ. Hệ thống có thể đang bận, thử lại sau ít phút.</string>
 
-    <!-- Profile Account Section (T12) -->
+    <!-- Profile Account Section (P41) -->
     <string name="profile_guest_title">Chưa đăng nhập</string>
     <string name="profile_guest_body">Đăng nhập hoặc tạo tài khoản để đồng bộ tem di sản, nhật ký ảnh và tùy chọn quyền riêng tư.</string>
     <string name="profile_signed_in_badge">Phiên bảo mật Android Keystore</string>

@@ -6,63 +6,53 @@
     android:background="@color/surface"
     android:gravity="center"
     android:orientation="vertical"
-    android:paddingHorizontal="@dimen/space_7">
+    android:paddingHorizontal="@dimen/screen_margin">
 
+    <!-- Logo (Figma v3 P01 2117:919: 112dp square, radius 28dp, primary fill + white camera icon) -->
     <com.google.android.material.card.MaterialCardView
         android:layout_width="112dp"
         android:layout_height="112dp"
-        app:cardBackgroundColor="@color/primary_container"
-        app:cardCornerRadius="@dimen/radius_lg"
+        app:cardBackgroundColor="@color/primary"
+        app:cardCornerRadius="@dimen/radius_xl"
         app:cardElevation="0dp"
-        app:strokeColor="@color/primary"
-        app:strokeWidth="2dp">
+        app:strokeWidth="0dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:orientation="vertical"
-            android:padding="@dimen/space_3">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="HL"
-                android:textAppearance="?attr/textAppearanceDisplaySmall"
-                android:textColor="@color/on_primary_container" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="HÀ NỘI"
-                android:textAppearance="?attr/textAppearanceLabelSmall"
-                android:textColor="@color/on_primary_container" />
-        </LinearLayout>
+        <ImageView
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/ic_photo_camera"
+            app:tint="@color/on_primary" />
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- Brand title (DisplayL: Noto Serif 34sp SemiBold) -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/space_5"
         android:text="@string/app_name"
-        android:textAppearance="?attr/textAppearanceHeadlineMedium"
+        android:textAppearance="?attr/textAppearanceDisplayMedium"
         android:textColor="@color/on_surface" />
 
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_2"
+        android:layout_marginTop="@dimen/space_5"
         android:gravity="center"
         android:text="@string/onboarding_splash_tagline"
-        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textAppearance="?attr/textAppearanceBodyLarge"
         android:textColor="@color/on_surface_variant" />
 
-    <com.google.android.material.progressindicator.CircularProgressIndicator
+    <!-- Horizontal progress bar (Figma v3 2117:923: 120dp x 4dp) -->
+    <com.google.android.material.progressindicator.LinearProgressIndicator
         android:id="@+id/progress_splash"
-        android:layout_width="wrap_content"
+        android:layout_width="120dp"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_7"
+        android:layout_marginTop="@dimen/space_5"
         android:indeterminate="true"
-        app:indicatorSize="28dp"
-        app:trackThickness="3dp" />
+        app:indicatorColor="@color/primary"
+        app:trackColor="@color/surface_container_highest"
+        app:trackCornerRadius="2dp"
+        app:trackThickness="4dp" />
 </LinearLayout>
