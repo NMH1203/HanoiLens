@@ -109,10 +109,10 @@ class PhotoEditIntegrationTest extends IntegrationTestBase {
         landmarkId = Ids.newId();
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
-                                          status, summary, area, is_featured)
-                VALUES (?, ?, 'Văn Miếu - Quốc Tử Giám', 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
-                        'Temple of Literature.', 'CENTRAL', true)
-                """, destinationId, "vm-t48-" + destinationId);
+                                          status, summary, is_featured)
+                VALUES (?, ?, ?, 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
+                        'Edit test site.', true)
+                """, destinationId, "edt-t48-" + destinationId, "Edit test heritage " + destinationId);
         jdbc.update("""
                 INSERT INTO landmarks (id, destination_id, name, description, is_checkpoint)
                 VALUES (?, ?, 'Khuê Văn Các', 'Pavilion of the Constellation of Literature.', true)

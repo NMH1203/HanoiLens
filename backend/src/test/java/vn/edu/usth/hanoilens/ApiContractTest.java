@@ -416,9 +416,9 @@ class ApiContractTest extends IntegrationTestBase {
         UUID photoId = Ids.newId();
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
-                                          status, summary, area, is_featured)
-                VALUES (?, ?, 'Hoàn Kiếm', 'Hoàn Kiếm', 'CIRCLE', 21.0287, 105.8524, 250, 'PUBLISHED',
-                        'Sword Lake.', 'CENTRAL', true)
+                                          status, summary, is_featured)
+                VALUES (?, ?, 'Contract Edit Heritage', 'Hoàn Kiếm', 'CIRCLE', 21.0287, 105.8524, 250, 'PUBLISHED',
+                        'Sword Lake.', true)
                 """, dstId, "hk-edit-contract-" + dstId);
         jdbc.update("""
                 INSERT INTO landmarks (id, destination_id, name, description, is_checkpoint)

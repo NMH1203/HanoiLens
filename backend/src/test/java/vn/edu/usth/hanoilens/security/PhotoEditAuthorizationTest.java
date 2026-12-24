@@ -101,9 +101,9 @@ class PhotoEditAuthorizationTest extends AuthorizationMatrixTestBase {
         UUID id = Ids.newId();
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
-                                          status, summary, area, is_featured)
+                                          status, summary, is_featured)
                 VALUES (?, ?, ?, 'Hoàn Kiếm', 'CIRCLE', 21.0287, 105.8524, 250, 'PUBLISHED',
-                        'Authz edit heritage.', 'CENTRAL', false)
+                        'Authz edit heritage.', false)
                 """, id, slugPrefix + "-" + id, "Heritage " + slugPrefix);
         return id;
     }

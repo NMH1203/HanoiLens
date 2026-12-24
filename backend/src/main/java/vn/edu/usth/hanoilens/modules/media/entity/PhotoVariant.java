@@ -11,7 +11,7 @@ import org.hibernate.type.SqlTypes;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoEditRequest;
 
 /**
- * Non-destructive derived edit variant of a user's photo (table {@code photo_variants}, V22 / Task T48).
+ * Non-destructive derived edit variant of a user's photo (table {@code photo_variants}, V25 / Task T48).
  */
 @Entity
 @Table(name = "photo_variants")
