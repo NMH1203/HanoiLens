@@ -1,5 +1,6 @@
 package vn.edu.usth.hanoilens.modules.media.dto;
 
+import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonSetter;
@@ -202,6 +203,10 @@ public final class MediaDtos {
             @NotNull @DecimalMin(value = "0.0", inclusive = false) @DecimalMax("1.0") Double width,
             @NotNull @DecimalMin(value = "0.0", inclusive = false) @DecimalMax("1.0") Double height
     ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property: " + name);
+        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = false)
@@ -211,6 +216,10 @@ public final class MediaDtos {
             @DecimalMin("-1.0") @DecimalMax("1.0") Double shadows,
             @DecimalMin("-1.0") @DecimalMax("1.0") Double temperature
     ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property: " + name);
+        }
     }
 
     @JsonIgnoreProperties(ignoreUnknown = false)
@@ -222,6 +231,11 @@ public final class MediaDtos {
             @DecimalMin("-180.0") @DecimalMax("180.0") Double rotationDegrees,
             @Size(max = 40) String text
     ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property: " + name);
+        }
+
         public double effectiveScale() {
             return scale == null ? 1.0 : scale;
         }
@@ -241,6 +255,11 @@ public final class MediaDtos {
             @DecimalMin("0.2") @DecimalMax("3.0") Double scale,
             @DecimalMin("-180.0") @DecimalMax("180.0") Double rotationDegrees
     ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property: " + name);
+        }
+
         public String effectiveColor() {
             return (color == null || color.isBlank()) ? "#FFFFFF" : color;
         }
@@ -263,5 +282,9 @@ public final class MediaDtos {
             @Size(max = 20) List<@NotNull @Valid StickerLayerDto> stickers,
             @Size(max = 5) List<@NotNull @Valid CaptionLayerDto> captions
     ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property: " + name);
+        }
     }
 }
