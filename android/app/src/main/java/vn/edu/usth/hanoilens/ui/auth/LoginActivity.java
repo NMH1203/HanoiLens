@@ -13,8 +13,10 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
 import vn.edu.usth.hanoilens.MainActivity;
+import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.databinding.ActivityLoginBinding;
 import vn.edu.usth.hanoilens.viewmodel.AuthViewModel;
 
@@ -63,10 +65,13 @@ public class LoginActivity extends AppCompatActivity {
 
     private void setupInputs() {
         binding.btnBack.setOnClickListener(v -> finish());
+        binding.includeLoginPrivacy.tvPrivacyBannerText.setText(R.string.auth_login_privacy_note);
 
         TextWatcher clearOnEdit = new SimpleTextWatcher(() -> {
             binding.tilEmail.setError(null);
             binding.tilPassword.setError(null);
+            binding.tvLabelEmail.setTextColor(ContextCompat.getColor(this, R.color.on_surface_variant));
+            binding.tvLabelPassword.setTextColor(ContextCompat.getColor(this, R.color.on_surface_variant));
             binding.cardFormError.setVisibility(View.GONE);
         });
         binding.etEmail.addTextChangedListener(clearOnEdit);
@@ -103,8 +108,16 @@ public class LoginActivity extends AppCompatActivity {
             binding.btnGoRegister.setEnabled(!busy);
         });
 
-        viewModel.getEmailError().observe(this, err -> binding.tilEmail.setError(err));
-        viewModel.getPasswordError().observe(this, err -> binding.tilPassword.setError(err));
+        viewModel.getEmailError().observe(this, err -> {
+            binding.tilEmail.setError(err);
+            binding.tvLabelEmail.setTextColor(ContextCompat.getColor(
+                    this, err == null ? R.color.on_surface_variant : R.color.error));
+        });
+        viewModel.getPasswordError().observe(this, err -> {
+            binding.tilPassword.setError(err);
+            binding.tvLabelPassword.setTextColor(ContextCompat.getColor(
+                    this, err == null ? R.color.on_surface_variant : R.color.error));
+        });
 
         viewModel.getErrorMessage().observe(this, msg -> {
             if (msg == null || msg.isEmpty()) {

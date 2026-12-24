@@ -69,6 +69,78 @@
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
+    <!-- "Tiếp tục chuyến đi" (UI_DESIGN P06 -> P18): only while the user has an ACTIVE or PAUSED visit. -->
+    <com.google.android.material.card.MaterialCardView
+        android:id="@+id/card_explore_resume"
+        style="@style/Widget.HanoiLens.Card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_5"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone"
+        app:cardBackgroundColor="@color/tertiary_container">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/space_4"
+            android:paddingTop="@dimen/space_4"
+            android:paddingEnd="@dimen/space_5"
+            android:paddingBottom="@dimen/space_4">
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.HanoiLens.Card"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                app:cardBackgroundColor="@color/surface_container_highest"
+                app:cardCornerRadius="@dimen/radius_md">
+
+                <ImageView
+                    android:id="@+id/iv_explore_resume_cover"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@null"
+                    android:scaleType="centerCrop" />
+            </com.google.android.material.card.MaterialCardView>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/space_4"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/explore_resume_label"
+                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                    android:textColor="@color/on_tertiary_container" />
+
+                <TextView
+                    android:id="@+id/tv_explore_resume_progress"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textAppearance="?attr/textAppearanceTitleSmall"
+                    android:textColor="@color/on_tertiary_container" />
+            </LinearLayout>
+
+            <ImageView
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:layout_marginStart="@dimen/space_4"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_arrow_forward"
+                app:tint="@color/on_tertiary_container" />
+        </LinearLayout>
+    </com.google.android.material.card.MaterialCardView>
+
         <!-- Upcoming events strip (T30). Hides itself when there is nothing to show. -->
     <androidx.fragment.app.FragmentContainerView
         android:id="@+id/container_events_section"

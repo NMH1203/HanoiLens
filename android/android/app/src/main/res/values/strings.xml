@@ -1,0 +1,146 @@
+<resources>
+    <string name="app_name">Hanoi Lens</string>
+
+    <!-- [Chung / Navigation] -->
+    <string name="nav_explore">Khám phá</string>
+    <string name="nav_map">Bản đồ</string>
+    <string name="nav_camera">Camera</string>
+    <string name="nav_album">Album</string>
+    <string name="nav_profile">Hồ sơ</string>
+    <string name="nav_events">Sự kiện</string>
+    <string name="nav_journal">Nhật ký</string>
+    <string name="nav_selected_accessibility">%1$s, đã chọn</string>
+    <string name="explore_loading">Đang tải địa điểm…</string>
+    <string name="explore_load_error">Không thể làm mới danh sách địa điểm.</string>
+
+    <!-- Explore Hanoi (P06), Search (P07), Heritage list (P08), Heritage preview (P10) -->
+    <string name="explore_home_title">Khám phá Hà Nội</string>
+    <string name="explore_home_subtitle">Chọn một di sản để xem lịch sử và đường đi.</string>
+    <string name="explore_search_hint">Tìm di sản, sự kiện…</string>
+    <!-- P06 card "Tiếp tục chuyến đi" (shown while GET /visits/active returns an ACTIVE or PAUSED visit) -->
+    <string name="explore_resume_label">Tiếp tục chuyến đi</string>
+    <string name="explore_resume_progress">%1$s · %2$d/%3$d công trình</string>
+    <string name="explore_resume_description">Tiếp tục chuyến đi ở %1$s</string>
+    <string name="explore_section_heritage">Di sản nổi bật</string>
+    <string name="explore_view_all">Xem tất cả</string>
+    <string name="explore_empty">Chưa có di sản nào để hiển thị.</string>
+    <string name="action_retry">Thử lại</string>
+    <string name="action_back">Quay lại</string>
+    <string name="state_offline_cached">Bạn đang ngoại tuyến. Đang xem nội dung đã lưu.</string>
+    <string name="state_server_error_title">Không kết nối được máy chủ</string>
+    <string name="state_server_error_body">Hệ thống có thể đang bận. Thử lại sau ít phút.</string>
+
+    <string name="heritage_tag">Di tích</string>
+    <string name="heritage_area_central">Trung tâm</string>
+    <string name="heritage_area_west">Phía Tây</string>
+    <string name="heritage_area_north">Phía Bắc</string>
+    <string name="heritage_area_outskirts">Ngoại thành</string>
+    <string name="heritage_best_time_early_morning">Sáng sớm</string>
+    <string name="heritage_best_time_morning">Buổi sáng</string>
+    <string name="heritage_best_time_afternoon">Buổi chiều</string>
+    <string name="heritage_best_time_evening">Buổi tối</string>
+    <string name="heritage_meta_format">%1$s · %2$s</string>
+    <string name="heritage_minutes_format">Tham quan khoảng %1$d phút</string>
+    <string name="heritage_best_time_format">Nên đi: %1$s</string>
+    <string name="heritage_facts_separator"> · </string>
+
+    <string name="search_field_hint">Tên di sản</string>
+    <string name="search_loading">Đang tìm…</string>
+    <string name="search_idle_title">Tìm di sản ở Hà Nội</string>
+    <string name="search_idle_body">Nhập tên hoặc một phần mô tả, ví dụ "Văn Miếu".</string>
+    <string name="search_empty_title">Không tìm thấy "%1$s"</string>
+    <string name="search_empty_body">Thử tên khác.</string>
+    <string name="search_error_title">Không thể tìm kiếm lúc này</string>
+    <string name="search_error_body">Kiểm tra kết nối rồi thử lại.</string>
+
+    <string name="list_title">Danh sách di sản</string>
+    <string name="list_filter_all">Tất cả</string>
+    <string name="list_empty_title">Không có di sản phù hợp</string>
+    <string name="list_empty_body">Thử chọn khu vực khác.</string>
+    <string name="list_clear_filter">Xóa bộ lọc</string>
+    <string name="list_error_title">Không tải được danh sách</string>
+    <string name="list_error_body">Kiểm tra kết nối rồi thử lại.</string>
+    <string name="list_end">Bạn đã xem hết</string>
+    <string name="list_load_more_error">Không tải thêm được.</string>
+
+    <string name="preview_ask_ai">Hỏi AI về di sản này</string>
+    <string name="preview_directions">Chỉ đường</string>
+    <string name="preview_directions_unavailable">Không mở được ứng dụng bản đồ.</string>
+    <string name="preview_section_history">Lịch sử</string>
+    <string name="preview_section_architecture">Kiến trúc</string>
+    <string name="preview_section_significance">Ý nghĩa</string>
+    <string name="preview_section_landmarks">Công trình trong di sản</string>
+    <string name="preview_landmarks_empty">Chưa có công trình nào được giới thiệu ở đây</string>
+    <string name="preview_landmarks_error">Không tải được công trình.</string>
+    <string name="preview_not_found_title">Di sản này không còn nữa</string>
+    <string name="preview_not_found_body">Có thể di sản đã được gỡ khỏi danh sách.</string>
+    <string name="preview_back_to_explore">Về Khám phá</string>
+
+    <string name="chat_scope_format">Hỏi về %1$s</string>
+    <string name="chat_title">Hỏi AI</string>
+    <string name="chat_placeholder">Trợ lý hỏi đáp lịch sử sẽ có ở bản cập nhật sau. Bạn vẫn có thể đọc lịch sử ở trang di sản.</string>
+
+    <!-- Chỉ đường + tự mở khóa (P16/P44/P44b), Đã mở khóa di sản (P17) -->
+    <string name="tracking_banner_message">Đang theo dõi để tự mở khóa khi bạn tới %1$s</string>
+    <string name="tracking_stop">Kết thúc hành trình</string>
+    <string name="tracking_simulate">Giả lập đi tới nơi (debug)</string>
+    <string name="permission_location_title">Cho phép dùng vị trí</string>
+    <string name="permission_location_body">Hanoi Lens dùng vị trí để tự mở khóa di sản khi bạn tới nơi. Lộ trình của bạn không được lưu.</string>
+    <string name="permission_allow">Cho phép</string>
+    <string name="permission_later">Để sau</string>
+    <string name="permission_open_settings">Mở cài đặt</string>
+    <string name="permission_background_title">Vị trí khi không mở app</string>
+    <string name="permission_background_body">Cho phép vị trí cả khi không mở app — để Hanoi Lens tự mở khóa khi bạn tới nơi, kể cả lúc bạn đang dùng Google Maps. App chỉ canh một vùng quanh di sản trong 3 giờ, không lưu lộ trình của bạn.</string>
+    <string name="permission_background_allow_always">Cho phép mọi lúc</string>
+    <string name="permission_background_while_in_use">Chỉ khi dùng app</string>
+    <string name="directions_permission_denied">Cho phép vị trí để app tự mở khóa khi bạn tới nơi.</string>
+    <string name="directions_gps_off">Bật GPS để app tự mở khóa khi bạn tới nơi.</string>
+    <string name="directions_tracking_failed">Không bật được theo dõi tự động. Bạn vẫn có thể chỉ đường bình thường.</string>
+    <string name="arrival_channel_name">Mở khóa di sản</string>
+    <string name="arrival_notification_title">Đã mở khóa %1$s</string>
+    <string name="arrival_notification_text">Mở Hanoi Lens để xem tem và các công trình.</string>
+    <string name="arrival_active_visit_title">Bạn đang có một chuyến đi khác</string>
+    <string name="arrival_active_visit_body">Kết thúc chuyến đó trước khi mở khóa %1$s.</string>
+    <string name="action_ok">Đã hiểu</string>
+    <string name="unlocked_title_format">Đã mở khóa %1$s</string>
+    <string name="unlocked_new_stamp">Tem di sản mới</string>
+    <string name="unlocked_landmarks_format">%1$d công trình có thể sưu tầm tem</string>
+    <string name="unlocked_privacy_banner">Vị trí chính xác đã bị xóa sau khi kiểm tra</string>
+    <string name="unlocked_explore">Khám phá di sản</string>
+    <string name="unlocked_later">Để sau</string>
+    <string name="unlocked_stamp_description">Tem di sản</string>
+    <string name="camera_optional_recognition_hint">Nhận diện công trình là không bắt buộc</string>
+    <string name="camera_zoom_05x">0.5×</string>
+    <string name="camera_zoom_1x">1×</string>
+    <string name="camera_zoom_2x">2×</string>
+    <string name="camera_shutter_cd">Chụp ảnh</string>
+    <string name="camera_flash_off_cd">Đèn flash đang tắt</string>
+    <string name="camera_flash_on_cd">Đèn flash đang bật</string>
+    <string name="camera_flash_auto_cd">Đèn flash tự động</string>
+    <string name="camera_switch_lens_cd">Đổi camera trước và sau</string>
+    <string name="camera_thumbnail_cd">Ảnh vừa chụp trong chuyến tham quan</string>
+    <string name="camera_recognize_action">Nhận diện</string>
+    <string name="camera_status_capturing">Đang chụp ảnh…</string>
+    <string name="camera_status_uploading">Đang tải ảnh lên…</string>
+    <string name="camera_status_processing">Đang tạo thumbnail…</string>
+    <string name="camera_status_processing_timeout">Đang xử lý nền… Chạm để kiểm tra lại</string>
+    <string name="camera_status_ready">Đã lưu vào nhật ký</string>
+    <string name="camera_status_thumbnail_failed">Không tải được thumbnail. Chạm để tải lại.</string>
+    <string name="camera_status_queued_offline">Đã xếp hàng chờ mạng để tải lên</string>
+    <string name="camera_status_failed">Không thể tải ảnh lên. Chạm chụp để thử lại.</string>
+    <string name="camera_error_too_large">Ảnh vượt quá giới hạn 25 MB.</string>
+    <string name="camera_error_unsupported">Định dạng ảnh không được hỗ trợ.</string>
+    <string name="camera_error_precision_escalation">Mức chia sẻ vị trí vượt quá giới hạn chuyến tham quan.</string>
+    <string name="camera_error_capture">Không thể chụp ảnh. Vui lòng thử lại.</string>
+    <string name="camera_permission_needed_title">Cần quyền máy ảnh</string>
+    <string name="camera_permission_needed_body">Cho phép truy cập máy ảnh để chụp ảnh kỷ niệm tại di sản.</string>
+    <string name="camera_permission_grant_action">Cấp quyền máy ảnh</string>
+    <string name="camera_no_visit_title">Chưa có chuyến tham quan đang mở</string>
+    <string name="camera_no_visit_body">Hãy check-in tại một di sản Hà Nội để chụp và lưu ảnh vào nhật ký hành trình.</string>
+    <string name="camera_no_visit_action">Khám phá di sản</string>
+    <string name="camera_refresh_status">Kiểm tra lại</string>
+
+    <string name="map_search_hint">Tìm trên bản đồ</string>
+    <string name="map_filter_heritage">Di sản</string>
+    <string name="map_view_detail">Xem chi tiết</string>
+</resources>

@@ -44,6 +44,25 @@
         <item name="shapeAppearance">@style/ShapeAppearance.HanoiLens.Large</item>
     </style>
 
+    <!-- TextInputLayout matching Figma v3 Text field (2106:96) -->
+    <style name="Widget.HanoiLens.TextInputLayout" parent="Widget.Material3.TextInputLayout.OutlinedBox">
+        <item name="boxBackgroundColor">@color/surface_container_lowest</item>
+        <item name="boxCornerRadiusTopStart">@dimen/radius_md</item>
+        <item name="boxCornerRadiusTopEnd">@dimen/radius_md</item>
+        <item name="boxCornerRadiusBottomStart">@dimen/radius_md</item>
+        <item name="boxCornerRadiusBottomEnd">@dimen/radius_md</item>
+        <item name="boxStrokeColor">@color/outline</item>
+        <item name="boxStrokeWidth">1dp</item>
+        <item name="boxStrokeWidthFocused">2dp</item>
+        <item name="boxStrokeErrorColor">@color/error</item>
+        <item name="hintEnabled">false</item>
+        <item name="helperTextTextAppearance">@style/TextAppearance.HanoiLens.BodyS</item>
+        <item name="helperTextTextColor">@color/on_surface_variant</item>
+        <item name="errorTextAppearance">@style/TextAppearance.HanoiLens.BodyS</item>
+        <item name="errorTextColor">@color/error</item>
+        <item name="errorIconDrawable">@null</item>
+    </style>
+
     <!-- Chips / status badges -->
     <style name="Widget.HanoiLens.Chip" parent="Widget.Material3.Chip.Assist">
         <item name="chipBackgroundColor">@color/secondary_container</item>

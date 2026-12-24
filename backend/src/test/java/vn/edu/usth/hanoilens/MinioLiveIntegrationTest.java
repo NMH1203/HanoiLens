@@ -32,6 +32,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
 import javax.imageio.ImageIO;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -100,13 +101,26 @@ class MinioLiveIntegrationTest extends IntegrationTestBase {
             Assumptions.assumeTrue(minioReachable, "MinIO is not reachable on localhost:9000, skipping live S3 tests.");
         }
 
+        // A throw-away site, not featured and not named like a real one: when HANOILENS_TEST_DB_URL points at a shared
+        // database, a featured "Chùa Một Cột" per test used to pile up on the Home screen (see tearDown()).
         destinationId = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
                                           status, summary, area, is_featured)
-                VALUES (?, ?, 'Chùa Một Cột', 'Ba Đình', 'CIRCLE', 21.0358, 105.8335, 200, 'PUBLISHED',
-                        'Historic Buddhist temple.', 'CENTRAL', true)
+                VALUES (?, ?, 'MinioLive test site', 'Ba Đình', 'CIRCLE', 21.0358, 105.8335, 200, 'PUBLISHED',
+                        'Historic Buddhist temple.', 'CENTRAL', false)
                 """, destinationId, "cmc-" + destinationId);
+    }
+
+    /**
+     * Hides the row instead of deleting it: visits, photos and upload sessions created by the test reference it
+     * (foreign keys), and DRAFT keeps it out of every public endpoint.
+     */
+    @AfterEach
+    void tearDown() {
+        if (destinationId != null) {
+            jdbc.update("UPDATE destinations SET status = 'DRAFT', is_featured = false WHERE id = ?", destinationId);
+        }
     }
 
     private static boolean isMinioReachable() {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="104dp"
+    android:height="104dp"
+    android:viewportWidth="104"
+    android:viewportHeight="104">
+    <path android:pathData="M102 52C102 79.6142 79.6142 102 52 102C24.3858 102 2 79.6142 2 52C2 24.3858 24.3858 2 52 2C79.6142 2 102 24.3858 102 52Z" android:strokeColor="@color/primary" android:strokeWidth="2" />
+    <path android:pathData="M95 52C95 75.7482 75.7482 95 52 95C28.2518 95 9 75.7482 9 52C9 28.2518 28.2518 9 52 9C75.7482 9 95 28.2518 95 52Z" android:strokeColor="@color/primary" android:strokeWidth="1" />
+</vector>

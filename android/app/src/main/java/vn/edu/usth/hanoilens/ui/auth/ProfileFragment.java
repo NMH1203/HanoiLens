@@ -16,7 +16,6 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import java.util.Locale;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.local.AppDatabase;
-import vn.edu.usth.hanoilens.data.local.PendingUploadEntity;
 import vn.edu.usth.hanoilens.data.model.UserProfileDto;
 import vn.edu.usth.hanoilens.data.repository.AuthRepository;
 import vn.edu.usth.hanoilens.databinding.FragmentProfileBinding;
@@ -24,9 +23,9 @@ import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.viewmodel.AuthViewModel;
 
 /**
- * P41 Full Profile screen (UI_DESIGN §11.4 F / T54):
- * avatar, display name, 4 stat tiles (heritages, landmarks, stamps, queued uploads),
- * entries to Stamp Collection, Privacy (P42), Settings (P43), and Logout &rarr; Welcome (P02).
+ * P41 Full Profile screen (Figma v3 2120:1598 / UI_DESIGN §11.4 F):
+ * avatar with 2-letter initials, display name, email, 1x4 stat tiles (heritages, landmarks, stamps, photos),
+ * flat menu entries to Stamp Collection, Privacy (P42), Settings (P43), and Logout &rarr; Welcome (P02).
  */
 public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
 
@@ -63,11 +62,18 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         getBinding().cardMenuSettings.setOnClickListener(v ->
                 NavHostFragment.findNavController(this).navigate(R.id.nav_settings));
 
-        getBinding().btnProfileRefresh.setOnClickListener(v -> viewModel.loadProfile());
+        getBinding().btnProfileRefresh.setOnClickListener(v -> {
+            if (viewModel.hasSession()) {
+                viewModel.loadProfile();
+            } else {
+                authLauncher.launch(LoginActivity.newIntent(requireContext(), true));
+            }
+        });
         getBinding().btnProfileLogout.setOnClickListener(v -> showLogoutConfirmation());
 
+        updateStampMenuSubtitle(latestStats);
         observeViewModel();
-        observeOfflineQueueCount();
+        observeLocalPhotoCount();
     }
 
     @Override
@@ -80,22 +86,14 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         }
     }
 
-    private void observeOfflineQueueCount() {
+    private void observeLocalPhotoCount() {
         AppDatabase.getDatabase(requireContext())
                 .pendingUploadDao()
                 .observeAll()
                 .observe(getViewLifecycleOwner(), list -> {
                     if (getView() == null) return;
-                    int pending = 0;
-                    if (list != null) {
-                        for (PendingUploadEntity e : list) {
-                            if (PendingUploadEntity.STATUS_QUEUED.equals(e.getStatus())
-                                    || PendingUploadEntity.STATUS_UPLOADING.equals(e.getStatus())) {
-                                pending++;
-                            }
-                        }
-                    }
-                    getBinding().tvStatQueue.setText(String.valueOf(pending));
+                    int count = list == null ? 0 : list.size();
+                    getBinding().tvStatPhotos.setText(String.valueOf(count));
                 });
     }
 
@@ -133,6 +131,7 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
             getBinding().tvStatHeritages.setText(String.valueOf(stats.getUnlockedHeritages()));
             getBinding().tvStatLandmarks.setText(String.valueOf(stats.getUnlockedLandmarks()));
             getBinding().tvStatStamps.setText(String.valueOf(stats.getTotalStamps()));
+            updateStampMenuSubtitle(stats);
         });
 
         viewModel.getLogoutSuccess().observe(getViewLifecycleOwner(), event -> {
@@ -145,11 +144,19 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         });
     }
 
+    private void updateStampMenuSubtitle(@NonNull AuthRepository.StampStats stats) {
+        if (getView() == null) return;
+        getBinding().tvMenuStampsSub.setText(getString(
+                R.string.profile_menu_stamps_sub_format,
+                stats.getTotalStamps(),
+                stats.getUnlockedHeritages()));
+    }
+
     private void renderGuestState() {
         if (getView() == null) return;
         getBinding().cardGuestState.setVisibility(View.VISIBLE);
         getBinding().cardAuthenticatedState.setVisibility(View.GONE);
-        getBinding().layoutAuthenticatedActions.setVisibility(View.GONE);
+        getBinding().btnProfileLogout.setVisibility(View.GONE);
         getBinding().cardProfileError.setVisibility(View.GONE);
     }
 
@@ -157,24 +164,27 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         if (getView() == null) return;
         getBinding().cardGuestState.setVisibility(View.GONE);
         getBinding().cardAuthenticatedState.setVisibility(View.VISIBLE);
-        getBinding().layoutAuthenticatedActions.setVisibility(View.VISIBLE);
+        getBinding().btnProfileLogout.setVisibility(View.VISIBLE);
 
         String displayName = profile.getDisplayName() == null || profile.getDisplayName().trim().isEmpty()
                 ? getString(R.string.app_name)
                 : profile.getDisplayName().trim();
         getBinding().tvUserDisplayName.setText(displayName);
         getBinding().tvUserEmail.setText(profile.getEmail() == null ? "" : profile.getEmail());
-        getBinding().tvAvatarInitial.setText(displayName.substring(0, 1).toUpperCase(Locale.ROOT));
+        getBinding().tvAvatarInitial.setText(extractInitials(displayName));
+    }
 
-        String precision = profile.getDefaultLocationPrecision() == null
-                ? "DESTINATION"
-                : profile.getDefaultLocationPrecision();
-        getBinding().tvUserLocationPrecision.setText(
-                getString(R.string.profile_location_precision_format, precision));
-        getBinding().tvUserAutoAlbum.setText(getString(
-                profile.isAutoJourneyAlbum()
-                        ? R.string.profile_auto_album_on
-                        : R.string.profile_auto_album_off));
+    @NonNull
+    private static String extractInitials(@NonNull String name) {
+        String[] parts = name.trim().split("\\s+");
+        if (parts.length >= 2) {
+            return (parts[0].substring(0, 1) + parts[parts.length - 1].substring(0, 1))
+                    .toUpperCase(Locale.ROOT);
+        }
+        if (parts.length == 1 && !parts[0].isEmpty()) {
+            return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase(Locale.ROOT);
+        }
+        return "HL";
     }
 
     private void showStampCollectionSummary() {

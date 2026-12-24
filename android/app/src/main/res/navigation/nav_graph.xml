@@ -50,6 +50,9 @@
         <action
             android:id="@+id/action_heritage_preview_to_ai_chat"
             app:destination="@id/nav_ai_chat" />
+        <action
+            android:id="@+id/action_heritage_preview_to_heritage_explore"
+            app:destination="@id/nav_heritage_explore" />
     </fragment>
 
     <!-- P17 Đã mở khóa di sản: opened automatically after an arrival check returns INSIDE -->
@@ -87,8 +90,8 @@
             android:defaultValue="0"
             app:argType="integer" />
         <action
-            android:id="@+id/action_unlocked_to_heritage_preview"
-            app:destination="@id/nav_heritage_preview"
+            android:id="@+id/action_unlocked_to_heritage_explore"
+            app:destination="@id/nav_heritage_explore"
             app:popUpTo="@id/nav_unlocked"
             app:popUpToInclusive="true" />
     </fragment>

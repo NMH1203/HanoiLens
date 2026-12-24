@@ -12,6 +12,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
 import vn.edu.usth.hanoilens.BuildConfig;
 import vn.edu.usth.hanoilens.R;
@@ -22,23 +23,23 @@ import vn.edu.usth.hanoilens.location.LocationSimulator;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper.PermissionKind;
+import vn.edu.usth.hanoilens.util.AppLocaleManager;
 import vn.edu.usth.hanoilens.util.ThemeModeManager;
 import vn.edu.usth.hanoilens.viewmodel.AuthViewModel;
 
 /**
- * P43 Application Settings screen (UI_DESIGN §11.4 F / BRIEF §7 / T54).
+ * P43 Application Settings screen (Figma v3 2120:1744 / UI_DESIGN §11.4 F / BRIEF §7).
  *
- * <p>Manages Dark Mode ({@link ThemeModeManager}), profile language ({@code PATCH /v1/me}),
- * arrival notification preferences + P44 rationale, app version, and the debug-only
- * {@link LocationSimulator} trigger.
+ * <p>Flat list for Language, Theme, Notifications, Terms &amp; Privacy Policy, App Version,
+ * and a debug-only warning container with a switch for {@link LocationSimulator}.
  */
 public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
 
     private static final String KEY_NOTIFICATIONS_ENABLED = "arrival_notifications_enabled";
-    private static final String KEY_LOCAL_LOCALE = "preferred_locale";
 
     private AuthViewModel viewModel;
-    private boolean suppressRadioCallbacks = false;
+    private String currentLocale = AppLocaleManager.VI;
+    private boolean suppressDebugCallback = false;
 
     private final ActivityResultLauncher<String> notificationPermLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -65,9 +66,10 @@ public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
         getBinding().tvSettingsVersion.setText(
                 getString(R.string.settings_version_format, BuildConfig.VERSION_NAME));
 
-        setupThemeControls();
         setupLanguageControls();
+        setupThemeControls();
         setupNotificationControls();
+        setupTermsRow();
         setupDebugSimulatorControls();
 
         observeViewModel();
@@ -76,46 +78,65 @@ public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
         }
     }
 
-    private void setupThemeControls() {
-        String currentTheme = ThemeModeManager.getSavedThemeMode(requireContext());
-        suppressRadioCallbacks = true;
-        if (ThemeModeManager.MODE_LIGHT.equals(currentTheme)) {
-            getBinding().rbThemeLight.setChecked(true);
-        } else if (ThemeModeManager.MODE_DARK.equals(currentTheme)) {
-            getBinding().rbThemeDark.setChecked(true);
-        } else {
-            getBinding().rbThemeSystem.setChecked(true);
-        }
-        suppressRadioCallbacks = false;
+    private void setupLanguageControls() {
+        currentLocale = AppLocaleManager.getSaved(requireContext());
+        renderLanguageLabel(currentLocale);
 
-        getBinding().rgThemeMode.setOnCheckedChangeListener((group, checkedId) -> {
-            if (suppressRadioCallbacks) return;
-            String mode = ThemeModeManager.MODE_SYSTEM;
-            if (checkedId == R.id.rb_theme_light) {
-                mode = ThemeModeManager.MODE_LIGHT;
-            } else if (checkedId == R.id.rb_theme_dark) {
-                mode = ThemeModeManager.MODE_DARK;
-            }
-            ThemeModeManager.setThemeMode(requireContext(), mode);
+        getBinding().rowSettingsLanguage.setOnClickListener(v -> {
+            String[] labels = {
+                    getString(R.string.settings_lang_vi),
+                    getString(R.string.settings_lang_en)
+            };
+            int checked = currentLocale.toLowerCase().startsWith("en") ? 1 : 0;
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.settings_language_heading)
+                    .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                        String locale = which == 1 ? AppLocaleManager.EN : AppLocaleManager.VI;
+                        dialog.dismiss();
+                        if (locale.equals(currentLocale)) {
+                            return;
+                        }
+                        currentLocale = locale;
+                        renderLanguageLabel(locale);
+                        if (viewModel.hasSession()) {
+                            viewModel.updateProfilePreferences(null, locale, null, null);
+                        }
+                        AppLocaleManager.set(requireContext(), locale);
+                    })
+                    .show();
         });
     }
 
-    private void setupLanguageControls() {
-        SharedPreferences prefs = requireContext()
-                .getSharedPreferences(ThemeModeManager.PREFS_NAME, Context.MODE_PRIVATE);
-        String savedLocale = prefs.getString(KEY_LOCAL_LOCALE, "vi-VN");
-        applyLocaleSelection(savedLocale);
+    private void setupThemeControls() {
+        renderThemeLabel(ThemeModeManager.getSavedThemeMode(requireContext()));
 
-        getBinding().rgLanguage.setOnCheckedChangeListener((group, checkedId) -> {
-            if (suppressRadioCallbacks) return;
-            String locale = checkedId == R.id.rb_lang_en ? "en-US" : "vi-VN";
-            prefs.edit().putString(KEY_LOCAL_LOCALE, locale).apply();
-            if (viewModel.hasSession()) {
-                viewModel.updateProfilePreferences(null, locale, null, null);
-            } else {
-                Snackbar.make(getBinding().getRoot(),
-                        R.string.settings_lang_saved, Snackbar.LENGTH_SHORT).show();
+        getBinding().rowSettingsTheme.setOnClickListener(v -> {
+            String currentTheme = ThemeModeManager.getSavedThemeMode(requireContext());
+            String[] labels = {
+                    getString(R.string.settings_theme_system_sub),
+                    getString(R.string.sys_theme_light),
+                    getString(R.string.sys_theme_dark)
+            };
+            int checked = 0;
+            if (ThemeModeManager.MODE_LIGHT.equals(currentTheme)) {
+                checked = 1;
+            } else if (ThemeModeManager.MODE_DARK.equals(currentTheme)) {
+                checked = 2;
             }
+            new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.settings_theme_heading)
+                    .setSingleChoiceItems(labels, checked, (dialog, which) -> {
+                        String mode = ThemeModeManager.MODE_SYSTEM;
+                        if (which == 1) {
+                            mode = ThemeModeManager.MODE_LIGHT;
+                        } else if (which == 2) {
+                            mode = ThemeModeManager.MODE_DARK;
+                        }
+                        ThemeModeManager.setThemeMode(requireContext(), mode);
+                        renderThemeLabel(mode);
+                        dialog.dismiss();
+                    })
+                    .show();
         });
     }
 
@@ -139,6 +160,15 @@ public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
         });
     }
 
+    private void setupTermsRow() {
+        getBinding().rowSettingsTerms.setOnClickListener(v ->
+                new MaterialAlertDialogBuilder(requireContext())
+                        .setTitle(R.string.settings_terms_title)
+                        .setMessage(R.string.settings_terms_dialog_body)
+                        .setPositiveButton(R.string.action_ok, null)
+                        .show());
+    }
+
     private void setupDebugSimulatorControls() {
         if (!BuildConfig.DEBUG || !LocationSimulator.isAvailable(requireContext())) {
             getBinding().cardDebugSimulator.setVisibility(View.GONE);
@@ -146,19 +176,26 @@ public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
         }
         getBinding().cardDebugSimulator.setVisibility(View.VISIBLE);
 
-        getBinding().btnDebugSimStart.setOnClickListener(v -> {
-            if (GeofenceManager.getInstance(requireContext()).getActive() == null) {
+        getBinding().switchDebugSimulator.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (suppressDebugCallback) return;
+            if (isChecked) {
+                if (GeofenceManager.getInstance(requireContext()).getActive() == null) {
+                    suppressDebugCallback = true;
+                    btn.setChecked(false);
+                    suppressDebugCallback = false;
+                    Snackbar.make(getBinding().getRoot(),
+                            R.string.settings_debug_no_target, Snackbar.LENGTH_LONG).show();
+                    return;
+                }
+                LocationSimulator.getInstance(requireContext()).start();
                 Snackbar.make(getBinding().getRoot(),
-                        R.string.settings_debug_no_target, Snackbar.LENGTH_LONG).show();
-                return;
+                        R.string.settings_debug_started, Snackbar.LENGTH_SHORT).show();
+            } else {
+                LocationSimulator.getInstance(requireContext()).stop();
+                Snackbar.make(getBinding().getRoot(),
+                        R.string.settings_debug_stopped, Snackbar.LENGTH_SHORT).show();
             }
-            LocationSimulator.getInstance(requireContext()).start();
-            Snackbar.make(getBinding().getRoot(),
-                    R.string.settings_debug_started, Snackbar.LENGTH_SHORT).show();
         });
-
-        getBinding().btnDebugSimStop.setOnClickListener(v ->
-                LocationSimulator.getInstance(requireContext()).stop());
     }
 
     private void observeViewModel() {
@@ -173,17 +210,25 @@ public class SettingsFragment extends BaseFragment<FragmentSettingsBinding> {
     }
 
     private void bindProfile(@Nullable UserProfileDto profile) {
-        if (profile == null || getView() == null || profile.getLocale() == null) return;
-        applyLocaleSelection(profile.getLocale());
+        if (profile == null || getView() == null) return;
+        currentLocale = AppLocaleManager.getSaved(requireContext());
+        renderLanguageLabel(currentLocale);
     }
 
-    private void applyLocaleSelection(@NonNull String locale) {
-        suppressRadioCallbacks = true;
-        if (locale.toLowerCase().startsWith("en")) {
-            getBinding().rbLangEn.setChecked(true);
+    private void renderLanguageLabel(@NonNull String locale) {
+        getBinding().tvSettingsLanguageValue.setText(
+                locale.toLowerCase().startsWith("en")
+                        ? R.string.settings_lang_en
+                        : R.string.settings_lang_vi);
+    }
+
+    private void renderThemeLabel(@NonNull String mode) {
+        if (ThemeModeManager.MODE_LIGHT.equals(mode)) {
+            getBinding().tvSettingsThemeValue.setText(R.string.sys_theme_light);
+        } else if (ThemeModeManager.MODE_DARK.equals(mode)) {
+            getBinding().tvSettingsThemeValue.setText(R.string.sys_theme_dark);
         } else {
-            getBinding().rbLangVi.setChecked(true);
+            getBinding().tvSettingsThemeValue.setText(R.string.settings_theme_system_sub);
         }
-        suppressRadioCallbacks = false;
     }
 }
