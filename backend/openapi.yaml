@@ -780,8 +780,10 @@ paths:
       operationId: createPhotoEdit
       summary: Create a non-destructive edit variant
       description: |
-        Requires `Idempotency-Key`. The original is never modified; the rendered variant strips GPS and device EXIF.
-        A landmark stamp sticker is accepted only if the user unlocked that landmark (`422 STICKER_NOT_AVAILABLE`).
+        Requires `Idempotency-Key`. The original photo must be `READY` (`409 INVALID_PHOTO_STATE` otherwise) and is never
+        modified; the rendered variant strips GPS and device EXIF.
+        A landmark stamp sticker (`stk_stamp_<landmarkId>`) is accepted only if the user unlocked that landmark
+        (`422 STICKER_NOT_AVAILABLE`).
         Ownership: another user's photo returns 404.
       x-rate-limit-group: MEDIA
       parameters:
@@ -799,8 +801,10 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PhotoVariantEnvelope' }
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '422': { $ref: '#/components/responses/Unprocessable' }
         '429': { $ref: '#/components/responses/TooManyRequests' }
         '500': { $ref: '#/components/responses/InternalError' }
@@ -2232,22 +2236,28 @@ components:
         scale: { type: number, minimum: 0.2, maximum: 3, default: 1 }
         rotationDegrees: { type: number, minimum: -180, maximum: 180, default: 0 }
     Sticker:
-      allOf:
-        - $ref: '#/components/schemas/EditLayer'
-        - type: object
-          required: [stickerId]
-          properties:
-            stickerId: { type: string }
-            text: { type: string, maxLength: 40 }
+      type: object
+      additionalProperties: false
+      required: [stickerId, x, y]
+      properties:
+        stickerId: { type: string }
+        x: { type: number, minimum: 0, maximum: 1 }
+        y: { type: number, minimum: 0, maximum: 1 }
+        scale: { type: number, minimum: 0.2, maximum: 3, default: 1 }
+        rotationDegrees: { type: number, minimum: -180, maximum: 180, default: 0 }
+        text: { type: string, maxLength: 40 }
     Caption:
-      allOf:
-        - $ref: '#/components/schemas/EditLayer'
-        - type: object
-          required: [text, fontId]
-          properties:
-            text: { type: string, maxLength: 80 }
-            fontId: { type: string }
-            color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+      type: object
+      additionalProperties: false
+      required: [text, fontId, x, y]
+      properties:
+        text: { type: string, maxLength: 80 }
+        fontId: { type: string }
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        x: { type: number, minimum: 0, maximum: 1 }
+        y: { type: number, minimum: 0, maximum: 1 }
+        scale: { type: number, minimum: 0.2, maximum: 3, default: 1 }
+        rotationDegrees: { type: number, minimum: -180, maximum: 180, default: 0 }
     PhotoEditRequest:
       type: object
       additionalProperties: false

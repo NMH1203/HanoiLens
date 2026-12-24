@@ -14,6 +14,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -36,8 +37,10 @@ import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoVariantResponse;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.UpdatePhotoRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.UploadSessionResponse;
 import vn.edu.usth.hanoilens.modules.media.entity.Photo;
+import vn.edu.usth.hanoilens.modules.media.entity.PhotoVariant;
 import vn.edu.usth.hanoilens.modules.media.entity.UploadSession;
 import vn.edu.usth.hanoilens.modules.media.repository.PhotoRepository;
+import vn.edu.usth.hanoilens.modules.media.repository.PhotoVariantRepository;
 import vn.edu.usth.hanoilens.modules.media.repository.UploadSessionRepository;
 import vn.edu.usth.hanoilens.modules.visit.VisitApi;
 import vn.edu.usth.hanoilens.modules.visit.VisitApi.VisitRef;
@@ -55,6 +58,7 @@ public class MediaService {
     private final DestinationApi destinationApi;
     private final UploadSessionRepository uploadSessions;
     private final PhotoRepository photos;
+    private final PhotoVariantRepository photoVariants;
     private final S3StorageAdapter storageAdapter;
     private final S3Properties properties;
     private final MediaProperties mediaProperties;
@@ -71,10 +75,27 @@ public class MediaService {
             MediaProperties mediaProperties,
             PhotoLocationPolicy locationPolicy,
             ApplicationEventPublisher events) {
+        this(visitApi, destinationApi, uploadSessions, photos, null, storageAdapter,
+                properties, mediaProperties, locationPolicy, events);
+    }
+
+    @Autowired
+    public MediaService(
+            VisitApi visitApi,
+            DestinationApi destinationApi,
+            UploadSessionRepository uploadSessions,
+            PhotoRepository photos,
+            PhotoVariantRepository photoVariants,
+            S3StorageAdapter storageAdapter,
+            S3Properties properties,
+            MediaProperties mediaProperties,
+            PhotoLocationPolicy locationPolicy,
+            ApplicationEventPublisher events) {
         this.visitApi = visitApi;
         this.destinationApi = destinationApi;
         this.uploadSessions = uploadSessions;
         this.photos = photos;
+        this.photoVariants = photoVariants;
         this.storageAdapter = storageAdapter;
         this.properties = properties;
         this.mediaProperties = mediaProperties;
@@ -350,6 +371,11 @@ public class MediaService {
         addIfPresent(urisToDelete, photo.getOriginalAssetUrl());
         addIfPresent(urisToDelete, photo.getThumbnailAssetUrl());
         addIfPresent(urisToDelete, photo.getPreviewAssetUrl());
+        if (photoVariants != null) {
+            for (PhotoVariant variant : photoVariants.findByPhotoIdAndUserIdOrderByCreatedAtAscIdAsc(photoId, userId)) {
+                addIfPresent(urisToDelete, variant.getAssetUrl());
+            }
+        }
 
         photos.delete(photo);
         events.publishEvent(new PhotoDeleted(photoId, List.copyOf(urisToDelete)));
@@ -384,15 +410,28 @@ public class MediaService {
                 ? Map.of()
                 : destinationApi.findLandmarkPositions(landmarkIdsNeedingCoords);
 
+        Map<UUID, List<PhotoVariant>> editVariantsByPhotoId = Map.of();
+        if (photoVariants != null) {
+            UUID ownerId = photoList.get(0).getUserId();
+            List<UUID> photoIds = photoList.stream().map(Photo::getId).toList();
+            editVariantsByPhotoId = photoVariants
+                    .findByPhotoIdInAndUserIdOrderByCreatedAtAscIdAsc(photoIds, ownerId)
+                    .stream()
+                    .collect(Collectors.groupingBy(PhotoVariant::getPhotoId));
+        }
+
+        Map<UUID, List<PhotoVariant>> finalEditVariants = editVariantsByPhotoId;
         return photoList.stream()
-                .map(photo -> buildPhotoResponse(photo, placesById, landmarksById))
+                .map(photo -> buildPhotoResponse(
+                        photo, placesById, landmarksById, finalEditVariants.getOrDefault(photo.getId(), List.of())))
                 .toList();
     }
 
     private PhotoResponse buildPhotoResponse(
             Photo photo,
             Map<UUID, PlaceRef> placesById,
-            Map<UUID, GeoPosition> landmarksById) {
+            Map<UUID, GeoPosition> landmarksById,
+            List<PhotoVariant> editVariants) {
         LocationPrecision precision = LocationPrecision.valueOf(photo.getLocationPrecision());
         GeoPointDto location = locationPolicy.projectLocation(
                 precision,
@@ -403,18 +442,24 @@ public class MediaService {
         String signedThumbUrl = signAssetUrl(photo.getThumbnailAssetUrl());
         String signedPreviewUrl = signAssetUrl(photo.getPreviewAssetUrl());
 
-        List<PhotoVariantResponse> variants = List.of(
-                new PhotoVariantResponse(
-                        variantId(photo.getId(), "THUMBNAIL"),
-                        "THUMBNAIL",
-                        signedThumbUrl != null ? Photo.STATUS_READY : photo.getProcessingStatus(),
-                        signedThumbUrl),
-                new PhotoVariantResponse(
-                        variantId(photo.getId(), "PREVIEW"),
-                        "PREVIEW",
-                        signedPreviewUrl != null ? Photo.STATUS_READY : photo.getProcessingStatus(),
-                        signedPreviewUrl)
-        );
+        List<PhotoVariantResponse> variants = new ArrayList<>();
+        variants.add(new PhotoVariantResponse(
+                variantId(photo.getId(), "THUMBNAIL"),
+                "THUMBNAIL",
+                signedThumbUrl != null ? Photo.STATUS_READY : photo.getProcessingStatus(),
+                signedThumbUrl));
+        variants.add(new PhotoVariantResponse(
+                variantId(photo.getId(), "PREVIEW"),
+                "PREVIEW",
+                signedPreviewUrl != null ? Photo.STATUS_READY : photo.getProcessingStatus(),
+                signedPreviewUrl));
+        for (PhotoVariant edit : editVariants) {
+            variants.add(new PhotoVariantResponse(
+                    edit.getId(),
+                    edit.getKind(),
+                    edit.getStatus(),
+                    signAssetUrl(edit.getAssetUrl())));
+        }
 
         return new PhotoResponse(
                 photo.getId(),

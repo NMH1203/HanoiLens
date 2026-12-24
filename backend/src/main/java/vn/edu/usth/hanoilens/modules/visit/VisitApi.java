@@ -55,6 +55,12 @@ public interface VisitApi {
     Set<UUID> findUnlockedLandmarkIds(UUID userId, UUID destinationId);
 
     /**
+     * All landmarks that {@code userId} has unlocked across every heritage visit (Task T48 sticker
+     * availability and validation).
+     */
+    Set<UUID> findAllUnlockedLandmarkIds(UUID userId);
+
+    /**
      * Returns ended visits that requested an automatic journey recap whose initial recap insert failed
      * and still need recovery.
      */

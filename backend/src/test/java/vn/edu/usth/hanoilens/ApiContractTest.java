@@ -388,4 +388,108 @@ class ApiContractTest extends IntegrationTestBase {
                 .andExpect(status().isAccepted())
                 .andExpect(MATCHES_SPEC);
     }
+
+    // ---- 7. Photo Edits, Stickers & Edit Presets (T48) ---------------------------------------------
+
+    @Test
+    void photoEditsAndCatalogueMatchSpec() throws Exception {
+        String email = "contract-edit-" + UUID.randomUUID() + "@hanoilens.test";
+        String password = "StrongPassword123!";
+        String regResp = mvc.perform(post("/v1/auth/register").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email, "password", password, "displayName", "Edit Contract"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID userId = UUID.fromString(objectMapper.readTree(regResp).at("/data/id").asText());
+
+        String loginResp = mvc.perform(post("/v1/auth/login").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String accessToken = objectMapper.readTree(loginResp).at("/data/accessToken").asText();
+
+        UUID dstId = Ids.newId();
+        UUID landmarkId = Ids.newId();
+        UUID visitId = Ids.newId();
+        UUID photoId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
+                                          status, summary, is_featured)
+                VALUES (?, ?, 'Contract Edit Heritage', 'Hoàn Kiếm', 'CIRCLE', 21.0287, 105.8524, 250, 'PUBLISHED',
+                        'Sword Lake.', true)
+                """, dstId, "hk-edit-contract-" + dstId);
+        jdbc.update("""
+                INSERT INTO landmarks (id, destination_id, name, description, is_checkpoint)
+                VALUES (?, ?, 'Tháp Rùa', 'Turtle Tower.', true)
+                """, landmarkId, dstId);
+        jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at)
+                VALUES (?, ?, ?, 'ACTIVE', 'DESTINATION', now())
+                """, visitId, userId, dstId);
+        Instant now = Instant.now();
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status, processed_at,
+                                    thumbnail_asset_url, preview_asset_url)
+                VALUES (?, ?, ?, ?, ?, ?, 'DESTINATION', 'READY', ?, ?, ?)
+                """, photoId, userId, visitId, dstId,
+                "s3://hanoilens-media/photos/" + userId + "/2026/12/" + photoId + ".jpg",
+                Timestamp.from(now), Timestamp.from(now),
+                "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/thumb.jpg",
+                "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/preview.jpg");
+
+        // Unauthenticated (401)
+        mvc.perform(get("/v1/stickers")).andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(get("/v1/edit-presets")).andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(post("/v1/photos/" + photoId + "/edits")
+                        .header("Idempotency-Key", "edit-unauth-123456")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"colorPreset\":\"HANOI_FILM\"}"))
+                .andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+
+        // GET /v1/stickers & GET /v1/edit-presets (200)
+        mvc.perform(get("/v1/stickers").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+        mvc.perform(get("/v1/edit-presets").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // POST /v1/photos/{photoId}/edits -> 404 on unknown photo
+        mvc.perform(post("/v1/photos/" + UUID.randomUUID() + "/edits")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "edit-missing-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"colorPreset\":\"HANOI_FILM\"}"))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+
+        // POST /v1/photos/{photoId}/edits -> 422 STICKER_NOT_AVAILABLE on locked landmark stamp
+        mvc.perform(post("/v1/photos/" + photoId + "/edits")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "edit-locked-contract-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stickers\":[{\"stickerId\":\"stk_stamp_" + landmarkId + "\",\"x\":0.5,\"y\":0.5}]}"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(MATCHES_SPEC);
+
+        // POST /v1/photos/{photoId}/edits -> 202 PENDING
+        mvc.perform(post("/v1/photos/" + photoId + "/edits")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "edit-ok-contract-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "crop": { "x": 0.05, "y": 0.08, "width": 0.9, "height": 0.84 },
+                                  "rotationDegrees": -0.8,
+                                  "adjustments": { "exposure": 0.2, "highlights": -0.15, "shadows": 0.1, "temperature": 0.05 },
+                                  "colorPreset": "HANOI_FILM",
+                                  "stickers": [
+                                    { "stickerId": "stk_date", "x": 0.05, "y": 0.86, "scale": 1.0, "rotationDegrees": 0, "text": "07 · 11 · 2026" }
+                                  ],
+                                  "captions": [
+                                    { "text": "Một sáng ở Hà Nội", "fontId": "fnt_handwriting_brush", "color": "#FFF8F1", "x": 0.08, "y": 0.78, "scale": 1.0, "rotationDegrees": -3 }
+                                  ]
+                                }
+                                """))
+                .andExpect(status().isAccepted()).andExpect(MATCHES_SPEC);
+    }
 }

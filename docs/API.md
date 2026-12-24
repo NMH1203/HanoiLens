@@ -631,7 +631,7 @@ Creates a non-destructive edit variant. Requires `Idempotency-Key`.
   "colorPreset": "HANOI_FILM",
   "stickers": [
     { "stickerId": "stk_text_hanoi_heart", "x": 0.06, "y": 0.05, "scale": 1.0, "rotationDegrees": 6 },
-    { "stickerId": "stk_stamp_lmk_khue_van_cac", "x": 0.70, "y": 0.06, "scale": 0.9, "rotationDegrees": 0 },
+    { "stickerId": "stk_stamp_0193b6a0-0000-7000-8000-000000000101", "x": 0.70, "y": 0.06, "scale": 0.9, "rotationDegrees": 0 },
     { "stickerId": "stk_date", "x": 0.05, "y": 0.86, "scale": 1.0, "rotationDegrees": 0, "text": "07 · 11 · 2026" }
   ],
   "captions": [
@@ -644,7 +644,7 @@ Normalized values are validated against documented ranges in the OpenAPI schema.
 
 `colorPreset` is one of the ready-made nostalgic colour presets from `GET /edit-presets` (applied before manual `adjustments`). `captions` are handwritten-style text layers: `text` max 80 characters, `fontId` from `GET /edit-presets`, at most 5 captions per edit, same position rules as stickers.
 
-Stickers are an ordered layer of the edit recipe; the original photo is never modified. Each sticker has a `stickerId` from `GET /stickers`, a normalized position (`x`, `y` in 0–1 of the edited image), `scale` (0.2–3), `rotationDegrees` (−180–180), and an optional `text` (max 40 characters) for stickers whose catalogue entry allows text. At most 20 stickers per edit. A landmark stamp sticker is accepted only if the user has unlocked that landmark; otherwise the request fails with `422 STICKER_NOT_AVAILABLE`. The rendered variant and every export built from it strip GPS and device EXIF.
+Stickers are an ordered layer of the edit recipe; the original photo is never modified and must be in `READY` state (editing a `PENDING`, `PROCESSING`, or `FAILED` source photo returns `409 INVALID_PHOTO_STATE`). Each sticker has a `stickerId` from `GET /stickers` (landmark stamps use the format `stk_stamp_<landmarkId>`), a normalized position (`x`, `y` in 0–1 of the edited image), `scale` (0.2–3), `rotationDegrees` (−180–180), and an optional `text` (max 40 characters) for stickers whose catalogue entry allows text. At most 20 stickers per edit. A landmark stamp sticker is accepted only if the user has unlocked that landmark; otherwise the request fails with `422 STICKER_NOT_AVAILABLE`. The rendered variant and every export built from it strip GPS and device EXIF.
 
 ### `GET /stickers`
 

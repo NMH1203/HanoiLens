@@ -16,6 +16,7 @@ public class MediaProperties {
     public static final int DEFAULT_THUMBNAIL_MAX_EDGE = 400;
     public static final int DEFAULT_PREVIEW_MAX_EDGE = 1_280;
     public static final float DEFAULT_JPEG_QUALITY = 0.85f;
+    public static final String DEFAULT_PUBLIC_ASSET_BASE_URL = "";
 
     private long maxFileBytes = DEFAULT_MAX_FILE_BYTES;
     private int maxWidth = DEFAULT_MAX_WIDTH;
@@ -25,6 +26,7 @@ public class MediaProperties {
     private int previewMaxEdge = DEFAULT_PREVIEW_MAX_EDGE;
     private float jpegQuality = DEFAULT_JPEG_QUALITY;
     private boolean asyncProcessingEnabled = true;
+    private String publicAssetBaseUrl = DEFAULT_PUBLIC_ASSET_BASE_URL;
 
     public long getMaxFileBytes() {
         return maxFileBytes;
@@ -110,5 +112,20 @@ public class MediaProperties {
 
     public void setAsyncProcessingEnabled(boolean asyncProcessingEnabled) {
         this.asyncProcessingEnabled = asyncProcessingEnabled;
+    }
+
+    public String getPublicAssetBaseUrl() {
+        return publicAssetBaseUrl;
+    }
+
+    public void setPublicAssetBaseUrl(String publicAssetBaseUrl) {
+        if (publicAssetBaseUrl == null || publicAssetBaseUrl.isBlank()) {
+            this.publicAssetBaseUrl = DEFAULT_PUBLIC_ASSET_BASE_URL;
+        } else {
+            String trimmed = publicAssetBaseUrl.trim();
+            this.publicAssetBaseUrl = trimmed.endsWith("/")
+                    ? trimmed.substring(0, trimmed.length() - 1)
+                    : trimmed;
+        }
     }
 }

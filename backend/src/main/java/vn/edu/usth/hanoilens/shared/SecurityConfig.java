@@ -50,6 +50,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/v1/destinations", "/v1/destinations/nearby",
                                 "/v1/destinations/*", "/v1/destinations/*/landmarks", "/v1/landmarks/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/v1/events", "/v1/events/**").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/media/**").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/v1/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

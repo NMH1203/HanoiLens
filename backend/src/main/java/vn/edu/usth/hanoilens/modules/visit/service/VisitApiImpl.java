@@ -35,6 +35,11 @@ class VisitApiImpl implements VisitApi {
     }
 
     @Override
+    public Set<UUID> findAllUnlockedLandmarkIds(UUID userId) {
+        return jdbc.findAllUnlockedLandmarkIds(userId);
+    }
+
+    @Override
     public List<AutoRecapPendingVisit> findVisitsPendingAutoRecap(int limit) {
         int safeLimit = Math.max(1, limit);
         return visits.findEndedVisitsPendingAutoRecap(PageRequest.of(0, safeLimit)).stream()
