@@ -37,8 +37,10 @@ import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoVariantResponse;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.UpdatePhotoRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.UploadSessionResponse;
 import vn.edu.usth.hanoilens.modules.media.entity.Photo;
+import vn.edu.usth.hanoilens.modules.media.entity.PhotoExport;
 import vn.edu.usth.hanoilens.modules.media.entity.PhotoVariant;
 import vn.edu.usth.hanoilens.modules.media.entity.UploadSession;
+import vn.edu.usth.hanoilens.modules.media.repository.PhotoExportRepository;
 import vn.edu.usth.hanoilens.modules.media.repository.PhotoRepository;
 import vn.edu.usth.hanoilens.modules.media.repository.PhotoVariantRepository;
 import vn.edu.usth.hanoilens.modules.media.repository.UploadSessionRepository;
@@ -59,6 +61,7 @@ public class MediaService {
     private final UploadSessionRepository uploadSessions;
     private final PhotoRepository photos;
     private final PhotoVariantRepository photoVariants;
+    private final PhotoExportRepository photoExports;
     private final S3StorageAdapter storageAdapter;
     private final S3Properties properties;
     private final MediaProperties mediaProperties;
@@ -75,7 +78,7 @@ public class MediaService {
             MediaProperties mediaProperties,
             PhotoLocationPolicy locationPolicy,
             ApplicationEventPublisher events) {
-        this(visitApi, destinationApi, uploadSessions, photos, null, storageAdapter,
+        this(visitApi, destinationApi, uploadSessions, photos, null, null, storageAdapter,
                 properties, mediaProperties, locationPolicy, events);
     }
 
@@ -86,6 +89,7 @@ public class MediaService {
             UploadSessionRepository uploadSessions,
             PhotoRepository photos,
             PhotoVariantRepository photoVariants,
+            PhotoExportRepository photoExports,
             S3StorageAdapter storageAdapter,
             S3Properties properties,
             MediaProperties mediaProperties,
@@ -96,6 +100,7 @@ public class MediaService {
         this.uploadSessions = uploadSessions;
         this.photos = photos;
         this.photoVariants = photoVariants;
+        this.photoExports = photoExports;
         this.storageAdapter = storageAdapter;
         this.properties = properties;
         this.mediaProperties = mediaProperties;
@@ -374,6 +379,11 @@ public class MediaService {
         if (photoVariants != null) {
             for (PhotoVariant variant : photoVariants.findByPhotoIdAndUserIdOrderByCreatedAtAscIdAsc(photoId, userId)) {
                 addIfPresent(urisToDelete, variant.getAssetUrl());
+            }
+        }
+        if (photoExports != null) {
+            for (PhotoExport export : photoExports.findByPhotoIdAndUserId(photoId, userId)) {
+                addIfPresent(urisToDelete, export.getExportedAssetUrl());
             }
         }
 

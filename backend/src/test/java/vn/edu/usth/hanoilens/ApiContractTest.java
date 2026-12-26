@@ -492,4 +492,100 @@ class ApiContractTest extends IntegrationTestBase {
                                 """))
                 .andExpect(status().isAccepted()).andExpect(MATCHES_SPEC);
     }
+
+    // ---- 8. Watermarked Photo Exports (T40) --------------------------------------------------------
+
+    @Test
+    void photoExportsMatchSpec() throws Exception {
+        String email = "contract-export-" + UUID.randomUUID() + "@hanoilens.test";
+        String password = "StrongPassword123!";
+        String regResp = mvc.perform(post("/v1/auth/register").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email, "password", password, "displayName", "Export Contract"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID userId = UUID.fromString(objectMapper.readTree(regResp).at("/data/id").asText());
+
+        String loginResp = mvc.perform(post("/v1/auth/login").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String accessToken = objectMapper.readTree(loginResp).at("/data/accessToken").asText();
+
+        UUID dstId = Ids.newId();
+        UUID visitId = Ids.newId();
+        UUID photoId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
+                                          status, summary, area, is_featured)
+                VALUES (?, ?, 'Hoàn Kiếm', 'Hoàn Kiếm', 'CIRCLE', 21.0287, 105.8524, 250, 'PUBLISHED',
+                        'Sword Lake.', 'CENTRAL', true)
+                """, dstId, "hk-exp-contract-" + dstId);
+        jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at)
+                VALUES (?, ?, ?, 'ACTIVE', 'DESTINATION', now())
+                """, visitId, userId, dstId);
+        Instant now = Instant.now();
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status, processed_at,
+                                    thumbnail_asset_url, preview_asset_url)
+                VALUES (?, ?, ?, ?, ?, ?, 'DESTINATION', 'READY', ?, ?, ?)
+                """, photoId, userId, visitId, dstId,
+                "s3://hanoilens-media/photos/" + userId + "/2026/12/" + photoId + ".jpg",
+                Timestamp.from(now), Timestamp.from(now),
+                "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/thumb.jpg",
+                "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/preview.jpg");
+
+        // Unauthenticated (401)
+        mvc.perform(post("/v1/photos/" + photoId + "/exports")
+                        .header("Idempotency-Key", "exp-unauth-123456")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"style\":\"POSTCARD\",\"locationPrecision\":\"DESTINATION\",\"format\":\"JPEG\"}"))
+                .andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(get("/v1/exports/" + UUID.randomUUID()))
+                .andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+
+        // Not found (404)
+        mvc.perform(post("/v1/photos/" + UUID.randomUUID() + "/exports")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "exp-missing-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"style\":\"POSTCARD\",\"locationPrecision\":\"DESTINATION\",\"format\":\"JPEG\"}"))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+        mvc.perform(get("/v1/exports/" + UUID.randomUUID()).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+
+        // Precision escalation (422)
+        mvc.perform(post("/v1/photos/" + photoId + "/exports")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "exp-esc-contract-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"style\":\"POSTCARD\",\"fields\":[\"DESTINATION\"],\"locationPrecision\":\"EXACT\",\"format\":\"JPEG\"}"))
+                .andExpect(status().isUnprocessableEntity()).andExpect(MATCHES_SPEC);
+
+        // Valid export request -> 202 PENDING
+        String createdResp = mvc.perform(post("/v1/photos/" + photoId + "/exports")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "exp-ok-contract-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "style": "POSTCARD",
+                                  "fields": ["DESTINATION", "DISTRICT", "CAPTURED_AT"],
+                                  "locationPrecision": "DISTRICT",
+                                  "format": "JPEG",
+                                  "quality": 90
+                                }
+                                """))
+                .andExpect(status().isAccepted()).andExpect(MATCHES_SPEC)
+                .andReturn().getResponse().getContentAsString();
+        String exportId = objectMapper.readTree(createdResp).at("/data/id").asText();
+
+        // GET /v1/exports/{exportId} -> 200
+        mvc.perform(get("/v1/exports/" + exportId).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+    }
 }

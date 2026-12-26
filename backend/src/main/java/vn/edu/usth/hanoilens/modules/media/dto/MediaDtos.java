@@ -7,6 +7,7 @@ import com.fasterxml.jackson.annotation.JsonSetter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -286,5 +287,40 @@ public final class MediaDtos {
         void rejectUnknown(String name, Object value) {
             throw new IllegalArgumentException("Unknown property: " + name);
         }
+    }
+
+    // ---- Watermarked Photo Export DTOs (Task T40) ----
+
+    @JsonIgnoreProperties(ignoreUnknown = false)
+    public record PhotoExportRequest(
+            UUID sourceVariantId,
+            @NotBlank @Size(max = 32) String style,
+            @Size(max = 10) List<@NotBlank String> fields,
+            @NotNull LocationPrecision locationPrecision,
+            @NotBlank @Pattern(regexp = "JPEG", message = "format must be JPEG") String format,
+            @Min(1) @Max(100) Integer quality
+    ) {
+        @JsonAnySetter
+        void rejectUnknown(String name, Object value) {
+            throw new IllegalArgumentException("Unknown property: " + name);
+        }
+
+        public int effectiveQuality() {
+            return quality == null ? 90 : quality;
+        }
+
+        public List<String> effectiveFields() {
+            return fields == null ? List.of() : fields;
+        }
+    }
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ExportResponse(
+            UUID id,
+            String status,
+            String statusUrl,
+            String downloadUrl,
+            Instant expiresAt
+    ) {
     }
 }

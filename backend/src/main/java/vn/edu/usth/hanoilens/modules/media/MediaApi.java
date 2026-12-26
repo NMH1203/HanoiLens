@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -22,6 +23,17 @@ public interface MediaApi {
         public VisitPhotoRef(UUID id, Instant capturedAt, UUID landmarkId) {
             this(id, capturedAt, landmarkId, null, null);
         }
+    }
+
+    /** Public export status view returned by {@code GET /v1/exports/{exportId}} (T40 / T49). */
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+    record ExportView(
+            UUID id,
+            String status,
+            String statusUrl,
+            String downloadUrl,
+            Instant expiresAt
+    ) {
     }
 
     /**
@@ -54,4 +66,10 @@ public interface MediaApi {
      * {@code requiredVisitId} is non-null) belongs to {@code requiredVisitId}.
      */
     boolean allReadyForRecap(UUID userId, UUID requiredVisitId, Collection<UUID> photoIds);
+
+    /**
+     * Looks up a photo export owned by {@code userId}, signing a short-lived HTTP(S) GET download
+     * URL and expiry timestamp only when {@code status == READY} (BOLA-scoped, Task T40).
+     */
+    Optional<ExportView> findPhotoExport(UUID userId, UUID exportId);
 }
