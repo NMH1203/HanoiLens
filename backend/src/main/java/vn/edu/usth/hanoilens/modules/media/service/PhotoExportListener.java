@@ -97,7 +97,7 @@ public class PhotoExportListener {
             return;
         }
 
-        String exportKey = buildExportKey(userId, exportId);
+        String exportKey = buildExportKey(userId, exportId, token);
         boolean uploaded = false;
         try {
             String sourceKey = storageAdapter.extractObjectKey(sourceAssetUrl).orElse(null);
@@ -162,7 +162,7 @@ public class PhotoExportListener {
         }
     }
 
-    static String buildExportKey(UUID userId, UUID exportId) {
-        return String.format("photos/%s/exports/%s.jpg", userId, exportId);
+    static String buildExportKey(UUID userId, UUID exportId, UUID claimToken) {
+        return String.format("photos/%s/exports/%s-%s.jpg", userId, exportId, claimToken);
     }
 }

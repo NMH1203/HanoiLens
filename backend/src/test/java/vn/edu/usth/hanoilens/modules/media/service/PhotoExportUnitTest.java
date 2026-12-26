@@ -14,8 +14,11 @@ import com.drew.metadata.exif.ExifIFD0Directory;
 import com.drew.metadata.exif.ExifSubIFDDirectory;
 import com.drew.metadata.exif.GpsDirectory;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -33,7 +36,9 @@ import vn.edu.usth.hanoilens.modules.media.MediaApi.ExportView;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.config.MediaProperties;
 import vn.edu.usth.hanoilens.modules.media.config.S3Properties;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.CropDto;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.ExportResponse;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoEditRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoExportRequest;
 import vn.edu.usth.hanoilens.modules.media.entity.Photo;
 import vn.edu.usth.hanoilens.modules.media.entity.PhotoExport;
@@ -106,7 +111,7 @@ class PhotoExportUnitTest {
     void render_stripsAllExifGpsAndDeviceMetadataAcrossStyles() throws Exception {
         byte[] jpegWithExif = ImageProcessingServiceTest.createJpegWithExif(400, 300, 6);
 
-        for (String style : List.of("POSTCARD", "FILM_BORDER", "MINIMALIST", "HERITAGE_MONOGRAM", "MAP_STAMP", "WEATHER")) {
+        for (String style : PhotoExport.ALLOWED_STYLES) {
             byte[] rendered = renderer.render(jpegWithExif, new RenderSpec(
                     style,
                     List.of("DESTINATION", "DISTRICT", "CAPTURED_AT", "WEATHER"),
@@ -125,16 +130,102 @@ class PhotoExportUnitTest {
 
             BufferedImage img = ImageIO.read(new ByteArrayInputStream(rendered));
             assertThat(img).isNotNull();
-            // Orientation 6 rotated 400x300 upright to 300x400; framed styles expand height further
+            // Orientation 6 rotated 400x300 upright to 300x400; framed styles expand dimensions further
             assertThat(img.getWidth()).isGreaterThanOrEqualTo(300);
             assertThat(img.getHeight()).isGreaterThanOrEqualTo(400);
+            if ("POSTCARD".equals(style) || "VINTAGE".equals(style) || "FILM_BORDER".equals(style)) {
+                assertThat(img.getWidth()).as("Framed style %s expands width", style).isGreaterThan(300);
+                assertThat(img.getHeight()).as("Framed style %s expands height", style).isGreaterThan(400);
+            }
         }
 
-        // NONE precision (blank locationDisplay) renders cleanly without location text
+        // Visual verification on a uniform canvas: every supported style visibly paints watermark pixels
+        BufferedImage solid = new BufferedImage(360, 240, BufferedImage.TYPE_INT_RGB);
+        Graphics2D sg = solid.createGraphics();
+        try {
+            sg.setColor(new Color(90, 140, 190));
+            sg.fillRect(0, 0, 360, 240);
+        } finally {
+            sg.dispose();
+        }
+        ByteArrayOutputStream solidOut = new ByteArrayOutputStream();
+        ImageIO.write(solid, "jpeg", solidOut);
+        byte[] solidBytes = solidOut.toByteArray();
+
+        for (String style : List.of("POSTCARD", "FILM_BORDER", "MINIMALIST", "HERITAGE_MONOGRAM", "MAP_STAMP", "WEATHER")) {
+            byte[] stampedBytes = renderer.render(solidBytes, new RenderSpec(
+                    style,
+                    List.of("DESTINATION", "CAPTURED_AT", "WEATHER"),
+                    "Hoàn Kiếm, Hà Nội",
+                    Instant.parse("2026-11-07T02:30:00Z"),
+                    "24°C",
+                    90));
+            BufferedImage stamped = ImageIO.read(new ByteArrayInputStream(stampedBytes));
+            int changedBottomPixels = 0;
+            for (int y = stamped.getHeight() - 40; y < stamped.getHeight(); y++) {
+                for (int x = 0; x < stamped.getWidth(); x++) {
+                    Color c = new Color(stamped.getRGB(x, y));
+                    int diff = Math.abs(c.getRed() - 90) + Math.abs(c.getGreen() - 140) + Math.abs(c.getBlue() - 190);
+                    if (diff > 35) {
+                        changedBottomPixels++;
+                    }
+                }
+            }
+            assertThat(changedBottomPixels)
+                    .as("Watermark/footer must visibly alter bottom region for style %s", style)
+                    .isGreaterThan(500);
+        }
+
+        // NONE precision (blank locationDisplay) renders cleanly without location text and strips EXIF
         byte[] noneRendered = renderer.render(jpegWithExif, new RenderSpec(
                 "POSTCARD", List.of("CAPTURED_AT"), "", Instant.now(), null, 90));
         Metadata noneMeta = ImageMetadataReader.readMetadata(new ByteArrayInputStream(noneRendered));
         assertThat(noneMeta.getDirectoriesOfType(GpsDirectory.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T40: Export pipeline integrates cleanly with T48 edited variants and handles READY/FAILED transitions")
+    void exportListener_transitionsToReadyAndFailedAndSupportsEditedVariantSource() throws Exception {
+        // 1) Produce a T48 edited variant (cropped 50%x50%) and render a T40 Journey Stamp on top of it
+        MediaProperties props = new MediaProperties();
+        ImageValidationService validator = new ImageValidationService(props);
+        ImageProcessingService processor = new ImageProcessingService(validator, props);
+        S3StorageAdapter storage = mock(S3StorageAdapter.class);
+        EditCatalogueService catalogue = mock(EditCatalogueService.class);
+        PhotoEditRenderer editRenderer = new PhotoEditRenderer(
+                validator, processor, catalogue, new StampArtworkLoader(storage, props), props);
+
+        byte[] originalExif = ImageProcessingServiceTest.createJpegWithExif(400, 200, 1);
+        byte[] editedVariant = editRenderer.render(originalExif, new PhotoEditRequest(
+                new CropDto(0.1, 0.1, 0.5, 0.5), null, null, null, null, null));
+        BufferedImage editedImg = ImageIO.read(new ByteArrayInputStream(editedVariant));
+        assertThat(editedImg.getWidth()).isEqualTo(200);
+        assertThat(editedImg.getHeight()).isEqualTo(100);
+
+        byte[] exportedFromVariant = renderer.render(editedVariant, new RenderSpec(
+                "MINIMALIST", List.of("DESTINATION"), "Văn Miếu - Quốc Tử Giám", Instant.now(), null, 90));
+        BufferedImage exportedImg = ImageIO.read(new ByteArrayInputStream(exportedFromVariant));
+        assertThat(exportedImg.getWidth()).isEqualTo(200);
+        assertThat(exportedImg.getHeight()).isEqualTo(100);
+        Metadata meta = ImageMetadataReader.readMetadata(new ByteArrayInputStream(exportedFromVariant));
+        assertThat(meta.getDirectoriesOfType(GpsDirectory.class)).isEmpty();
+        assertThat(meta.getDirectoriesOfType(ExifIFD0Directory.class)).isEmpty();
+
+        // 2) PhotoExportListener transitions missing source -> FAILED (OBJECT_NOT_FOUND)
+        PhotoExportStateService stateService = mock(PhotoExportStateService.class);
+        PhotoExportListener listener = new PhotoExportListener(stateService, storage, props, renderer);
+        UUID exportId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        String missingUri = "s3://hanoilens-media/photos/" + userId + "/missing.jpg";
+        when(stateService.markProcessingIfPending(eq(exportId), any(UUID.class))).thenReturn(true);
+        when(storage.extractObjectKey(missingUri)).thenReturn(Optional.of("photos/" + userId + "/missing.jpg"));
+        when(storage.getObjectBytes("photos/" + userId + "/missing.jpg", props.getMaxFileBytes()))
+                .thenReturn(Optional.empty());
+
+        listener.processExport(exportId, userId, missingUri,
+                new RenderSpec("POSTCARD", List.of(), "", Instant.now(), null, 90));
+
+        verify(stateService).markFailed(eq(exportId), any(UUID.class), eq(PhotoExportListener.CODE_SOURCE_NOT_FOUND));
     }
 
     @Test

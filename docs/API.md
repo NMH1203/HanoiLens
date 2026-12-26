@@ -773,13 +773,13 @@ Updates user-controlled fields such as title, note, or ordered photo selection. 
 
 ### `POST /photos/{photoId}/exports`
 
-Creates an exported variant with an optional Hanoi Lens journey stamp. Requires `Idempotency-Key`.
+Creates an exported JPEG variant with a Hanoi Lens Journey Stamp watermark. Requires `Idempotency-Key` (`400 IDEMPOTENCY_KEY_REQUIRED` if missing). Original photos are never modified.
 
 **Request**
 
 ```json
 {
-  "sourceVariantId": "var_01...",
+  "sourceVariantId": "0193b6a0-0000-7000-8000-000000000201",
   "style": "POSTCARD",
   "fields": ["DESTINATION", "DISTRICT", "CAPTURED_AT", "WEATHER"],
   "locationPrecision": "DISTRICT",
@@ -788,13 +788,20 @@ Creates an exported variant with an optional Hanoi Lens journey stamp. Requires 
 }
 ```
 
-**Response:** `202` with export ID, status URL, and `PENDING` state.
+Rules:
+
+- `sourceVariantId` *(optional)*: UUID of a `READY` `EDIT` variant owned by the caller on the same photo (`404` if missing, owned by another user, or belonging to another photo; `409 INVALID_VARIANT_STATE` if not `READY`). When omitted, the server renders from the immutable original photo (source photo must be `READY`, otherwise `409 INVALID_PHOTO_STATE`).
+- `style`: `POSTCARD`, `MINIMALIST`, `FILM_BORDER`, `HERITAGE_MONOGRAM`, `MAP_STAMP`, or `WEATHER` (legacy aliases `VINTAGE`, `MODERN`, `MINIMAL`, `HERITAGE` are also accepted). Unsupported styles return `422 VALIDATION_ERROR`.
+- `fields` *(optional)*: subset of `DESTINATION`, `DISTRICT`, `CAPTURED_AT`, `WEATHER`. Only requested fields are printed.
+- `locationPrecision`: `NONE`, `DISTRICT`, `DESTINATION`, `APPROXIMATE`, or `EXACT`. Must not exceed the photo's or visit's permitted precision (`422 PRECISION_ESCALATION`). Displayed location text is derived strictly from public destination/landmark metadata—never original EXIF GPS (`NONE` prints no location, `DISTRICT` prints district only, `DESTINATION` prints site/district without coordinates, `APPROXIMATE` rounds public coordinates to 2 decimals, `EXACT` uses public landmark/destination coordinates).
+- `format`: `JPEG`. `quality`: `1–100` (default `90`). Unknown JSON properties are rejected (`400 BAD_REQUEST`).
+- Exported files are re-encoded as clean RGB JPEGs with 100% of GPS and device EXIF stripped and stored under a separate derived key; deleting the parent photo removes the export record and cleans up the derived S3 object.
+
+**Response:** `202` with export ID, `statusUrl` (`/v1/exports/{exportId}`), and `PENDING` state.
 
 ### `GET /exports/{exportId}`
 
-Returns `PENDING`, `PROCESSING`, `READY`, or `FAILED`. A ready response contains a short-lived download URL and expiry time.
-
-The backend must reject a request that attempts to include location detail beyond the photo's permitted precision.
+Returns export status (`PENDING`, `PROCESSING`, `READY`, or `FAILED`) and `statusUrl`. Ownership is scoped to the authenticated user (`404` for another user's export; `401` if unauthenticated). When `READY`, the response includes a short-lived presigned `downloadUrl` and `expiresAt` (never raw `s3://` URIs or storage keys). When `FAILED`, `downloadUrl` and `expiresAt` are omitted.
 
 ## 11. Landmark recognition and historical RAG
 

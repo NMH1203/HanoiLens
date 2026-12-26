@@ -814,8 +814,11 @@ paths:
       operationId: createPhotoExport
       summary: Export a variant with an optional journey stamp
       description: |
-        Requires `Idempotency-Key`. Location detail beyond the photo's permitted precision is rejected. GPS and device
-        EXIF are stripped. Ownership: another user's photo or source variant returns 404.
+        Requires `Idempotency-Key` (`400 IDEMPOTENCY_KEY_REQUIRED` if missing). Source photo and any referenced
+        `sourceVariantId` must be `READY` (`409 INVALID_PHOTO_STATE` / `INVALID_VARIANT_STATE`). Location detail beyond
+        the photo's or visit's permitted precision is rejected (`422 PRECISION_ESCALATION`). Original photos are never
+        modified and exported JPEGs strip 100% of GPS and device EXIF. Ownership: another user's photo or source variant
+        returns `404`.
       x-rate-limit-group: MEDIA
       parameters:
         - { $ref: '#/components/parameters/PhotoId' }
@@ -2295,7 +2298,10 @@ components:
       additionalProperties: false
       properties:
         sourceVariantId: { type: string }
-        style: { type: string, example: POSTCARD }
+        style:
+          type: string
+          enum: [POSTCARD, MINIMALIST, FILM_BORDER, HERITAGE_MONOGRAM, MAP_STAMP, WEATHER, VINTAGE, MODERN, MINIMAL, HERITAGE]
+          example: POSTCARD
         fields:
           type: array
           items: { type: string, enum: [DESTINATION, DISTRICT, CAPTURED_AT, WEATHER] }

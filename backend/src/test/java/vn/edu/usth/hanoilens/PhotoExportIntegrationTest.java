@@ -48,6 +48,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import vn.edu.usth.hanoilens.modules.media.adapter.S3StorageAdapter;
 import vn.edu.usth.hanoilens.modules.media.service.PhotoExportRecoveryService;
+import vn.edu.usth.hanoilens.modules.media.service.PhotoExportStateService;
 import vn.edu.usth.hanoilens.shared.Ids;
 
 /**
@@ -60,6 +61,7 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
     @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired PhotoExportRecoveryService photoExportRecoveryService;
+    @Autowired PhotoExportStateService photoExportStateService;
 
     @SpyBean S3StorageAdapter storageAdapter;
 
@@ -147,8 +149,12 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
         // Original object on S3 must remain byte-for-byte immutable
         assertThat(sha256Hex(inMemoryBucket.get(originalKey))).isEqualTo(originalSha);
 
-        // Exported object exists under photos/{userId}/exports/{exportId}.jpg and has ZERO EXIF/GPS tags
-        String exportKey = "photos/" + owner.userId() + "/exports/" + exportId + ".jpg";
+        // Exported object exists under its claim-scoped export key and has ZERO EXIF/GPS tags
+        String storedExportUri = jdbc.queryForObject(
+                "SELECT exported_asset_url FROM photo_exports WHERE id = ?", String.class, UUID.fromString(exportId));
+        assertThat(storedExportUri).isNotBlank();
+        String exportKey = storageAdapter.extractObjectKey(storedExportUri).orElseThrow();
+        assertThat(exportKey).startsWith("photos/" + owner.userId() + "/exports/" + exportId + "-");
         assertThat(inMemoryBucket).containsKey(exportKey);
         byte[] exportedBytes = inMemoryBucket.get(exportKey);
 
@@ -413,6 +419,13 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
         JsonNode readyExport = pollExportUntilTerminal(owner.token(), exportId);
         assertThat(readyExport.get("status").asText()).isEqualTo("READY");
 
+        // Verify the exported image was rendered from the 200x150 variant (not the 320x240 original)
+        String varExportUri = jdbc.queryForObject(
+                "SELECT exported_asset_url FROM photo_exports WHERE id = ?", String.class, UUID.fromString(exportId));
+        BufferedImage varExportImg = ImageIO.read(new ByteArrayInputStream(
+                inMemoryBucket.get(storageAdapter.extractObjectKey(varExportUri).orElseThrow())));
+        assertThat(varExportImg.getWidth()).isLessThan(260);
+
         // Same key + different body -> 422 IDEMPOTENCY_KEY_REUSED
         mvc.perform(post("/v1/photos/" + photo1 + "/exports")
                         .header("Authorization", "Bearer " + owner.token())
@@ -422,7 +435,36 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.error.code").value("IDEMPOTENCY_KEY_REUSED"));
 
-        // 6) Interrupted PENDING/PROCESSING exports recover to READY
+        // 6) Missing source bytes on S3 transitions export from PENDING -> FAILED (OBJECT_NOT_FOUND)
+        UUID missingBytesPhoto = insertPhotoWithS3Original(
+                owner.userId(), visitId, destinationId, null, "DESTINATION", "READY", createJpegWithExifGps(200, 150, 1));
+        inMemoryBucket.remove("photos/" + owner.userId() + "/2026/12/orig-" + missingBytesPhoto + ".jpg");
+        String failResp = mvc.perform(post("/v1/photos/" + missingBytesPhoto + "/exports")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "exp-missing-src-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"style\":\"POSTCARD\",\"locationPrecision\":\"NONE\",\"format\":\"JPEG\"}"))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString();
+        String failedExportId = json.readTree(failResp).at("/data/id").asText();
+        JsonNode failedNode = pollExportUntilTerminal(owner.token(), failedExportId);
+        assertThat(failedNode.get("status").asText()).isEqualTo("FAILED");
+        assertThat(failedNode.has("downloadUrl")).isFalse();
+        assertThat(jdbc.queryForObject("SELECT error_code FROM photo_exports WHERE id = ?",
+                String.class, UUID.fromString(failedExportId))).isEqualTo("OBJECT_NOT_FOUND");
+
+        // 7) Non-READY source photo (PENDING / PROCESSING / FAILED) -> 409 INVALID_PHOTO_STATE
+        UUID processingPhoto = insertPhotoWithS3Original(
+                owner.userId(), visitId, destinationId, null, "DESTINATION", "PROCESSING", createJpegWithExifGps(200, 150, 1));
+        mvc.perform(post("/v1/photos/" + processingPhoto + "/exports")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "exp-not-ready-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"style\":\"POSTCARD\",\"locationPrecision\":\"NONE\",\"format\":\"JPEG\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("INVALID_PHOTO_STATE"));
+
+        // 8) Interrupted PENDING/PROCESSING exports recover to READY and stale tokens are fenced
         UUID stuckExportId = Ids.newId();
         jdbc.update("""
                 INSERT INTO photo_exports (id, photo_id, user_id, stamp_style, location_display, fields,
@@ -435,6 +477,25 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
         assertThat(dispatched).isGreaterThanOrEqualTo(1);
         assertThat(pollExportUntilTerminal(owner.token(), stuckExportId.toString()).get("status").asText())
                 .isEqualTo("READY");
+
+        UUID fencedExportId = Ids.newId();
+        jdbc.update("""
+                INSERT INTO photo_exports (id, photo_id, user_id, stamp_style, location_display, fields,
+                                           location_precision, format, quality, status, requested_at)
+                VALUES (?, ?, ?, 'POSTCARD', '', '[]'::jsonb, 'NONE', 'JPEG', 90, 'PENDING', now())
+                """, fencedExportId, photo1, owner.userId());
+        UUID oldToken = UUID.randomUUID();
+        UUID newToken = UUID.randomUUID();
+        assertThat(photoExportStateService.markProcessingIfPending(fencedExportId, oldToken)).isTrue();
+        assertThat(photoExportStateService.reclaimProcessingToPending(fencedExportId, Instant.now().plusSeconds(1))).isTrue();
+        assertThat(photoExportStateService.markProcessingIfPending(fencedExportId, newToken)).isTrue();
+        assertThat(photoExportStateService.markReady(fencedExportId, oldToken, "s3://hanoilens-media/stale.jpg", Instant.now()))
+                .isFalse();
+        photoExportStateService.markFailed(fencedExportId, oldToken, "STALE_FAILURE");
+        assertThat(jdbc.queryForObject("SELECT status FROM photo_exports WHERE id = ?", String.class, fencedExportId))
+                .isEqualTo("PROCESSING");
+        assertThat(photoExportStateService.markReady(fencedExportId, newToken, "s3://hanoilens-media/current.jpg", Instant.now()))
+                .isTrue();
     }
 
     private JsonNode pollExportUntilTerminal(String token, String exportId) throws Exception {
