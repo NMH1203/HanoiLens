@@ -67,6 +67,7 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
 
     private final Map<String, byte[]> inMemoryBucket = new ConcurrentHashMap<>();
     private UUID destinationId;
+    private String destinationName;
     private UUID landmarkId;
 
     @BeforeEach
@@ -87,13 +88,14 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
         }).when(storageAdapter).deleteObject(anyString());
 
         destinationId = Ids.newId();
+        destinationName = "Export test heritage " + destinationId;
         landmarkId = Ids.newId();
         jdbc.update("""
                 INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
-                                          status, summary, area, is_featured)
-                VALUES (?, ?, 'Văn Miếu - Quốc Tử Giám', 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
-                        'Temple of Literature.', 'CENTRAL', true)
-                """, destinationId, "vm-t40-" + destinationId);
+                                          status, summary, is_featured)
+                VALUES (?, ?, ?, 'Đống Đa', 'CIRCLE', 21.028511, 105.835536, 250, 'PUBLISHED',
+                        'Export test site.', true)
+                """, destinationId, "exp-t40-" + destinationId, destinationName);
         jdbc.update("""
                 INSERT INTO landmarks (id, destination_id, name, description, is_checkpoint, location_geom)
                 VALUES (?, ?, 'Khuê Văn Các', 'Pavilion of Literature.', true,
@@ -212,7 +214,7 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
                     .andExpect(jsonPath("$.error.code").value("PRECISION_ESCALATION"));
         }
 
-        // Valid NONE export stores empty location_display (no place name or coords)
+        // Valid NONE export stores empty location_display and null weather_text (never prints city/place/coords)
         String noneResp = mvc.perform(post("/v1/photos/" + photoNone + "/exports")
                         .header("Authorization", "Bearer " + owner.token())
                         .header("Idempotency-Key", "exp-ok-none-" + UUID.randomUUID())
@@ -220,7 +222,7 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
                         .content("""
                                 {
                                   "style": "MINIMALIST",
-                                  "fields": ["DESTINATION", "DISTRICT", "CAPTURED_AT"],
+                                  "fields": ["DESTINATION", "DISTRICT", "CAPTURED_AT", "WEATHER"],
                                   "locationPrecision": "NONE",
                                   "format": "JPEG"
                                 }
@@ -230,6 +232,8 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
         UUID noneExportId = UUID.fromString(json.readTree(noneResp).at("/data/id").asText());
         assertThat(jdbc.queryForObject("SELECT location_display FROM photo_exports WHERE id = ?", String.class, noneExportId))
                 .isEmpty();
+        assertThat(jdbc.queryForObject("SELECT weather_text FROM photo_exports WHERE id = ?", String.class, noneExportId))
+                .isNull();
 
         // 2) Photo with DESTINATION precision -> EXACT rejected (422), DISTRICT capped at district only
         UUID photoDest = insertPhotoWithS3Original(
@@ -267,7 +271,7 @@ class PhotoExportIntegrationTest extends IntegrationTestBase {
         UUID distExportId = UUID.fromString(json.readTree(distResp).at("/data/id").asText());
         assertThat(jdbc.queryForObject("SELECT location_display FROM photo_exports WHERE id = ?", String.class, distExportId))
                 .isEqualTo("Đống Đa, Hà Nội")
-                .doesNotContain("Văn Miếu")
+                .doesNotContain(destinationName)
                 .doesNotContain("21.");
 
         // 3) Photo with EXACT precision -> APPROXIMATE rounds to 2 decimals, EXACT uses public landmark coordinates

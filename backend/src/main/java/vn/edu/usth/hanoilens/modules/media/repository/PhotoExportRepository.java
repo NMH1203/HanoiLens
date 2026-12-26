@@ -21,6 +21,17 @@ public interface PhotoExportRepository extends JpaRepository<PhotoExport, UUID> 
 
     List<PhotoExport> findByPhotoIdAndUserId(UUID photoId, UUID userId);
 
+    /**
+     * Acquires row-level {@code FOR UPDATE} locks on all export rows of a photo prior to deletion
+     * so concurrent {@link #markReadyIfClaimed} transitions serialize cleanly and cannot orphan S3
+     * export files after {@code ON DELETE CASCADE}.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT e FROM PhotoExport e WHERE e.photoId = :photoId AND e.userId = :userId")
+    List<PhotoExport> findByPhotoIdAndUserIdForUpdate(
+            @Param("photoId") UUID photoId,
+            @Param("userId") UUID userId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT e FROM PhotoExport e WHERE e.id = :id")
     Optional<PhotoExport> findByIdForUpdate(@Param("id") UUID id);

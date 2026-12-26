@@ -66,4 +66,15 @@ public class PhotoExportStateService {
             }
         });
     }
+
+    /** Marks a {@code PENDING} export as {@code FAILED} when recovery determines its source asset is gone. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void markFailedIfPending(UUID exportId, String errorCode) {
+        exports.findByIdForUpdate(exportId).ifPresent(export -> {
+            if (PhotoExport.STATUS_PENDING.equals(export.getStatus())) {
+                export.markFailed(errorCode);
+                exports.save(export);
+            }
+        });
+    }
 }

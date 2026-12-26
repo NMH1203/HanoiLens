@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -13,6 +14,7 @@ import com.drew.metadata.Metadata;
 import com.drew.metadata.exif.ExifIFD0Directory;
 import com.drew.metadata.exif.ExifSubIFDDirectory;
 import com.drew.metadata.exif.GpsDirectory;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -28,7 +30,9 @@ import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.domain.Pageable;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.GeoPosition;
 import vn.edu.usth.hanoilens.modules.destination.DestinationApi.PlaceRef;
@@ -314,11 +318,61 @@ class PhotoExportUnitTest {
         assertThat(view.downloadUrl()).startsWith("https://").contains("X-Amz-Signature=").doesNotContain("s3://");
         assertThat(view.expiresAt()).isAfter(Instant.now());
 
-        // Unknown JSON property rejected on PhotoExportRequest (additionalProperties: false)
-        ObjectMapper mapper = new ObjectMapper();
+        // NONE precision + WEATHER must suppress city label ("Hà Nội") in persisted export and event
+        PhotoExportRequest noneWeatherReq = new PhotoExportRequest(
+                null, "POSTCARD", List.of("CAPTURED_AT", "WEATHER"), LocationPrecision.NONE, "JPEG", 90);
+        org.mockito.ArgumentCaptor<PhotoExportRequested> eventCaptor =
+                org.mockito.ArgumentCaptor.forClass(PhotoExportRequested.class);
+        service.createPhotoExport(ownerId, photoId, noneWeatherReq);
+        verify(events, org.mockito.Mockito.atLeastOnce()).publishEvent(eventCaptor.capture());
+        PhotoExportRequested noneEvent = eventCaptor.getAllValues().get(eventCaptor.getAllValues().size() - 1);
+        assertThat(noneEvent.locationDisplay()).isEmpty();
+        assertThat(noneEvent.weatherText()).isNull();
+
+        // Unknown JSON property rejected on PhotoExportRequest even when Spring disables FAIL_ON_UNKNOWN_PROPERTIES
+        ObjectMapper mapper = new ObjectMapper()
+                .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
         assertThatThrownBy(() -> mapper.readValue(
                 "{\"style\":\"POSTCARD\",\"locationPrecision\":\"NONE\",\"format\":\"JPEG\",\"extra\":1}",
                 PhotoExportRequest.class))
                 .isInstanceOf(Exception.class);
+    }
+
+    @Test
+    @DisplayName("T40: PhotoExportRecoveryService marks interrupted export FAILED when source variant asset is missing")
+    @SuppressWarnings("unchecked")
+    void recoveryService_marksFailedWhenSourceVariantAssetMissing() {
+        PhotoExportRepository exportRepo = mock(PhotoExportRepository.class);
+        PhotoRepository photoRepo = mock(PhotoRepository.class);
+        PhotoVariantRepository variantRepo = mock(PhotoVariantRepository.class);
+        PhotoExportStateService stateService = mock(PhotoExportStateService.class);
+        ObjectProvider<PhotoExportListener> listenerProvider = mock(ObjectProvider.class);
+        PhotoExportListener listener = mock(PhotoExportListener.class);
+        when(listenerProvider.getIfAvailable()).thenReturn(listener);
+
+        UUID exportId = UUID.randomUUID();
+        UUID photoId = UUID.randomUUID();
+        UUID userId = UUID.randomUUID();
+        UUID missingVariantId = UUID.randomUUID();
+
+        PhotoExport orphanedExport = new PhotoExport(
+                exportId, photoId, userId, missingVariantId, "POSTCARD",
+                List.of("DESTINATION"), "DESTINATION", "Văn Miếu", null, "JPEG", 90,
+                Instant.now().minusSeconds(600));
+        Photo photo = new Photo(photoId, userId, UUID.randomUUID(), UUID.randomUUID(), null,
+                "s3://hanoilens-media/photos/orig.jpg", Instant.now(), "DESTINATION", Photo.STATUS_READY);
+
+        when(exportRepo.findInterruptedExports(any(), any(Instant.class), any(Pageable.class)))
+                .thenReturn(List.of(orphanedExport));
+        when(photoRepo.findById(photoId)).thenReturn(Optional.of(photo));
+        when(variantRepo.findById(missingVariantId)).thenReturn(Optional.empty());
+
+        PhotoExportRecoveryService recovery = new PhotoExportRecoveryService(
+                exportRepo, photoRepo, variantRepo, stateService, listenerProvider, true, 120);
+
+        int dispatched = recovery.recoverInterruptedExports(Duration.ofSeconds(60));
+        assertThat(dispatched).isZero();
+        verify(stateService).markFailedIfPending(exportId, PhotoExportListener.CODE_SOURCE_NOT_FOUND);
+        verify(listener, never()).processExportAsync(any(), any(), any(), any(), any(), any(), any(), any(), any(int.class));
     }
 }

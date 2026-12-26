@@ -136,7 +136,10 @@ public class PhotoExportService {
 
         // 5. Derive privacy-safe location_display strictly from public destination/landmark metadata (never EXIF)
         String locationDisplay = resolveLocationDisplay(photo, requestedPrecision, normalizedFields);
-        String weatherText = normalizedFields.contains("WEATHER") ? DEFAULT_WEATHER_TEXT : null;
+        // Never print city label ("Hà Nội") when locationPrecision is NONE.
+        String weatherText = (normalizedFields.contains("WEATHER") && requestedPrecision != LocationPrecision.NONE)
+                ? DEFAULT_WEATHER_TEXT
+                : null;
 
         UUID exportId = Ids.newId();
         List<String> fieldList = new ArrayList<>(normalizedFields);

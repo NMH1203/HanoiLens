@@ -382,7 +382,7 @@ public class MediaService {
             }
         }
         if (photoExports != null) {
-            for (PhotoExport export : photoExports.findByPhotoIdAndUserId(photoId, userId)) {
+            for (PhotoExport export : photoExports.findByPhotoIdAndUserIdForUpdate(photoId, userId)) {
                 addIfPresent(urisToDelete, export.getExportedAssetUrl());
             }
         }

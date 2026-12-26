@@ -87,6 +87,9 @@ public class PhotoExportRecoveryService {
             if (export.getSourceVariantId() != null) {
                 PhotoVariant variant = variants.findById(export.getSourceVariantId()).orElse(null);
                 if (variant == null || variant.getAssetUrl() == null || variant.getAssetUrl().isBlank()) {
+                    stateService.markFailedIfPending(export.getId(), PhotoExportListener.CODE_SOURCE_NOT_FOUND);
+                    log.warn("Marked interrupted photo export FAILED (missing source variant asset): exportId={}",
+                            export.getId());
                     continue;
                 }
                 sourceAssetUrl = variant.getAssetUrl();

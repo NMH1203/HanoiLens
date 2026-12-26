@@ -18,8 +18,8 @@ import vn.edu.usth.hanoilens.modules.media.service.JourneyStampRenderer.RenderSp
 
 /**
  * Asynchronously renders watermarked photo exports after {@link PhotoExportRequested} commits
- * (or via {@link PhotoExportRecoveryService}), stores the EXIF-stripped JPEG under a separate
- * {@code photos/{userId}/exports/{exportId}.jpg} key without touching the immutable original,
+ * (or via {@link PhotoExportRecoveryService}), stores the EXIF-stripped JPEG under a claim-scoped
+ * {@code photos/{userId}/exports/{exportId}-{claimToken}.jpg} key without touching the immutable original,
  * and transitions {@code photo_exports.status} to {@code READY}/{@code FAILED} (Task T40).
  */
 @Component
