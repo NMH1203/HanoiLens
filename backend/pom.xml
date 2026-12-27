@@ -26,6 +26,7 @@
         <testcontainers.version>1.21.4</testcontainers.version>
         <aws.sdk.version>2.27.21</aws.sdk.version>
         <metadata-extractor.version>2.19.0</metadata-extractor.version>
+        <openpdf.version>2.0.3</openpdf.version>
     </properties>
 
     <dependencyManagement>
@@ -115,6 +116,12 @@
             <groupId>com.drewnoakes</groupId>
             <artifactId>metadata-extractor</artifactId>
             <version>${metadata-extractor.version}</version>
+        </dependency>
+        <!-- Pure-Java PDF writer/reader with TrueType Unicode font embedding for album PDF exports (T49) -->
+        <dependency>
+            <groupId>com.github.librepdf</groupId>
+            <artifactId>openpdf</artifactId>
+            <version>${openpdf.version}</version>
         </dependency>
 
         <dependency>

@@ -8,14 +8,15 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 /**
- * Dedicated bounded thread pool for asynchronous journey recap generation and scheduled stuck-job
- * recovery (Task T39).
+ * Dedicated bounded thread pools for asynchronous journey recap / album composition and
+ * isolated heavy ZIP/PDF album export rendering, plus scheduled stuck-job recovery (Tasks T39 &amp; T49).
  */
 @Configuration
 @EnableScheduling
 public class RecapAsyncConfig {
 
     public static final String RECAP_TASK_EXECUTOR = "recapTaskExecutor";
+    public static final String ALBUM_EXPORT_TASK_EXECUTOR = "albumExportTaskExecutor";
 
     @Bean(name = RECAP_TASK_EXECUTOR)
     public Executor recapTaskExecutor() {
@@ -24,6 +25,20 @@ public class RecapAsyncConfig {
         executor.setMaxPoolSize(4);
         executor.setQueueCapacity(50);
         executor.setThreadNamePrefix("recap-gen-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(15);
+        executor.initialize();
+        return executor;
+    }
+
+    @Bean(name = ALBUM_EXPORT_TASK_EXECUTOR)
+    public Executor albumExportTaskExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(20);
+        executor.setThreadNamePrefix("album-exp-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(15);
