@@ -19,10 +19,12 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoEditRequest;
+import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoExportRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.PhotoResponse;
 import vn.edu.usth.hanoilens.modules.media.dto.MediaDtos.UpdatePhotoRequest;
 import vn.edu.usth.hanoilens.modules.media.service.MediaService;
 import vn.edu.usth.hanoilens.modules.media.service.PhotoEditService;
+import vn.edu.usth.hanoilens.modules.media.service.PhotoExportService;
 import vn.edu.usth.hanoilens.shared.ApiResponse;
 import vn.edu.usth.hanoilens.shared.IdempotencyService;
 import vn.edu.usth.hanoilens.shared.IdempotencyService.Result;
@@ -37,14 +39,17 @@ class PhotoController {
 
     private final MediaService mediaService;
     private final PhotoEditService photoEditService;
+    private final PhotoExportService photoExportService;
     private final IdempotencyService idempotency;
 
     PhotoController(
             MediaService mediaService,
             PhotoEditService photoEditService,
+            PhotoExportService photoExportService,
             IdempotencyService idempotency) {
         this.mediaService = mediaService;
         this.photoEditService = photoEditService;
+        this.photoExportService = photoExportService;
         this.idempotency = idempotency;
     }
 
@@ -100,6 +105,25 @@ class PhotoController {
                 http.getRequestURI(),
                 body,
                 () -> new Result(202, ApiResponse.of(photoEditService.createPhotoEdit(userId, id, body))));
+        return ResponseEntity.status(stored.status()).body(stored.body());
+    }
+
+    @PostMapping("/v1/photos/{photoId}/exports")
+    ResponseEntity<JsonNode> createPhotoExport(
+            @AuthenticationPrincipal Jwt jwt,
+            @RequestHeader(value = IDEMPOTENCY_KEY, required = false) String key,
+            @PathVariable String photoId,
+            @Valid @RequestBody PhotoExportRequest body,
+            HttpServletRequest http) {
+        UUID userId = Principals.userId(jwt);
+        UUID id = Ids.parseOrNotFound(photoId);
+        IdempotencyService.StoredResponse stored = idempotency.execute(
+                userId,
+                key,
+                http.getMethod(),
+                http.getRequestURI(),
+                body,
+                () -> new Result(202, ApiResponse.of(photoExportService.createPhotoExport(userId, id, body))));
         return ResponseEntity.status(stored.status()).body(stored.body());
     }
 }

@@ -70,6 +70,9 @@ hanoilens:
     edit-recovery-enabled: ${MEDIA_EDIT_RECOVERY_ENABLED:true}
     edit-recovery-interval-ms: ${MEDIA_EDIT_RECOVERY_INTERVAL_MS:60000}
     edit-stale-threshold-seconds: ${MEDIA_EDIT_STALE_THRESHOLD_SECONDS:120}
+    export-recovery-enabled: ${MEDIA_EXPORT_RECOVERY_ENABLED:true}
+    export-recovery-interval-ms: ${MEDIA_EXPORT_RECOVERY_INTERVAL_MS:60000}
+    export-stale-threshold-seconds: ${MEDIA_EXPORT_STALE_THRESHOLD_SECONDS:120}
   recap:
     async-enabled: ${RECAP_ASYNC_ENABLED:true}
     recovery-enabled: ${RECAP_RECOVERY_ENABLED:true}

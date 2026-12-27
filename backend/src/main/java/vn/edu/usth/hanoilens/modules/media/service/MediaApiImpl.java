@@ -5,6 +5,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
@@ -20,11 +21,17 @@ import vn.edu.usth.hanoilens.modules.media.repository.PhotoRepository;
 class MediaApiImpl implements MediaApi {
 
     private final PhotoRepository photos;
+    private final PhotoExportService photoExportService;
     private final S3StorageAdapter storageAdapter;
     private final S3Properties s3Properties;
 
-    MediaApiImpl(PhotoRepository photos, S3StorageAdapter storageAdapter, S3Properties s3Properties) {
+    MediaApiImpl(
+            PhotoRepository photos,
+            PhotoExportService photoExportService,
+            S3StorageAdapter storageAdapter,
+            S3Properties s3Properties) {
         this.photos = photos;
+        this.photoExportService = photoExportService;
         this.storageAdapter = storageAdapter;
         this.s3Properties = s3Properties;
     }
@@ -103,5 +110,10 @@ class MediaApiImpl implements MediaApi {
             }
         }
         return true;
+    }
+
+    @Override
+    public Optional<ExportView> findPhotoExport(UUID userId, UUID exportId) {
+        return photoExportService.findExport(userId, exportId);
     }
 }
