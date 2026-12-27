@@ -16,7 +16,7 @@ public interface AlbumPhotoRepository extends JpaRepository<AlbumPhoto, AlbumPho
 
     List<AlbumPhoto> findByIdAlbumIdInOrderByIdAlbumIdAscSortOrderAsc(Collection<UUID> albumIds);
 
-    @Modifying(flushAutomatically = true)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM AlbumPhoto ap WHERE ap.id.albumId = :albumId")
     void deleteByAlbumId(@Param("albumId") UUID albumId);
 }

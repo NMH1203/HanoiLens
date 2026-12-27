@@ -223,10 +223,10 @@ public class AlbumService {
                 .toList();
 
         Map<UUID, AlbumView> viewsById = new HashMap<>(pageCandidates.size());
-        for (AlbumView view : buildJourneyAlbumViews(userId, pageJourneys, null)) {
+        for (AlbumView view : buildJourneyAlbumViews(userId, pageJourneys)) {
             viewsById.put(view.id(), view);
         }
-        for (AlbumView view : buildDestinationAlbumViews(userId, pageRecaps, null)) {
+        for (AlbumView view : buildDestinationAlbumViews(userId, pageRecaps)) {
             viewsById.put(view.id(), view);
         }
 
@@ -330,12 +330,12 @@ public class AlbumService {
     public AlbumView getAlbum(UUID userId, UUID albumId) {
         Optional<Album> journeyOpt = albums.findByIdAndUserId(albumId, userId);
         if (journeyOpt.isPresent()) {
-            return buildJourneyAlbumViews(userId, List.of(journeyOpt.get()), null).get(0);
+            return buildJourneyAlbumViews(userId, List.of(journeyOpt.get())).get(0);
         }
         Optional<Recap> recapOpt = recaps.findByIdAndUserId(albumId, userId)
                 .filter(r -> Recap.TYPE_JOURNEY.equals(r.getRecapType()));
         if (recapOpt.isPresent()) {
-            return buildDestinationAlbumViews(userId, List.of(recapOpt.get()), null).get(0);
+            return buildDestinationAlbumViews(userId, List.of(recapOpt.get())).get(0);
         }
         throw ApiException.notFound("Album not found.");
     }
@@ -353,9 +353,10 @@ public class AlbumService {
         }
         Album album = albumOpt.get();
 
-        if (Album.STATUS_PROCESSING.equals(album.getStatus())) {
+        if (Album.STATUS_PENDING.equals(album.getStatus())
+                || Album.STATUS_PROCESSING.equals(album.getStatus())) {
             throw ApiException.conflict("ALBUM_PROCESSING_IN_PROGRESS",
-                    "Album cannot be modified while composition is in progress.");
+                    "Album cannot be modified while composition is pending or in progress.");
         }
 
         String newTitle = request.isTitleProvided() ? validateTitle(request.getTitle()) : null;
@@ -399,7 +400,7 @@ public class AlbumService {
         }
 
         albums.save(album);
-        return UpdateAlbumOutcome.updated(buildJourneyAlbumViews(userId, List.of(album), null).get(0));
+        return UpdateAlbumOutcome.updated(buildJourneyAlbumViews(userId, List.of(album)).get(0));
     }
 
     public void deleteAlbum(UUID userId, UUID albumId) {
@@ -435,8 +436,7 @@ public class AlbumService {
         }
     }
 
-    private List<AlbumView> buildJourneyAlbumViews(
-            UUID userId, List<Album> albumRows, UUID destinationFilter) {
+    private List<AlbumView> buildJourneyAlbumViews(UUID userId, List<Album> albumRows) {
         if (albumRows.isEmpty()) {
             return List.of();
         }
@@ -461,7 +461,18 @@ public class AlbumService {
         Map<UUID, AlbumPhotoRef> photoRefs = mediaApi.findOwnedAlbumPhotos(userId, allPhotoIds).stream()
                 .collect(Collectors.toMap(AlbumPhotoRef::id, p -> p));
         Map<UUID, String> thumbUrls = mediaApi.signPhotoThumbnailUrls(userId, allPhotoIds);
-        Map<UUID, String> previewUrls = mediaApi.signPhotoPreviewUrls(userId, allPhotoIds);
+
+        Set<UUID> readyPhotoIds = new HashSet<>();
+        for (Album album : albumRows) {
+            if (Album.STATUS_READY.equals(album.getStatus())) {
+                for (AlbumPhoto entry : photosByAlbum.getOrDefault(album.getId(), List.of())) {
+                    readyPhotoIds.add(entry.getPhotoId());
+                }
+            }
+        }
+        Map<UUID, String> previewUrls = readyPhotoIds.isEmpty()
+                ? Map.of()
+                : mediaApi.signPhotoPreviewUrls(userId, readyPhotoIds);
 
         Set<UUID> destinationIds = new HashSet<>();
         visitContexts.values().stream().map(VisitRecapContext::destinationId).filter(Objects::nonNull)
@@ -478,15 +489,6 @@ public class AlbumService {
             List<UUID> vIds = visitsByAlbum.getOrDefault(album.getId(), List.of()).stream()
                     .map(AlbumVisit::getVisitId)
                     .toList();
-            if (destinationFilter != null) {
-                boolean matchesDest = vIds.stream()
-                        .map(visitContexts::get)
-                        .filter(Objects::nonNull)
-                        .anyMatch(vc -> destinationFilter.equals(vc.destinationId()));
-                if (!matchesDest) {
-                    continue;
-                }
-            }
 
             List<AlbumPhoto> orderedAlbumPhotos = photosByAlbum.getOrDefault(album.getId(), List.of());
             List<PhotoSummaryView> summaries = new ArrayList<>(orderedAlbumPhotos.size());
@@ -578,8 +580,7 @@ public class AlbumService {
         return new AlbumSectionView(new DestinationNameOnly(label), capturedAt, List.copyOf(photos));
     }
 
-    private List<AlbumView> buildDestinationAlbumViews(
-            UUID userId, List<Recap> recapRows, UUID destinationFilter) {
+    private List<AlbumView> buildDestinationAlbumViews(UUID userId, List<Recap> recapRows) {
         if (recapRows.isEmpty()) {
             return List.of();
         }
@@ -614,11 +615,6 @@ public class AlbumService {
         List<AlbumView> views = new ArrayList<>(recapRows.size());
         for (Recap recap : recapRows) {
             VisitRecapContext vc = recap.getVisitId() == null ? null : visitContexts.get(recap.getVisitId());
-            if (destinationFilter != null) {
-                if (vc == null || !destinationFilter.equals(vc.destinationId())) {
-                    continue;
-                }
-            }
             DestinationRef dest = (vc == null || vc.destinationId() == null) ? null : destinations.get(vc.destinationId());
 
             List<RecapPhoto> entries = photosByRecap.getOrDefault(recap.getId(), List.of());

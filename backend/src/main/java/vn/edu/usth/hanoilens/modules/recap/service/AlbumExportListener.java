@@ -95,7 +95,7 @@ public class AlbumExportListener {
         this.destinationApi = destinationApi;
     }
 
-    @Async(RecapAsyncConfig.RECAP_TASK_EXECUTOR)
+    @Async(RecapAsyncConfig.ALBUM_EXPORT_TASK_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onAlbumExportRequested(AlbumExportRequested event) {
         if (event == null || event.exportId() == null || event.userId() == null) {
@@ -104,7 +104,7 @@ public class AlbumExportListener {
         processExport(event.exportId(), event.userId());
     }
 
-    @Async(RecapAsyncConfig.RECAP_TASK_EXECUTOR)
+    @Async(RecapAsyncConfig.ALBUM_EXPORT_TASK_EXECUTOR)
     public void processExportAsync(UUID exportId, UUID userId) {
         processExport(exportId, userId);
     }

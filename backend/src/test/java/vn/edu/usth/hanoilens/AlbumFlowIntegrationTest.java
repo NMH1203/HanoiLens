@@ -477,7 +477,7 @@ class AlbumFlowIntegrationTest extends IntegrationTestBase {
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("ALBUM_READ_ONLY"));
 
-        // Non-READY album export -> 409 ALBUM_NOT_READY
+        // Non-READY album export -> 409 ALBUM_NOT_READY, and PATCH while PENDING -> 409 ALBUM_PROCESSING_IN_PROGRESS
         UUID pendingAlbumId = Ids.newId();
         jdbc.update("""
                 INSERT INTO albums (id, user_id, kind, title, layout, location_precision, status, created_at, updated_at)
@@ -490,6 +490,12 @@ class AlbumFlowIntegrationTest extends IntegrationTestBase {
                         .content("{\"format\":\"PDF\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("ALBUM_NOT_READY"));
+        mvc.perform(patch("/v1/albums/" + pendingAlbumId)
+                        .header("Authorization", "Bearer " + owner.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Edit while pending\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error.code").value("ALBUM_PROCESSING_IN_PROGRESS"));
 
         // NONE precision album: exported ZIP and PDF must not contain destination, district, or city
         String noneAlbResp = mvc.perform(post("/v1/albums")
