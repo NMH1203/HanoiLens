@@ -37,6 +37,7 @@ import vn.edu.usth.hanoilens.modules.recap.entity.Recap;
 import vn.edu.usth.hanoilens.modules.recap.entity.RecapPhoto;
 import vn.edu.usth.hanoilens.modules.recap.repository.AlbumExportRepository;
 import vn.edu.usth.hanoilens.modules.recap.repository.AlbumPhotoRepository;
+import vn.edu.usth.hanoilens.modules.recap.repository.AlbumQueryRepository;
 import vn.edu.usth.hanoilens.modules.recap.repository.AlbumRepository;
 import vn.edu.usth.hanoilens.modules.recap.repository.AlbumVisitRepository;
 import vn.edu.usth.hanoilens.modules.recap.repository.RecapPhotoRepository;
@@ -77,6 +78,7 @@ public class AlbumService {
     }
 
     private final AlbumRepository albums;
+    private final AlbumQueryRepository albumQueries;
     private final AlbumVisitRepository albumVisits;
     private final AlbumPhotoRepository albumPhotos;
     private final AlbumExportRepository albumExports;
@@ -91,6 +93,7 @@ public class AlbumService {
 
     public AlbumService(
             AlbumRepository albums,
+            AlbumQueryRepository albumQueries,
             AlbumVisitRepository albumVisits,
             AlbumPhotoRepository albumPhotos,
             AlbumExportRepository albumExports,
@@ -103,6 +106,7 @@ public class AlbumService {
             AlbumLocationFormatter locationFormatter,
             ApplicationEventPublisher events) {
         this.albums = albums;
+        this.albumQueries = albumQueries;
         this.albumVisits = albumVisits;
         this.albumPhotos = albumPhotos;
         this.albumExports = albumExports;
@@ -244,35 +248,46 @@ public class AlbumService {
 
     private List<Album> selectJourneyCandidates(
             UUID userId, String status, UUID destinationFilter, Keyset after, int maxItems) {
-        List<Album> filtered = albums.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
-                .filter(a -> status == null || status.equals(a.getStatus()))
-                .filter(a -> isAfterKeyset(a.getCreatedAt(), a.getId(), after))
-                .toList();
-        if (destinationFilter == null || filtered.isEmpty()) {
-            return filtered.size() > maxItems ? filtered.subList(0, maxItems) : filtered;
+        if (destinationFilter == null) {
+            List<Album> batch = albumQueries.findForUser(
+                    userId, new AlbumQueryRepository.Filter(status, after), maxItems - 1);
+            return batch.size() > maxItems ? batch.subList(0, maxItems) : batch;
         }
-        List<UUID> albumIds = filtered.stream().map(Album::getId).toList();
-        Map<UUID, List<AlbumVisit>> visitsByAlbum = albumVisits
-                .findByIdAlbumIdInOrderByIdAlbumIdAscSortOrderAsc(albumIds).stream()
-                .collect(Collectors.groupingBy(AlbumVisit::getAlbumId));
-        Set<UUID> allVisitIds = visitsByAlbum.values().stream()
-                .flatMap(List::stream)
-                .map(AlbumVisit::getVisitId)
-                .collect(Collectors.toSet());
-        Map<UUID, VisitRecapContext> visitContexts = visitApi.findVisitContexts(userId, allVisitIds);
+        List<Album> matching = new ArrayList<>(maxItems);
+        Keyset cursor = after;
+        while (matching.size() < maxItems) {
+            List<Album> batch = albumQueries.findForUser(
+                    userId, new AlbumQueryRepository.Filter(status, cursor), 200);
+            if (batch.isEmpty()) {
+                break;
+            }
+            List<UUID> albumIds = batch.stream().map(Album::getId).toList();
+            Map<UUID, List<AlbumVisit>> visitsByAlbum = albumVisits
+                    .findByIdAlbumIdInOrderByIdAlbumIdAscSortOrderAsc(albumIds).stream()
+                    .collect(Collectors.groupingBy(AlbumVisit::getAlbumId));
+            Set<UUID> allVisitIds = visitsByAlbum.values().stream()
+                    .flatMap(List::stream)
+                    .map(AlbumVisit::getVisitId)
+                    .collect(Collectors.toSet());
+            Map<UUID, VisitRecapContext> visitContexts = visitApi.findVisitContexts(userId, allVisitIds);
 
-        List<Album> matching = new ArrayList<>(Math.min(maxItems, filtered.size()));
-        for (Album album : filtered) {
-            boolean matches = visitsByAlbum.getOrDefault(album.getId(), List.of()).stream()
-                    .map(v -> visitContexts.get(v.getVisitId()))
-                    .filter(Objects::nonNull)
-                    .anyMatch(vc -> destinationFilter.equals(vc.destinationId()));
-            if (matches) {
-                matching.add(album);
-                if (matching.size() >= maxItems) {
-                    break;
+            for (Album album : batch) {
+                boolean matches = visitsByAlbum.getOrDefault(album.getId(), List.of()).stream()
+                        .map(v -> visitContexts.get(v.getVisitId()))
+                        .filter(Objects::nonNull)
+                        .anyMatch(vc -> destinationFilter.equals(vc.destinationId()));
+                if (matches) {
+                    matching.add(album);
+                    if (matching.size() >= maxItems) {
+                        return matching;
+                    }
                 }
             }
+            if (batch.size() < 201) {
+                break;
+            }
+            Album last = batch.get(batch.size() - 1);
+            cursor = new Keyset(last.getCreatedAt(), last.getId());
         }
         return matching;
     }
@@ -313,17 +328,6 @@ public class AlbumService {
             cursor = new Keyset(last.getCreatedAt(), last.getId());
         }
         return matching;
-    }
-
-    private static boolean isAfterKeyset(Instant createdAt, UUID id, Keyset after) {
-        if (after == null) {
-            return true;
-        }
-        if (createdAt == null) {
-            return false;
-        }
-        return createdAt.isBefore(after.at())
-                || (createdAt.equals(after.at()) && id.compareTo(after.id()) < 0);
     }
 
     @Transactional(readOnly = true)

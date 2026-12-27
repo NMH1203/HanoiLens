@@ -26,8 +26,6 @@ public interface AlbumRepository extends JpaRepository<Album, UUID> {
     @Query("SELECT a FROM Album a WHERE a.id = :id")
     Optional<Album> findByIdForUpdate(@Param("id") UUID id);
 
-    List<Album> findByUserIdOrderByCreatedAtDescIdDesc(UUID userId);
-
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             UPDATE Album a
