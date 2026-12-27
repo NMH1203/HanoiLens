@@ -1,10 +1,8 @@
 /**
- * Recaps and auto journey albums (Task T39). Owns tables: {@code recaps}, {@code recap_photos}.
- * Reacts to {@link vn.edu.usth.hanoilens.modules.visit.VisitEnded} by creating a {@code PENDING}
- * recap synchronously in the visit-end transaction, then asynchronously generates the journey
- * recap ({@code PENDING -> PROCESSING -> READY / FAILED}) on {@code recapTaskExecutor} in an
- * isolated transaction, and serves private read, edit, and idempotent regenerate endpoints under
- * {@code /v1/recaps}.
+ * Recaps, user-composed journey albums, and asynchronous album exports (Tasks T39 &amp; T49).
+ * Owns tables: {@code recaps}, {@code recap_photos}, {@code albums}, {@code album_visits},
+ * {@code album_photos}, {@code album_exports}. Serves private endpoints under {@code /v1/recaps},
+ * {@code /v1/albums}, and the shared {@code /v1/exports/{exportId}} lookup.
  */
 @ApplicationModule(displayName = "Recap")
 package vn.edu.usth.hanoilens.modules.recap;

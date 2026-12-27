@@ -12,6 +12,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -587,5 +588,146 @@ class ApiContractTest extends IntegrationTestBase {
         // GET /v1/exports/{exportId} -> 200
         mvc.perform(get("/v1/exports/" + exportId).header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+    }
+
+    // ---- 9. Journey Albums & Album Exports (T49) ---------------------------------------------------
+
+    @Test
+    void albumsAndExportsMatchSpec() throws Exception {
+        String email = "contract-album-" + UUID.randomUUID() + "@hanoilens.test";
+        String password = "StrongPassword123!";
+        String regResp = mvc.perform(post("/v1/auth/register").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "email", email, "password", password, "displayName", "Album Contract"))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        UUID userId = UUID.fromString(objectMapper.readTree(regResp).at("/data/id").asText());
+
+        String loginResp = mvc.perform(post("/v1/auth/login").with(freshClient())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email, "password", password))))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String accessToken = objectMapper.readTree(loginResp).at("/data/accessToken").asText();
+
+        UUID dstId = Ids.newId();
+        UUID visitId = Ids.newId();
+        UUID photoId = Ids.newId();
+        Instant now = Instant.now();
+        jdbc.update("""
+                INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng, radius_m,
+                                          status, summary, is_featured)
+                VALUES (?, ?, 'Contract Album Heritage', 'Đống Đa', 'CIRCLE', 21.0285, 105.8355, 250, 'PUBLISHED',
+                        'Temple of Literature.', true)
+                """, dstId, "vm-alb-contract-" + dstId);
+        jdbc.update("""
+                INSERT INTO visits (id, user_id, destination_id, status, location_precision, started_at, ended_at)
+                VALUES (?, ?, ?, 'ENDED', 'DESTINATION', now() - interval '15 minutes', now())
+                """, visitId, userId, dstId);
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url,
+                                    captured_at, location_precision, processing_status, processed_at,
+                                    thumbnail_asset_url, preview_asset_url)
+                VALUES (?, ?, ?, ?, ?, ?, 'DESTINATION', 'READY', ?, ?, ?)
+                """, photoId, userId, visitId, dstId,
+                "s3://hanoilens-media/photos/" + userId + "/2026/12/" + photoId + ".jpg",
+                Timestamp.from(now), Timestamp.from(now),
+                "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/thumb.jpg",
+                "s3://hanoilens-media/photos/" + userId + "/derived/" + photoId + "/preview.jpg");
+
+        // Unauthenticated (401)
+        mvc.perform(get("/v1/albums")).andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+        mvc.perform(post("/v1/albums")
+                        .header("Idempotency-Key", "alb-unauth-123456")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Test",
+                                "visitIds", List.of(visitId.toString()),
+                                "photoIds", List.of(photoId.toString()),
+                                "layout", "TIMELINE",
+                                "locationPrecision", "DESTINATION"))))
+                .andExpect(status().isUnauthorized()).andExpect(MATCHES_SPEC);
+
+        // Not found (404)
+        mvc.perform(get("/v1/albums/" + UUID.randomUUID()).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNotFound()).andExpect(MATCHES_SPEC);
+
+        // POST /v1/albums -> 202 PENDING
+        String createdJson = mvc.perform(post("/v1/albums")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "alb-ok-contract-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Một sáng ở Văn Miếu",
+                                "visitIds", List.of(visitId.toString()),
+                                "photoIds", List.of(photoId.toString()),
+                                "layout", "TIMELINE",
+                                "locationPrecision", "DESTINATION"))))
+                .andExpect(status().isAccepted()).andExpect(MATCHES_SPEC)
+                .andReturn().getResponse().getContentAsString();
+        String albumId = objectMapper.readTree(createdJson).at("/data/id").asText();
+
+        // Poll until READY so sections and export contract are validated too
+        long deadline = System.currentTimeMillis() + 8_000;
+        while (System.currentTimeMillis() < deadline) {
+            String resp = mvc.perform(get("/v1/albums/" + albumId)
+                            .header("Authorization", "Bearer " + accessToken))
+                    .andExpect(status().isOk()).andExpect(MATCHES_SPEC)
+                    .andReturn().getResponse().getContentAsString();
+            if ("READY".equals(objectMapper.readTree(resp).at("/data/status").asText())) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+
+        // GET /v1/albums -> 200
+        mvc.perform(get("/v1/albums").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // PATCH title-only -> 200
+        mvc.perform(patch("/v1/albums/" + albumId)
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Updated Contract Album\"}"))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // POST /v1/albums/{albumId}/exports -> 202
+        String expResp = mvc.perform(post("/v1/albums/" + albumId + "/exports")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .header("Idempotency-Key", "alb-exp-contract-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"format\":\"PDF\"}"))
+                .andExpect(status().isAccepted()).andExpect(MATCHES_SPEC)
+                .andReturn().getResponse().getContentAsString();
+        String exportId = objectMapper.readTree(expResp).at("/data/id").asText();
+
+        // GET /v1/exports/{exportId} -> 200
+        mvc.perform(get("/v1/exports/" + exportId).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk()).andExpect(MATCHES_SPEC);
+
+        // PATCH layout -> 202
+        mvc.perform(patch("/v1/albums/" + albumId)
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"layout\":\"POSTCARD\"}"))
+                .andExpect(status().isAccepted()).andExpect(MATCHES_SPEC);
+
+        // Wait briefly if recomposing finishes before DELETE
+        long deleteDeadline = System.currentTimeMillis() + 5_000;
+        while (System.currentTimeMillis() < deleteDeadline) {
+            String resp = mvc.perform(get("/v1/albums/" + albumId)
+                            .header("Authorization", "Bearer " + accessToken))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            if (!"PROCESSING".equals(objectMapper.readTree(resp).at("/data/status").asText())) {
+                break;
+            }
+            Thread.sleep(50);
+        }
+
+        // DELETE /v1/albums/{albumId} -> 204
+        mvc.perform(delete("/v1/albums/" + albumId).header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNoContent()).andExpect(MATCHES_SPEC);
     }
 }

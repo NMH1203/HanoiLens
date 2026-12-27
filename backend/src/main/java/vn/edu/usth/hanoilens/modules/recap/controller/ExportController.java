@@ -8,21 +8,25 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 import vn.edu.usth.hanoilens.modules.media.MediaApi;
 import vn.edu.usth.hanoilens.modules.media.MediaApi.ExportView;
+import vn.edu.usth.hanoilens.modules.recap.service.AlbumExportService;
 import vn.edu.usth.hanoilens.shared.ApiException;
 import vn.edu.usth.hanoilens.shared.ApiResponse;
 import vn.edu.usth.hanoilens.shared.Ids;
 import vn.edu.usth.hanoilens.shared.Principals;
 
 /**
- * Shared {@code GET /v1/exports/{exportId}} endpoint (T40 photo exports via {@link MediaApi},
- * ready for T49 album exports in {@code recap} without creating a circular module dependency).
+ * Shared {@code GET /v1/exports/{exportId}} endpoint resolving both T49 album exports (owned by
+ * {@code recap}) and T40 photo exports (via {@link MediaApi}) without creating a circular module
+ * dependency.
  */
 @RestController
 class ExportController {
 
+    private final AlbumExportService albumExportService;
     private final MediaApi mediaApi;
 
-    ExportController(MediaApi mediaApi) {
+    ExportController(AlbumExportService albumExportService, MediaApi mediaApi) {
+        this.albumExportService = albumExportService;
         this.mediaApi = mediaApi;
     }
 
@@ -32,7 +36,8 @@ class ExportController {
             @PathVariable String exportId) {
         UUID userId = Principals.userId(jwt);
         UUID id = Ids.parseOrNotFound(exportId);
-        ExportView export = mediaApi.findPhotoExport(userId, id)
+        ExportView export = albumExportService.findAlbumExport(userId, id)
+                .or(() -> mediaApi.findPhotoExport(userId, id))
                 .orElseThrow(() -> ApiException.notFound("Export not found."));
         return ApiResponse.of(export);
     }

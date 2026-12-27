@@ -36,6 +36,22 @@ public interface MediaApi {
     ) {
     }
 
+    /** Owned photo metadata required to validate, compose, and render albums (Task T49). */
+    record AlbumPhotoRef(
+            UUID id,
+            UUID visitId,
+            UUID destinationId,
+            Instant capturedAt,
+            String locationPrecision,
+            String processingStatus,
+            boolean hasDerivedAsset
+    ) {
+    }
+
+    /** Short-lived presigned export download URL with its exact expiration instant (Task T49). */
+    record SignedExportDownload(String downloadUrl, Instant expiresAt) {
+    }
+
     /**
      * Returns READY photos owned by {@code userId} taken during {@code visitId}, ordered by
      * capture timestamp ascending ({@code capturedAt ASC, id ASC}).
@@ -54,6 +70,39 @@ public interface MediaApi {
      * and never returns raw {@code s3://} storage URIs.
      */
     Map<UUID, String> signPhotoPreviewUrls(UUID userId, Collection<UUID> photoIds);
+
+    /**
+     * Signs short-lived HTTP(S) GET URLs for the derived {@code THUMBNAIL} (fallback {@code PREVIEW})
+     * variants of photos owned by {@code userId}. Never exposes raw {@code s3://} URIs or originals.
+     */
+    Map<UUID, String> signPhotoThumbnailUrls(UUID userId, Collection<UUID> photoIds);
+
+    /**
+     * Batch-loads owned photos for album validation, composition, and rendering (BOLA-scoped).
+     * Missing IDs or IDs owned by other users are omitted.
+     */
+    List<AlbumPhotoRef> findOwnedAlbumPhotos(UUID userId, Collection<UUID> photoIds);
+
+    /**
+     * Loads bytes of the EXIF-stripped derived variant ({@code PREVIEW}, fallback {@code THUMBNAIL})
+     * for a photo owned by {@code userId}. Never reads {@code original_asset_url}.
+     */
+    Optional<byte[]> loadDerivedPhotoBytes(UUID userId, UUID photoId);
+
+    /**
+     * Uploads derived export bytes (e.g. album ZIP or PDF) under {@code objectKey} and returns
+     * its internal {@code s3://} storage URI (never exposed directly to API callers).
+     */
+    String storeDerivedExport(String objectKey, byte[] data, String contentType);
+
+    /**
+     * Converts an internal {@code s3://} export storage URI to a short-lived HTTP(S) presigned
+     * GET download URL and expiration timestamp.
+     */
+    Optional<SignedExportDownload> signExportDownload(String storageUri);
+
+    /** Best-effort deletion of a stored derived object given its internal {@code s3://} URI. */
+    void deleteStoredObject(String storageUri);
 
     /**
      * Returns {@code true} iff every photo ID in {@code photoIds} exists and is owned by {@code userId}.
