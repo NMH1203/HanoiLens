@@ -185,21 +185,22 @@ public class AlbumExportListener {
                     refs.stream().map(AlbumPhotoRef::locationPrecision).toList());
             String title = (recap.getTitle() != null && !recap.getTitle().isBlank())
                     ? recap.getTitle()
-                    : resolveDestinationTitle(userId, recap.getVisitId());
+                    : resolveDestinationTitle(userId, recap.getVisitId(), precision);
             return Optional.of(assemblePayload(userId, title, Album.LAYOUT_TIMELINE, precision, photoIds));
         }
         return Optional.empty();
     }
 
-    private String resolveDestinationTitle(UUID userId, UUID visitId) {
+    private String resolveDestinationTitle(UUID userId, UUID visitId, String precision) {
         if (visitId == null) {
             return "Album tự động";
         }
-        return visitApi.findVisitContext(userId, visitId)
+        String fallbackLabel = visitApi.findVisitContext(userId, visitId)
                 .map(VisitRecapContext::destinationId)
                 .flatMap(destinationApi::findPublishedDestination)
-                .map(DestinationRef::name)
-                .orElse("Album tự động");
+                .map(dest -> locationFormatter.formatDestinationLabel(precision, dest))
+                .orElse("");
+        return !fallbackLabel.isBlank() ? fallbackLabel : "Album tự động";
     }
 
     private ExportPayload assemblePayload(

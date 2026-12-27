@@ -20,6 +20,9 @@ import com.drew.metadata.exif.ExifSubIFDDirectory;
 import com.drew.metadata.exif.GpsDirectory;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowagie.text.pdf.PRStream;
+import com.lowagie.text.pdf.PdfName;
+import com.lowagie.text.pdf.PdfObject;
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import java.awt.Color;
@@ -137,6 +140,10 @@ class AlbumFlowIntegrationTest extends IntegrationTestBase {
         // Start & end visit 1 (Văn Miếu) with an EXIF-bearing original + derived photo
         UUID visit1Id = startActiveVisit(user.token(), vanMieuId, 21.0285, 105.8355);
         byte[] exifJpeg1 = createJpegWithExif(400, 300, 1);
+        Metadata preMeta1 = ImageMetadataReader.readMetadata(new ByteArrayInputStream(exifJpeg1));
+        assertThat(preMeta1.getDirectoriesOfType(GpsDirectory.class)).isNotEmpty();
+        assertThat(preMeta1.getDirectoriesOfType(ExifIFD0Directory.class)).isNotEmpty();
+        assertThat(preMeta1.getDirectoriesOfType(ExifSubIFDDirectory.class)).isNotEmpty();
         UUID photo1Id = insertReadyPhotoWithS3Bytes(
                 user.id(), visit1Id, vanMieuId, "DESTINATION",
                 Instant.parse("2026-11-07T02:00:00Z"), exifJpeg1);
@@ -236,6 +243,22 @@ class AlbumFlowIntegrationTest extends IntegrationTestBase {
         assertThat(recomposed.at("/data/sections/0/destination/name").asText()).isEqualTo("Hồ Hoàn Kiếm");
         assertThat(recomposed.at("/data/sections/1/destination/name").asText()).isEqualTo("Văn Miếu - Quốc Tử Giám");
 
+        // PATCH photoIds + POSTCARD layout -> 202 Accepted; preserves exact requested order after recomposition
+        mvc.perform(patch("/v1/albums/" + albumId)
+                        .header("Authorization", "Bearer " + user.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "layout", "POSTCARD",
+                                "photoIds", List.of(photo1Id.toString(), photo2Id.toString())))))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.data.status").value("PENDING"));
+        JsonNode photoRecomposed = pollUntilStatus(user.token(), "/v1/albums/" + albumId, "READY");
+        assertThat(photoRecomposed.at("/data/layout").asText()).isEqualTo("POSTCARD");
+        assertThat(photoRecomposed.at("/data/photos/0/id").asText()).isEqualTo(photo1Id.toString());
+        assertThat(photoRecomposed.at("/data/photos/1/id").asText()).isEqualTo(photo2Id.toString());
+        assertThat(photoRecomposed.at("/data/sections/0/destination/name").asText()).isEqualTo("Văn Miếu - Quốc Tử Giám");
+        assertThat(photoRecomposed.at("/data/sections/1/destination/name").asText()).isEqualTo("Hồ Hoàn Kiếm");
+
         // Export JPEG_ZIP -> 202 -> poll GET /v1/exports/{exportId} -> READY
         String zipResp = mvc.perform(post("/v1/albums/" + albumId + "/exports")
                         .header("Authorization", "Bearer " + user.token())
@@ -299,6 +322,20 @@ class AlbumFlowIntegrationTest extends IntegrationTestBase {
                     .contains("Văn Miếu - Quốc Tử Giám")
                     .doesNotContain("21.0285")
                     .doesNotContain("105.8355");
+
+            int pdfImagesChecked = 0;
+            for (int i = 1; i < reader.getXrefSize(); i++) {
+                PdfObject obj = reader.getPdfObject(i);
+                if (obj instanceof PRStream stream && PdfName.IMAGE.equals(stream.getAsName(PdfName.SUBTYPE))) {
+                    byte[] rawImg = PdfReader.getStreamBytesRaw(stream);
+                    Metadata imgMeta = ImageMetadataReader.readMetadata(new ByteArrayInputStream(rawImg));
+                    assertThat(imgMeta.getDirectoriesOfType(GpsDirectory.class)).isEmpty();
+                    assertThat(imgMeta.getDirectoriesOfType(ExifIFD0Directory.class)).isEmpty();
+                    assertThat(imgMeta.getDirectoriesOfType(ExifSubIFDDirectory.class)).isEmpty();
+                    pdfImagesChecked++;
+                }
+            }
+            assertThat(pdfImagesChecked).isEqualTo(2);
         }
 
         // Also export a READY DESTINATION auto-recap album via /v1/albums/{recapId}/exports
@@ -492,6 +529,41 @@ class AlbumFlowIntegrationTest extends IntegrationTestBase {
                     .doesNotContain("Hà Nội")
                     .doesNotContain("21.04");
         }
+
+        // DISTRICT precision album: shows district only (never specific heritage name or coordinates)
+        String districtAlbResp = mvc.perform(post("/v1/albums")
+                        .header("Authorization", "Bearer " + owner.token())
+                        .header("Idempotency-Key", "val-dist-alb-" + UUID.randomUUID())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Góc phố cuối tuần",
+                                "visitIds", List.of(ownerVisit1.toString()),
+                                "photoIds", List.of(districtPhoto.toString()),
+                                "layout", "TIMELINE",
+                                "locationPrecision", "DISTRICT"))))
+                .andExpect(status().isAccepted())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        String districtAlbumId = objectMapper.readTree(districtAlbResp).at("/data/id").asText();
+        JsonNode readyDistrict = pollUntilStatus(owner.token(), "/v1/albums/" + districtAlbumId, "READY");
+        assertThat(readyDistrict.at("/data/sections/0/destination/name").asText())
+                .isEqualTo("Tây Hồ, Hà Nội")
+                .doesNotContain("Chùa Trấn Quốc");
+
+        // DESTINATION auto-recap with a NONE-precision photo and no custom title must not leak destination name
+        UUID ownerVisit3 = insertEndedVisit(owner.id(), dstId);
+        UUID noneRecapPhoto = insertReadyPhotoWithS3Bytes(
+                owner.id(), ownerVisit3, dstId, "NONE", Instant.now().minusSeconds(15), exifJpeg);
+        UUID noneRecapId = insertReadyRecap(owner.id(), ownerVisit3, noneRecapPhoto);
+        String noneRecapAlbumJson = mvc.perform(get("/v1/albums/" + noneRecapId)
+                        .header("Authorization", "Bearer " + owner.token()))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
+        JsonNode noneRecapAlbum = objectMapper.readTree(noneRecapAlbumJson);
+        assertThat(noneRecapAlbum.at("/data/locationPrecision").asText()).isEqualTo("NONE");
+        assertThat(noneRecapAlbum.at("/data/title").asText())
+                .isEqualTo("Album tự động")
+                .doesNotContain("Chùa Trấn Quốc")
+                .doesNotContain("Tây Hồ");
     }
 
     @Test

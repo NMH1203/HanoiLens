@@ -521,9 +521,6 @@ public class AlbumService {
                 }
             }
             DestinationRef dest = (vc == null || vc.destinationId() == null) ? null : destinations.get(vc.destinationId());
-            String title = (recap.getTitle() != null && !recap.getTitle().isBlank())
-                    ? recap.getTitle()
-                    : (dest != null ? dest.name() : "Album tự động");
 
             List<RecapPhoto> entries = photosByRecap.getOrDefault(recap.getId(), List.of());
             List<PhotoSummaryView> summaries = new ArrayList<>(entries.size());
@@ -541,6 +538,13 @@ public class AlbumService {
             }
 
             String effectivePrecision = locationFormatter.strictestAlbumPrecision(photoPrecisions);
+            String title;
+            if (recap.getTitle() != null && !recap.getTitle().isBlank()) {
+                title = recap.getTitle();
+            } else {
+                String fallbackLabel = locationFormatter.formatDestinationLabel(effectivePrecision, dest);
+                title = !fallbackLabel.isBlank() ? fallbackLabel : "Album tự động";
+            }
             List<UUID> vIds = recap.getVisitId() != null ? List.of(recap.getVisitId()) : List.of();
             views.add(new AlbumView(
                     recap.getId(),

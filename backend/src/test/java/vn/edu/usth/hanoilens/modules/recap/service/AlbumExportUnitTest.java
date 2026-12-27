@@ -15,6 +15,9 @@ import com.drew.metadata.exif.ExifSubIFDDirectory;
 import com.drew.metadata.exif.GpsDirectory;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lowagie.text.pdf.PRStream;
+import com.lowagie.text.pdf.PdfName;
+import com.lowagie.text.pdf.PdfObject;
 import com.lowagie.text.pdf.PdfReader;
 import com.lowagie.text.pdf.parser.PdfTextExtractor;
 import java.awt.Color;
@@ -157,6 +160,21 @@ class AlbumExportUnitTest {
                     .contains("Một sáng ở Văn Miếu")
                     .contains("Văn Miếu - Quốc Tử Giám, Đống Đa")
                     .doesNotContain("21.0285");
+
+            // Verify embedded JPEG XObject streams inside the PDF also carry 0 EXIF GPS/device tags
+            int embeddedImagesChecked = 0;
+            for (int i = 1; i < reader.getXrefSize(); i++) {
+                PdfObject obj = reader.getPdfObject(i);
+                if (obj instanceof PRStream stream && PdfName.IMAGE.equals(stream.getAsName(PdfName.SUBTYPE))) {
+                    byte[] rawImg = PdfReader.getStreamBytesRaw(stream);
+                    Metadata imgMeta = ImageMetadataReader.readMetadata(new ByteArrayInputStream(rawImg));
+                    assertThat(imgMeta.getDirectoriesOfType(GpsDirectory.class)).isEmpty();
+                    assertThat(imgMeta.getDirectoriesOfType(ExifIFD0Directory.class)).isEmpty();
+                    assertThat(imgMeta.getDirectoriesOfType(ExifSubIFDDirectory.class)).isEmpty();
+                    embeddedImagesChecked++;
+                }
+            }
+            assertThat(embeddedImagesChecked).isEqualTo(2);
         }
 
         // 3. NONE precision must omit all location text in both ZIP and PDF
