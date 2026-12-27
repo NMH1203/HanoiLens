@@ -188,35 +188,53 @@ public class AlbumService {
         boolean includeJourney = (kind == null || Album.KIND_JOURNEY.equals(kind));
         boolean includeDestination = (kind == null || Album.KIND_DESTINATION.equals(kind));
 
-        List<Album> journeyRows = includeJourney
-                ? albums.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
-                        .filter(a -> status == null || status.equals(a.getStatus()))
-                        .toList()
+        int needed = limit + 1;
+        List<Album> journeyCandidates = includeJourney
+                ? selectJourneyCandidates(userId, status, destinationFilter, after, needed)
                 : List.of();
 
-        List<Recap> recapRows = includeDestination
-                ? findDestinationAlbumRecaps(userId, status, after)
+        List<Recap> recapCandidates = includeDestination
+                ? selectDestinationRecapCandidates(userId, status, destinationFilter, after, needed)
                 : List.of();
 
-        List<AlbumView> journeyViews = buildJourneyAlbumViews(userId, journeyRows, destinationFilter);
-        List<AlbumView> destinationViews = buildDestinationAlbumViews(userId, recapRows, destinationFilter);
-
-        List<AlbumView> merged = new ArrayList<>(journeyViews.size() + destinationViews.size());
-        merged.addAll(journeyViews);
-        merged.addAll(destinationViews);
-        merged.sort(Comparator.comparing(AlbumView::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
-                .thenComparing(AlbumView::id, Comparator.reverseOrder()));
-
-        if (after != null) {
-            merged = merged.stream()
-                    .filter(v -> v.createdAt() != null
-                            && (v.createdAt().isBefore(after.at())
-                                    || (v.createdAt().equals(after.at()) && v.id().compareTo(after.id()) < 0)))
-                    .toList();
+        // Merge lightweight metadata and slice to `limit` BEFORE loading/signing any S3 photo URLs.
+        record PageCandidate(UUID id, Instant createdAt, Album journeyAlbum, Recap destinationRecap) {
         }
+        List<PageCandidate> merged = new ArrayList<>(journeyCandidates.size() + recapCandidates.size());
+        for (Album album : journeyCandidates) {
+            merged.add(new PageCandidate(album.getId(), album.getCreatedAt(), album, null));
+        }
+        for (Recap recap : recapCandidates) {
+            merged.add(new PageCandidate(recap.getId(), recap.getCreatedAt(), null, recap));
+        }
+        merged.sort(Comparator.comparing(PageCandidate::createdAt, Comparator.nullsLast(Comparator.reverseOrder()))
+                .thenComparing(PageCandidate::id, Comparator.reverseOrder()));
 
         boolean hasMore = merged.size() > limit;
-        List<AlbumView> page = hasMore ? merged.subList(0, limit) : merged;
+        List<PageCandidate> pageCandidates = hasMore ? merged.subList(0, limit) : merged;
+
+        List<Album> pageJourneys = pageCandidates.stream()
+                .map(PageCandidate::journeyAlbum)
+                .filter(Objects::nonNull)
+                .toList();
+        List<Recap> pageRecaps = pageCandidates.stream()
+                .map(PageCandidate::destinationRecap)
+                .filter(Objects::nonNull)
+                .toList();
+
+        Map<UUID, AlbumView> viewsById = new HashMap<>(pageCandidates.size());
+        for (AlbumView view : buildJourneyAlbumViews(userId, pageJourneys, null)) {
+            viewsById.put(view.id(), view);
+        }
+        for (AlbumView view : buildDestinationAlbumViews(userId, pageRecaps, null)) {
+            viewsById.put(view.id(), view);
+        }
+
+        List<AlbumView> page = pageCandidates.stream()
+                .map(c -> viewsById.get(c.id()))
+                .filter(Objects::nonNull)
+                .toList();
+
         AlbumView last = page.isEmpty() ? null : page.get(page.size() - 1);
         String nextCursor = (hasMore && last != null && last.createdAt() != null)
                 ? Cursors.encodeKeyset(last.createdAt(), last.id())
@@ -224,22 +242,88 @@ public class AlbumService {
         return PagedResponse.of(page, nextCursor);
     }
 
-    private List<Recap> findDestinationAlbumRecaps(UUID userId, String status, Keyset after) {
-        List<Recap> result = new ArrayList<>();
-        Keyset cursor = after;
-        while (true) {
-            List<Recap> batch = recapQueries.findForUser(
-                    userId, new RecapQueryRepository.Filter(Recap.TYPE_JOURNEY, status, cursor), 500);
-            if (batch.isEmpty()) {
-                return result;
+    private List<Album> selectJourneyCandidates(
+            UUID userId, String status, UUID destinationFilter, Keyset after, int maxItems) {
+        List<Album> filtered = albums.findByUserIdOrderByCreatedAtDescIdDesc(userId).stream()
+                .filter(a -> status == null || status.equals(a.getStatus()))
+                .filter(a -> isAfterKeyset(a.getCreatedAt(), a.getId(), after))
+                .toList();
+        if (destinationFilter == null || filtered.isEmpty()) {
+            return filtered.size() > maxItems ? filtered.subList(0, maxItems) : filtered;
+        }
+        List<UUID> albumIds = filtered.stream().map(Album::getId).toList();
+        Map<UUID, List<AlbumVisit>> visitsByAlbum = albumVisits
+                .findByIdAlbumIdInOrderByIdAlbumIdAscSortOrderAsc(albumIds).stream()
+                .collect(Collectors.groupingBy(AlbumVisit::getAlbumId));
+        Set<UUID> allVisitIds = visitsByAlbum.values().stream()
+                .flatMap(List::stream)
+                .map(AlbumVisit::getVisitId)
+                .collect(Collectors.toSet());
+        Map<UUID, VisitRecapContext> visitContexts = visitApi.findVisitContexts(userId, allVisitIds);
+
+        List<Album> matching = new ArrayList<>(Math.min(maxItems, filtered.size()));
+        for (Album album : filtered) {
+            boolean matches = visitsByAlbum.getOrDefault(album.getId(), List.of()).stream()
+                    .map(v -> visitContexts.get(v.getVisitId()))
+                    .filter(Objects::nonNull)
+                    .anyMatch(vc -> destinationFilter.equals(vc.destinationId()));
+            if (matches) {
+                matching.add(album);
+                if (matching.size() >= maxItems) {
+                    break;
+                }
             }
-            result.addAll(batch);
-            if (batch.size() < 501) {
-                return result;
+        }
+        return matching;
+    }
+
+    private List<Recap> selectDestinationRecapCandidates(
+            UUID userId, String status, UUID destinationFilter, Keyset after, int maxItems) {
+        if (destinationFilter == null) {
+            List<Recap> batch = recapQueries.findForUser(
+                    userId, new RecapQueryRepository.Filter(Recap.TYPE_JOURNEY, status, after), maxItems - 1);
+            return batch.size() > maxItems ? batch.subList(0, maxItems) : batch;
+        }
+        List<Recap> matching = new ArrayList<>(maxItems);
+        Keyset cursor = after;
+        while (matching.size() < maxItems) {
+            List<Recap> batch = recapQueries.findForUser(
+                    userId, new RecapQueryRepository.Filter(Recap.TYPE_JOURNEY, status, cursor), 200);
+            if (batch.isEmpty()) {
+                break;
+            }
+            Set<UUID> visitIds = batch.stream()
+                    .map(Recap::getVisitId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+            Map<UUID, VisitRecapContext> visitContexts = visitApi.findVisitContexts(userId, visitIds);
+            for (Recap recap : batch) {
+                VisitRecapContext vc = recap.getVisitId() == null ? null : visitContexts.get(recap.getVisitId());
+                if (vc != null && destinationFilter.equals(vc.destinationId())) {
+                    matching.add(recap);
+                    if (matching.size() >= maxItems) {
+                        return matching;
+                    }
+                }
+            }
+            if (batch.size() < 201) {
+                break;
             }
             Recap last = batch.get(batch.size() - 1);
             cursor = new Keyset(last.getCreatedAt(), last.getId());
         }
+        return matching;
+    }
+
+    private static boolean isAfterKeyset(Instant createdAt, UUID id, Keyset after) {
+        if (after == null) {
+            return true;
+        }
+        if (createdAt == null) {
+            return false;
+        }
+        return createdAt.isBefore(after.at())
+                || (createdAt.equals(after.at()) && id.compareTo(after.id()) < 0);
     }
 
     @Transactional(readOnly = true)
