@@ -1,0 +1,641 @@
+package vn.edu.usth.hanoilens.media;
+
+import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import android.graphics.RectF;
+import androidx.exifinterface.media.ExifInterface;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Rule;
+import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
+import retrofit2.Retrofit;
+import retrofit2.converter.gson.GsonConverterFactory;
+import vn.edu.usth.hanoilens.data.api.MediaApi;
+import vn.edu.usth.hanoilens.data.model.PhotoDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.AdjustmentsDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CaptionLayerDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CropDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.ExportStatusDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.PhotoEditRequest;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.PhotoExportRequest;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.StickerLayerDto;
+import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository;
+import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository.ApiError;
+import vn.edu.usth.hanoilens.ui.journal.PhotoEditorCanvasView;
+import vn.edu.usth.hanoilens.util.JourneyStampRenderer;
+import vn.edu.usth.hanoilens.util.SafePhotoSaver;
+
+/**
+ * JVM unit tests for Task T56 (P34 Photo Viewer, P35 Photo Editor, P39 Journey Stamp Export):
+ * <ul>
+ *   <li>{@link PhotoDto} prioritizes latest {@code READY} {@code EDIT} variant and rejects {@code s3://}.</li>
+ *   <li>{@link PhotoEditModels} caps {@code locationPrecision} without escalation and clamps DTO ranges.</li>
+ *   <li>{@link PhotoMediaRepository} sends {@code Idempotency-Key}, polls edit/export with {@code 1->2->4->8s}
+ *       backoff to {@code READY}, maps {@code 422 STICKER_NOT_AVAILABLE}, and downloads binaries without auth.</li>
+ *   <li>{@link SafePhotoSaver} strips &amp; verifies zero EXIF GPS/device metadata while preserving orientation.</li>
+ *   <li>Static privacy check confirming no T56 class calls {@code android.util.Log} with signed URLs or GPS.</li>
+ * </ul>
+ */
+public class PhotoEditorExportUnitTest {
+
+    @Rule
+    public TemporaryFolder tempFolder = new TemporaryFolder();
+
+    private ServerSocket serverSocket;
+    private ExecutorService serverPool;
+    private String baseUrl;
+    private PhotoMediaRepository repository;
+
+    private final List<Long> recordedBackoffDelays = Collections.synchronizedList(new ArrayList<>());
+    private final AtomicInteger photoPollCalls = new AtomicInteger(0);
+    private final AtomicInteger exportPollCalls = new AtomicInteger(0);
+    private final AtomicReference<String> lastIdempotencyKey = new AtomicReference<>(null);
+    private final AtomicReference<String> lastDownloadAuthHeader = new AtomicReference<>(null);
+    private final AtomicReference<String> editMode = new AtomicReference<>("OK");
+    private final byte[] fakeExportJpeg = createMinimalValidJpegBytes();
+
+    @Before
+    public void setUp() throws Exception {
+        recordedBackoffDelays.clear();
+        photoPollCalls.set(0);
+        exportPollCalls.set(0);
+        lastIdempotencyKey.set(null);
+        lastDownloadAuthHeader.set(null);
+        editMode.set("OK");
+
+        serverSocket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
+        int port = serverSocket.getLocalPort();
+        baseUrl = "http://127.0.0.1:" + port + "/v1/";
+
+        serverPool = Executors.newCachedThreadPool();
+        serverPool.submit(this::acceptLoop);
+
+        Retrofit retrofit = new Retrofit.Builder()
+                .baseUrl(baseUrl)
+                .addConverterFactory(GsonConverterFactory.create(new GsonBuilder().create()))
+                .build();
+        MediaApi mediaApi = retrofit.create(MediaApi.class);
+        repository = new PhotoMediaRepository(
+                mediaApi,
+                PhotoMediaRepository.buildUnloggedDownloadClient(),
+                Executors.newSingleThreadExecutor(),
+                recordedBackoffDelays::add,
+                PhotoMediaRepository.DEFAULT_BACKOFF_MS,
+                8);
+    }
+
+    @After
+    public void tearDown() throws Exception {
+        if (serverSocket != null && !serverSocket.isClosed()) {
+            serverSocket.close();
+        }
+        if (serverPool != null) {
+            serverPool.shutdownNow();
+        }
+    }
+
+    @Test
+    public void photoDto_prefersLatestReadyEditVariantAndExposesSourceVariantId() {
+        String json = "{"
+                + "\"id\":\"pht-1\","
+                + "\"visitId\":\"vst-1\","
+                + "\"destinationId\":\"dst-1\","
+                + "\"status\":\"READY\","
+                + "\"locationPrecision\":\"DISTRICT\","
+                + "\"thumbnailAssetUrl\":\"s3://hanoilens-media/raw-thumb.jpg\","
+                + "\"previewAssetUrl\":\"https://cdn.example/preview.jpg\","
+                + "\"variants\":["
+                + "{\"id\":\"v-thumb\",\"kind\":\"THUMBNAIL\",\"status\":\"READY\",\"url\":\"https://cdn.example/t.jpg\"},"
+                + "{\"id\":\"v-prev\",\"kind\":\"PREVIEW\",\"status\":\"READY\",\"url\":\"https://cdn.example/p.jpg\"},"
+                + "{\"id\":\"v-edit-1\",\"kind\":\"EDIT\",\"status\":\"READY\",\"url\":\"https://cdn.example/e1.jpg\"},"
+                + "{\"id\":\"v-edit-2\",\"kind\":\"EDIT\",\"status\":\"READY\",\"url\":\"https://cdn.example/e2.jpg\"},"
+                + "{\"id\":\"v-edit-3\",\"kind\":\"EDIT\",\"status\":\"PROCESSING\",\"url\":null}"
+                + "]}";
+        PhotoDto dto = PhotoDto.fromJson(JsonParser.parseString(json).getAsJsonObject());
+        assertNotNull(dto);
+        assertEquals("https://cdn.example/e2.jpg", dto.resolveDisplayUrl());
+        assertEquals("v-edit-2", dto.resolveSourceVariantIdForExport());
+        assertEquals("https://cdn.example/t.jpg", dto.resolveThumbnailUrl());
+        assertEquals("dst-1", dto.getDestinationId());
+    }
+
+    @Test
+    public void locationPrecision_enforcesCeilingWithoutEscalation() {
+        assertEquals(
+                Arrays.asList("NONE", "DISTRICT"),
+                PhotoEditModels.allowedPrecisionsFor("DISTRICT"));
+        assertEquals(
+                Collections.singletonList("NONE"),
+                PhotoEditModels.allowedPrecisionsFor("NONE"));
+        assertTrue(PhotoEditModels.isPrecisionAllowed("DISTRICT", "DESTINATION"));
+        assertTrue(PhotoEditModels.isPrecisionAllowed("NONE", "NONE"));
+        assertFalse(PhotoEditModels.isPrecisionAllowed("DESTINATION", "DISTRICT"));
+        assertFalse(PhotoEditModels.isPrecisionAllowed("EXACT", "DESTINATION"));
+    }
+
+    @Test
+    public void canvasCoordinateMapping_roundTripsNormalizedCoordinatesWithinImageRect() {
+        // 400x400 image fitted at (left=100, top=50) inside a letterboxed canvas view
+        float[] center = PhotoEditorCanvasView.viewToNormalized(300f, 250f, 100f, 50f, 400f, 400f);
+        assertEquals(0.5f, center[0], 0.001f);
+        assertEquals(0.5f, center[1], 0.001f);
+
+        // Out-of-bounds view coordinates clamp cleanly to [0..1]
+        float[] clamped = PhotoEditorCanvasView.viewToNormalized(10f, 900f, 100f, 50f, 400f, 400f);
+        assertEquals(0.0f, clamped[0], 0.001f);
+        assertEquals(1.0f, clamped[1], 0.001f);
+
+        float[] back = PhotoEditorCanvasView.normalizedToView(0.25f, 0.75f, 100f, 50f, 400f, 400f);
+        assertEquals(200f, back[0], 0.001f);
+        assertEquals(350f, back[1], 0.001f);
+    }
+
+    @Test
+    public void photoEditSubmission_sendsIdempotencyKeyAndPollsWithBackoffToReady() {
+        PhotoEditRequest req = new PhotoEditRequest(
+                new CropDto(0.05, 0.05, 0.9, 0.9),
+                -1.5,
+                new AdjustmentsDto(0.2, -0.1, 0.1, 0.05),
+                "HANOI_FILM",
+                Collections.singletonList(new StickerLayerDto("stk_date", 0.8, 0.2, 1.0, 0.0, "07/11/2026")),
+                Collections.singletonList(new CaptionLayerDto("Một sáng ở Văn Miếu", "fnt_handwriting_brush",
+                        "#FFF8F1", 0.5, 0.8, 1.0, 0.0)));
+
+        AtomicReference<String> submittedVariantId = new AtomicReference<>(null);
+        AtomicReference<PhotoDto> readyPhoto = new AtomicReference<>(null);
+        AtomicReference<ApiError> errorRef = new AtomicReference<>(null);
+
+        repository.submitEditAndPollSync("pht-edit-1", req, "idem-edit-123",
+                new PhotoMediaRepository.AsyncPollCallback<PhotoDto>() {
+                    @Override
+                    public void onSubmitted(String jobId) {
+                        submittedVariantId.set(jobId);
+                    }
+
+                    @Override
+                    public void onReady(PhotoDto result) {
+                        readyPhoto.set(result);
+                    }
+
+                    @Override
+                    public void onError(ApiError error) {
+                        errorRef.set(error);
+                    }
+                });
+
+        assertNull(errorRef.get());
+        assertEquals("idem-edit-123", lastIdempotencyKey.get());
+        assertEquals("var-edit-99", submittedVariantId.get());
+        assertNotNull(readyPhoto.get());
+        assertEquals("https://cdn.example/edited-ready.jpg", readyPhoto.get().resolveDisplayUrl());
+        assertEquals(Arrays.asList(1000L, 2000L), recordedBackoffDelays);
+    }
+
+    @Test
+    public void photoEditSubmission_mapsStickerNotAvailable422ToB6() {
+        editMode.set("LOCKED_STICKER");
+        PhotoEditRequest req = new PhotoEditRequest(
+                null, null, null, null,
+                Collections.singletonList(new StickerLayerDto("stk_stamp_locked", 0.5, 0.5, 1.0, 0.0, null)),
+                null);
+
+        AtomicReference<ApiError> errorRef = new AtomicReference<>(null);
+        repository.submitEditAndPollSync("pht-edit-1", req, "idem-locked-1",
+                new PhotoMediaRepository.AsyncPollCallback<PhotoDto>() {
+                    @Override
+                    public void onSubmitted(String jobId) {
+                    }
+
+                    @Override
+                    public void onReady(PhotoDto result) {
+                    }
+
+                    @Override
+                    public void onError(ApiError error) {
+                        errorRef.set(error);
+                    }
+                });
+
+        assertNotNull(errorRef.get());
+        assertEquals(422, errorRef.get().httpCode);
+        assertEquals(PhotoMediaRepository.CODE_STICKER_NOT_AVAILABLE, errorRef.get().code);
+    }
+
+    @Test
+    public void photoExportSubmission_pollsToReadyAndDownloadsWithoutAuthHeader() throws Exception {
+        PhotoExportRequest req = new PhotoExportRequest(
+                "var-edit-99",
+                PhotoEditModels.STYLE_POSTCARD,
+                Arrays.asList(PhotoEditModels.FIELD_DESTINATION, PhotoEditModels.FIELD_CAPTURED_AT),
+                PhotoEditModels.PRECISION_DISTRICT,
+                90);
+
+        AtomicReference<ExportStatusDto> readyExport = new AtomicReference<>(null);
+        AtomicReference<ApiError> errorRef = new AtomicReference<>(null);
+        repository.submitExportAndPollSync("pht-exp-1", req, "idem-exp-456",
+                new PhotoMediaRepository.AsyncPollCallback<ExportStatusDto>() {
+                    @Override
+                    public void onSubmitted(String jobId) {
+                    }
+
+                    @Override
+                    public void onReady(ExportStatusDto result) {
+                        readyExport.set(result);
+                    }
+
+                    @Override
+                    public void onError(ApiError error) {
+                        errorRef.set(error);
+                    }
+                });
+
+        assertNull(errorRef.get());
+        assertEquals("idem-exp-456", lastIdempotencyKey.get());
+        assertNotNull(readyExport.get());
+        assertEquals(ExportStatusDto.STATUS_READY, readyExport.get().getStatus());
+        assertNotNull(readyExport.get().getDownloadUrl());
+        assertEquals(Arrays.asList(1000L, 2000L), recordedBackoffDelays);
+
+        // Download exported JPEG using unlogged, unauthenticated client
+        byte[] downloaded = repository.downloadBinarySync(readyExport.get().getDownloadUrl());
+        assertArrayEquals(fakeExportJpeg, downloaded);
+        assertNull("Presigned download must never send Authorization header", lastDownloadAuthHeader.get());
+    }
+
+    @Test
+    public void safePhotoSaver_stripsAndVerifiesZeroGpsExifWhilePreservingOrientation() throws Exception {
+        byte[] rawBytes = createJpegBytesWithSensitiveExif();
+        File rawFile = tempFolder.newFile("with_gps.jpg");
+        try (FileOutputStream fos = new FileOutputStream(rawFile)) {
+            fos.write(rawBytes);
+        }
+
+        // Verify the binary EXIF fixture carries GPS coordinates, device identifiers, and orientation=6
+        assertFalse("Fixture must start with GPS metadata", SafePhotoSaver.hasZeroGpsExif(rawFile));
+        ExifInterface pre = new ExifInterface(rawFile);
+        assertNotNull(pre.getAttribute(ExifInterface.TAG_GPS_LATITUDE));
+        assertEquals("Google", pre.getAttribute(ExifInterface.TAG_MAKE));
+        assertEquals("Pixel 8", pre.getAttribute(ExifInterface.TAG_MODEL));
+        assertEquals("SN-PRIVATE-999", pre.getAttribute(ExifInterface.TAG_BODY_SERIAL_NUMBER));
+        assertEquals(
+                ExifInterface.ORIENTATION_ROTATE_90,
+                pre.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL));
+
+        File sanitizedDir = tempFolder.newFolder("sanitized");
+        File clean = SafePhotoSaver.writeSanitizedFile(sanitizedDir, "export_clean.jpg", rawBytes);
+
+        assertTrue("Sanitized file must contain zero GPS tags", SafePhotoSaver.hasZeroGpsExif(clean));
+        ExifInterface post = new ExifInterface(clean);
+        assertNull(post.getLatLong());
+        assertNull(post.getAttribute(ExifInterface.TAG_GPS_LATITUDE));
+        assertNull(post.getAttribute(ExifInterface.TAG_GPS_LONGITUDE));
+        assertNull(post.getAttribute(ExifInterface.TAG_MAKE));
+        assertNull(post.getAttribute(ExifInterface.TAG_MODEL));
+        assertNull(post.getAttribute(ExifInterface.TAG_BODY_SERIAL_NUMBER));
+        assertEquals(
+                ExifInterface.ORIENTATION_ROTATE_90,
+                post.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL));
+    }
+
+    @Test
+    public void journeyStampPreview_respectsLocationPrecisionRedaction() {
+        List<String> fields = Arrays.asList(PhotoEditModels.FIELD_DESTINATION, PhotoEditModels.FIELD_DISTRICT);
+        assertEquals("", JourneyStampRenderer.formatPreviewLocation(
+                PhotoEditModels.PRECISION_NONE, fields, "Văn Miếu - Quốc Tử Giám", "Đống Đa"));
+        assertEquals("Đống Đa, Hà Nội", JourneyStampRenderer.formatPreviewLocation(
+                PhotoEditModels.PRECISION_DISTRICT, fields, "Văn Miếu - Quốc Tử Giám", "Đống Đa"));
+        assertEquals("Văn Miếu - Quốc Tử Giám, Đống Đa", JourneyStampRenderer.formatPreviewLocation(
+                PhotoEditModels.PRECISION_DESTINATION, fields, "Văn Miếu - Quốc Tử Giám", "Đống Đa"));
+    }
+
+    @Test
+    public void staticPrivacyAudit_noSignedUrlOrGpsLoggingInT56Classes() throws Exception {
+        Path root = Paths.get("src/main/java/vn/edu/usth/hanoilens");
+        String[] files = {
+                "data/repository/PhotoMediaRepository.java",
+                "util/SafePhotoSaver.java",
+                "ui/journal/PhotoViewerFragment.java",
+                "ui/journal/PhotoEditFragment.java",
+                "ui/journal/PhotoExportFragment.java",
+                "viewmodel/PhotoViewerViewModel.java",
+                "viewmodel/PhotoEditViewModel.java",
+                "viewmodel/PhotoExportViewModel.java"
+        };
+        for (String rel : files) {
+            Path p = root.resolve(rel);
+            assertTrue("Expected file to exist: " + rel, Files.exists(p));
+            String source = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
+            assertFalse("T56 media/privacy class must not call android.util.Log: " + rel,
+                    source.contains("android.util.Log") || source.contains("Log.d(")
+                            || source.contains("Log.i(") || source.contains("Log.e(")
+                            || source.contains("Log.w("));
+        }
+    }
+
+    // ---- Minimal local HTTP server ----
+
+    private void acceptLoop() {
+        while (!serverSocket.isClosed()) {
+            try {
+                Socket client = serverSocket.accept();
+                serverPool.submit(() -> handleClient(client));
+            } catch (IOException ignored) {
+                break;
+            }
+        }
+    }
+
+    private void handleClient(Socket socket) {
+        try (Socket s = socket;
+             InputStream in = s.getInputStream();
+             OutputStream out = s.getOutputStream()) {
+            String requestHead = readHttpHeaders(in);
+            if (requestHead.isEmpty()) return;
+            String[] lines = requestHead.split("\r\n");
+            String[] reqLine = lines[0].split(" ");
+            String method = reqLine[0];
+            String path = reqLine[1];
+
+            int contentLength = 0;
+            String auth = null;
+            for (int i = 1; i < lines.length; i++) {
+                int idx = lines[i].indexOf(':');
+                if (idx <= 0) continue;
+                String name = lines[i].substring(0, idx).trim().toLowerCase(Locale.ROOT);
+                String val = lines[i].substring(idx + 1).trim();
+                if ("content-length".equals(name)) {
+                    contentLength = Integer.parseInt(val);
+                } else if ("idempotency-key".equals(name)) {
+                    lastIdempotencyKey.set(val);
+                } else if ("authorization".equals(name)) {
+                    auth = val;
+                }
+            }
+            if (contentLength > 0) {
+                byte[] skip = new byte[contentLength];
+                int read = 0;
+                while (read < contentLength) {
+                    int n = in.read(skip, read, contentLength - read);
+                    if (n == -1) break;
+                    read += n;
+                }
+            }
+
+            if ("POST".equals(method) && path.endsWith("/edits")) {
+                if ("LOCKED_STICKER".equals(editMode.get())) {
+                    writeJson(out, 422, "{\"error\":{\"code\":\"STICKER_NOT_AVAILABLE\",\"message\":\"Locked\"}}");
+                } else {
+                    writeJson(out, 202, "{\"data\":{\"id\":\"var-edit-99\",\"kind\":\"EDIT\",\"status\":\"PENDING\"}}");
+                }
+                return;
+            }
+            if ("GET".equals(method) && path.contains("/v1/photos/")) {
+                int call = photoPollCalls.incrementAndGet();
+                String variantStatus = call >= 3 ? "READY" : "PROCESSING";
+                String variantUrl = call >= 3 ? "\"https://cdn.example/edited-ready.jpg\"" : "null";
+                writeJson(out, 200, "{\"data\":{\"id\":\"pht-edit-1\",\"status\":\"READY\",\"variants\":["
+                        + "{\"id\":\"var-edit-99\",\"kind\":\"EDIT\",\"status\":\"" + variantStatus
+                        + "\",\"url\":" + variantUrl + "}]}}");
+                return;
+            }
+            if ("POST".equals(method) && path.endsWith("/exports")) {
+                writeJson(out, 202, "{\"data\":{\"id\":\"exp-77\",\"status\":\"PENDING\",\"statusUrl\":\"/v1/exports/exp-77\"}}");
+                return;
+            }
+            if ("GET".equals(method) && path.contains("/v1/exports/exp-77")) {
+                int call = exportPollCalls.incrementAndGet();
+                if (call >= 2) {
+                    String dlUrl = baseUrl.replace("/v1/", "/signed/exp-77.jpg");
+                    writeJson(out, 200, "{\"data\":{\"id\":\"exp-77\",\"status\":\"READY\","
+                            + "\"downloadUrl\":\"" + dlUrl + "\",\"expiresAt\":\"2026-12-30T00:00:00Z\"}}");
+                } else {
+                    writeJson(out, 200, "{\"data\":{\"id\":\"exp-77\",\"status\":\"PROCESSING\"}}");
+                }
+                return;
+            }
+            if ("GET".equals(method) && path.startsWith("/signed/exp-77.jpg")) {
+                lastDownloadAuthHeader.set(auth);
+                String headers = "HTTP/1.1 200 OK\r\n"
+                        + "Content-Type: image/jpeg\r\n"
+                        + "Content-Length: " + fakeExportJpeg.length + "\r\n"
+                        + "Connection: close\r\n\r\n";
+                out.write(headers.getBytes(StandardCharsets.US_ASCII));
+                out.write(fakeExportJpeg);
+                out.flush();
+                return;
+            }
+            writeJson(out, 404, "{\"error\":{\"code\":\"NOT_FOUND\",\"message\":\"Not found\"}}");
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String readHttpHeaders(InputStream in) throws IOException {
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        int prev1 = -1, prev2 = -1, prev3 = -1;
+        int b;
+        while ((b = in.read()) != -1) {
+            buf.write(b);
+            if (prev3 == '\r' && prev2 == '\n' && prev1 == '\r' && b == '\n') {
+                break;
+            }
+            prev3 = prev2;
+            prev2 = prev1;
+            prev1 = b;
+        }
+        return buf.toString(StandardCharsets.UTF_8.name());
+    }
+
+    private static void writeJson(OutputStream out, int status, String json) throws IOException {
+        byte[] body = json.getBytes(StandardCharsets.UTF_8);
+        String headers = "HTTP/1.1 " + status + " OK\r\n"
+                + "Content-Type: application/json\r\n"
+                + "Content-Length: " + body.length + "\r\n"
+                + "Connection: close\r\n\r\n";
+        out.write(headers.getBytes(StandardCharsets.US_ASCII));
+        out.write(body);
+        out.flush();
+    }
+
+    /** Builds a valid 1x1 JPEG with a real APP1 TIFF EXIF block containing GPS, device info, and Orientation=6. */
+    private static byte[] createJpegBytesWithSensitiveExif() throws IOException {
+        byte[] baseJpeg = createMinimalValidJpegBytes();
+        byte[] tiff = buildSensitiveTiffPayload();
+        byte[] exifHeader = new byte[]{'E', 'x', 'i', 'f', 0x00, 0x00};
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(0xFF);
+        out.write(0xD8);
+        int segmentLen = 2 + exifHeader.length + tiff.length;
+        out.write(0xFF);
+        out.write(0xE1);
+        out.write((segmentLen >> 8) & 0xFF);
+        out.write(segmentLen & 0xFF);
+        out.write(exifHeader);
+        out.write(tiff);
+        out.write(baseJpeg, 2, baseJpeg.length - 2);
+        return out.toByteArray();
+    }
+
+    private static byte[] buildSensitiveTiffPayload() {
+        int ifd0Offset = 8;
+        int ifd0Size = 2 + 5 * 12 + 4;
+        int makeOffset = ifd0Offset + ifd0Size;
+        byte[] makeBytes = "Google\0".getBytes(StandardCharsets.US_ASCII);
+        int modelOffset = makeOffset + makeBytes.length;
+        byte[] modelBytes = "Pixel 8\0".getBytes(StandardCharsets.US_ASCII);
+        int exifIfdOffset = (modelOffset + modelBytes.length + 1) & ~1;
+        int exifIfdSize = 2 + 12 + 4;
+        int serialOffset = exifIfdOffset + exifIfdSize;
+        byte[] serialBytes = "SN-PRIVATE-999\0".getBytes(StandardCharsets.US_ASCII);
+        int gpsIfdOffset = (serialOffset + serialBytes.length + 1) & ~1;
+        int gpsIfdSize = 2 + 6 * 12 + 4;
+        int latOffset = gpsIfdOffset + gpsIfdSize;
+        int lonOffset = latOffset + 24;
+        int altOffset = lonOffset + 24;
+        int totalLen = altOffset + 8;
+
+        byte[] buf = new byte[totalLen];
+        buf[0] = 'M';
+        buf[1] = 'M';
+        putU16(buf, 2, 0x002A);
+        putU32(buf, 4, ifd0Offset);
+
+        int p = ifd0Offset;
+        putU16(buf, p, 5); p += 2;
+        p = putIfdEntry(buf, p, 0x010F, 2, makeBytes.length, makeOffset);
+        p = putIfdEntry(buf, p, 0x0110, 2, modelBytes.length, modelOffset);
+        p = putIfdEntryShort(buf, p, 0x0112, ExifInterface.ORIENTATION_ROTATE_90);
+        p = putIfdEntry(buf, p, 0x8769, 4, 1, exifIfdOffset);
+        p = putIfdEntry(buf, p, 0x8825, 4, 1, gpsIfdOffset);
+        putU32(buf, p, 0);
+
+        System.arraycopy(makeBytes, 0, buf, makeOffset, makeBytes.length);
+        System.arraycopy(modelBytes, 0, buf, modelOffset, modelBytes.length);
+
+        p = exifIfdOffset;
+        putU16(buf, p, 1); p += 2;
+        p = putIfdEntry(buf, p, 0xA431, 2, serialBytes.length, serialOffset);
+        putU32(buf, p, 0);
+        System.arraycopy(serialBytes, 0, buf, serialOffset, serialBytes.length);
+
+        p = gpsIfdOffset;
+        putU16(buf, p, 6); p += 2;
+        p = putIfdEntryInlineAscii(buf, p, 0x0001, 'N');
+        p = putIfdEntry(buf, p, 0x0002, 5, 3, latOffset);
+        p = putIfdEntryInlineAscii(buf, p, 0x0003, 'E');
+        p = putIfdEntry(buf, p, 0x0004, 5, 3, lonOffset);
+        p = putIfdEntryInlineByte(buf, p, 0x0005, 0);
+        p = putIfdEntry(buf, p, 0x0006, 5, 1, altOffset);
+        putU32(buf, p, 0);
+
+        putRational(buf, latOffset, 21, 1);
+        putRational(buf, latOffset + 8, 1, 1);
+        putRational(buf, latOffset + 16, 4260, 100);
+        putRational(buf, lonOffset, 105, 1);
+        putRational(buf, lonOffset + 8, 50, 1);
+        putRational(buf, lonOffset + 16, 780, 100);
+        putRational(buf, altOffset, 12, 1);
+
+        return buf;
+    }
+
+    private static int putIfdEntry(byte[] buf, int offset, int tag, int type, int count, int valueOrOffset) {
+        putU16(buf, offset, tag);
+        putU16(buf, offset + 2, type);
+        putU32(buf, offset + 4, count);
+        putU32(buf, offset + 8, valueOrOffset);
+        return offset + 12;
+    }
+
+    private static int putIfdEntryShort(byte[] buf, int offset, int tag, int shortValue) {
+        putU16(buf, offset, tag);
+        putU16(buf, offset + 2, 3);
+        putU32(buf, offset + 4, 1);
+        putU16(buf, offset + 8, shortValue);
+        putU16(buf, offset + 10, 0);
+        return offset + 12;
+    }
+
+    private static int putIfdEntryInlineAscii(byte[] buf, int offset, int tag, char ch) {
+        putU16(buf, offset, tag);
+        putU16(buf, offset + 2, 2);
+        putU32(buf, offset + 4, 2);
+        buf[offset + 8] = (byte) ch;
+        buf[offset + 9] = 0;
+        return offset + 12;
+    }
+
+    private static int putIfdEntryInlineByte(byte[] buf, int offset, int tag, int byteVal) {
+        putU16(buf, offset, tag);
+        putU16(buf, offset + 2, 1);
+        putU32(buf, offset + 4, 1);
+        buf[offset + 8] = (byte) byteVal;
+        return offset + 12;
+    }
+
+    private static void putRational(byte[] buf, int offset, int num, int den) {
+        putU32(buf, offset, num);
+        putU32(buf, offset + 4, den);
+    }
+
+    private static void putU16(byte[] buf, int offset, int val) {
+        buf[offset] = (byte) ((val >> 8) & 0xFF);
+        buf[offset + 1] = (byte) (val & 0xFF);
+    }
+
+    private static void putU32(byte[] buf, int offset, int val) {
+        buf[offset] = (byte) ((val >> 24) & 0xFF);
+        buf[offset + 1] = (byte) ((val >> 16) & 0xFF);
+        buf[offset + 2] = (byte) ((val >> 8) & 0xFF);
+        buf[offset + 3] = (byte) (val & 0xFF);
+    }
+
+    /** Minimal valid 1x1 baseline JPEG bytes recognized by AndroidX ExifInterface. */
+    private static byte[] createMinimalValidJpegBytes() {
+        return new byte[]{
+                (byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0, 0x00, 0x10, 0x4A, 0x46, 0x49, 0x46, 0x00, 0x01,
+                0x01, 0x00, 0x00, 0x01, 0x00, 0x01, 0x00, 0x00, (byte) 0xFF, (byte) 0xDB, 0x00, 0x43, 0x00, 0x08,
+                0x06, 0x06, 0x07, 0x06, 0x05, 0x08, 0x07, 0x07, 0x07, 0x09, 0x09, 0x08, 0x0A, 0x0C, 0x14, 0x0D,
+                0x0C, 0x0B, 0x0B, 0x0C, 0x19, 0x12, 0x13, 0x0F, 0x14, 0x1D, 0x1A, 0x1F, 0x1E, 0x1D, 0x1A, 0x1C,
+                0x1C, 0x20, 0x24, 0x2E, 0x27, 0x20, 0x22, 0x2C, 0x23, 0x1C, 0x1C, 0x28, 0x37, 0x29, 0x2C, 0x30,
+                0x31, 0x34, 0x34, 0x34, 0x1F, 0x27, 0x39, 0x3D, 0x38, 0x32, 0x3C, 0x2E, 0x33, 0x34, 0x32,
+                (byte) 0xFF, (byte) 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00,
+                (byte) 0xFF, (byte) 0xC4, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, (byte) 0xFF, (byte) 0xC4, 0x00, 0x14, 0x10, 0x01,
+                0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                (byte) 0xFF, (byte) 0xDA, 0x00, 0x08, 0x01, 0x01, 0x00, 0x00, 0x3F, 0x00, 0x7F, 0x00,
+                (byte) 0xFF, (byte) 0xD9
+        };
+    }
+}

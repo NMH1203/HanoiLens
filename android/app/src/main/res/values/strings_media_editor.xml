@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P34 Photo Viewer (Task T56) -->
+    <string name="photo_viewer_title">Xem ảnh</string>
+    <string name="photo_viewer_counter">%1$d / %2$d</string>
+    <string name="photo_viewer_action_download">Tải về</string>
+    <string name="photo_viewer_action_edit">Sửa</string>
+    <string name="photo_viewer_action_export">Xuất dấu ấn</string>
+    <string name="photo_viewer_action_recognize">Nhận diện</string>
+    <string name="photo_viewer_action_album">Thêm album</string>
+    <string name="photo_viewer_action_delete">Xóa ảnh</string>
+    <string name="photo_viewer_privacy_note">Ảnh tải về đã xóa GPS và thông tin thiết bị.</string>
+    <string name="photo_viewer_downloaded_toast">Đã lưu ảnh vào máy · Đã xóa GPS khỏi ảnh.</string>
+    <string name="photo_viewer_download_failed">Không thể tải ảnh lúc này. Vui lòng thử lại.</string>
+    <string name="photo_viewer_delete_title">Xóa ảnh này?</string>
+    <string name="photo_viewer_delete_message">Ảnh và các bản sửa sẽ bị xóa khỏi nhật ký của bạn. Thao tác này không thể hoàn tác.</string>
+    <string name="photo_viewer_delete_confirm">Xóa ảnh</string>
+    <string name="photo_viewer_deleted_toast">Đã xóa ảnh.</string>
+    <string name="photo_viewer_meta_location_format">Vị trí: %1$s (%2$s)</string>
+    <string name="photo_viewer_status_processing">Đang xử lý ảnh…</string>
+    <string name="photo_viewer_status_failed">Ảnh xử lý thất bại</string>
+    <string name="photo_viewer_not_ready_for_edit">Ảnh đang xử lý, vui lòng đợi hoàn tất trước khi sửa hoặc xuất.</string>
+    <string name="photo_viewer_album_coming_soon">Tính năng thêm vào album hành trình sẽ mở trong Nhật ký.</string>
+    <string name="photo_viewer_precision_dialog_title">Mức hiển thị vị trí của ảnh</string>
+    <string name="photo_viewer_precision_updated">Đã cập nhật mức riêng tư vị trí của ảnh.</string>
+
+    <!-- Location precision display labels -->
+    <string name="precision_label_none">Không hiện</string>
+    <string name="precision_label_district">Quận</string>
+    <string name="precision_label_destination">Tên di sản</string>
+    <string name="precision_label_approximate">Tọa độ gần đúng</string>
+    <string name="precision_label_exact">Chính xác</string>
+
+    <!-- P35 Photo Editor (Task T56) -->
+    <string name="photo_edit_title">Sửa ảnh</string>
+    <string name="photo_edit_save">Lưu</string>
+    <string name="photo_edit_saving">Đang xử lý bản sửa…</string>
+    <string name="photo_edit_saved_toast">Đã lưu bản sửa mới. Ảnh gốc vẫn được giữ nguyên.</string>
+    <string name="photo_edit_original_preserved">Ảnh gốc luôn được giữ nguyên</string>
+    <string name="photo_edit_tab_crop">Cắt</string>
+    <string name="photo_edit_tab_adjust">Chỉnh</string>
+    <string name="photo_edit_tab_presets">Hoài niệm</string>
+    <string name="photo_edit_tab_stickers">Sticker</string>
+    <string name="photo_edit_tab_caption">Chữ tay</string>
+    <string name="photo_edit_undo_desc">Hoàn tác</string>
+    <string name="photo_edit_redo_desc">Làm lại</string>
+    <string name="photo_edit_close_desc">Đóng trình sửa ảnh</string>
+    <string name="photo_edit_preset_original">Gốc</string>
+    <string name="photo_edit_preset_hanoi_film">Hà Nội Film</string>
+    <string name="photo_edit_preset_sepia_1990">Sepia 1990</string>
+    <string name="photo_edit_preset_faded_postcard">Bưu thiếp</string>
+    <string name="photo_edit_crop_full">Gốc</string>
+    <string name="photo_edit_crop_square">1:1</string>
+    <string name="photo_edit_crop_4_3">4:3</string>
+    <string name="photo_edit_crop_3_4">3:4</string>
+    <string name="photo_edit_rotate_left">-90°</string>
+    <string name="photo_edit_rotate_right">+90°</string>
+    <string name="photo_edit_reset">Đặt lại</string>
+    <string name="photo_edit_exposure">Độ sáng</string>
+    <string name="photo_edit_highlights">Vùng sáng</string>
+    <string name="photo_edit_shadows">Vùng tối</string>
+    <string name="photo_edit_temperature">Nhiệt độ màu</string>
+    <string name="photo_edit_caption_hint">Nhập dòng chữ kỷ niệm…</string>
+    <string name="photo_edit_caption_add">Thêm chữ</string>
+    <string name="photo_edit_caption_remove">Xóa lớp đang chọn</string>
+    <string name="photo_edit_sticker_locked">Mở khóa công trình này trong chuyến đi để dùng tem.</string>
+    <string name="photo_edit_sticker_not_available">Tem này chưa được mở khóa trên tài khoản của bạn.</string>
+    <string name="photo_edit_error_validation">Thông số chỉnh sửa chưa hợp lệ, vui lòng kiểm tra lại.</string>
+    <string name="photo_edit_error_offline">Mất kết nối mạng. Bản sửa vẫn giữ trên màn hình để bạn lưu lại khi có mạng.</string>
+    <string name="photo_edit_error_failed">Không thể tạo bản sửa ảnh lúc này. Vui lòng thử lại.</string>
+    <string name="photo_edit_draft_restored">Đã khôi phục bản nháp chỉnh sửa chưa lưu.</string>
+    <string name="photo_edit_layer_hint">Kéo để di chuyển · Chụm để phóng/thu hoặc xoay</string>
+    <string name="photo_edit_no_changes">Hãy thực hiện ít nhất một chỉnh sửa trước khi lưu.</string>
+
+    <!-- P39 Journey Stamp Export (Task T56) -->
+    <string name="photo_export_title">Xuất ảnh có dấu ấn</string>
+    <string name="photo_export_section_style">Kiểu dấu ấn</string>
+    <string name="photo_export_section_fields">Thông tin hiển thị</string>
+    <string name="photo_export_section_precision">Vị trí hiển thị trên dấu ấn</string>
+    <string name="photo_export_privacy_banner">Ảnh xuất luôn xóa GPS và thông tin thiết bị. Ảnh gốc giữ nguyên.</string>
+    <string name="photo_export_action_export">Xuất ảnh</string>
+    <string name="photo_export_action_save">Lưu về máy</string>
+    <string name="photo_export_action_share">Chia sẻ</string>
+    <string name="photo_export_processing">Đang đóng dấu ấn và xóa EXIF…</string>
+    <string name="photo_export_ready_toast">Ảnh dấu ấn đã sẵn sàng · Đã xóa sạch GPS.</string>
+    <string name="photo_export_saved_toast">Đã lưu ảnh dấu ấn vào Pictures/HanoiLens · Đã xóa GPS khỏi ảnh.</string>
+    <string name="photo_export_failed">Không thể xuất ảnh lúc này. Vui lòng thử lại.</string>
+    <string name="photo_export_share_chooser">Chia sẻ ảnh Hà Nội Lens</string>
+    <string name="photo_export_style_minimalist">Minimalist</string>
+    <string name="photo_export_style_postcard">Postcard</string>
+    <string name="photo_export_style_film_border">Film Border</string>
+    <string name="photo_export_style_heritage_monogram">Heritage Monogram</string>
+    <string name="photo_export_style_map_stamp">Map Stamp</string>
+    <string name="photo_export_style_weather">Weather</string>
+    <string name="photo_export_field_destination">Di sản</string>
+    <string name="photo_export_field_district">Quận</string>
+    <string name="photo_export_field_captured_at">Ngày giờ</string>
+    <string name="photo_export_field_weather">Thời tiết</string>
+    <string name="photo_export_precision_capped_hint">Chỉ hiển thị các mức riêng tư không vượt quá ảnh gốc.</string>
+    <string name="photo_export_weather_sample">Nắng nhẹ 24°C</string>
+
+    <!-- Post-capture action label (P21 -> P34/P35) -->
+    <string name="camera_action_view_photo">Xem &amp; sửa ảnh</string>
+</resources>

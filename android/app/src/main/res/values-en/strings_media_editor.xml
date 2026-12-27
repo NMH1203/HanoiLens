@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P34 Photo Viewer (Task T56) -->
+    <string name="photo_viewer_title">Photo</string>
+    <string name="photo_viewer_counter">%1$d / %2$d</string>
+    <string name="photo_viewer_action_download">Download</string>
+    <string name="photo_viewer_action_edit">Edit</string>
+    <string name="photo_viewer_action_export">Stamp export</string>
+    <string name="photo_viewer_action_recognize">Recognize</string>
+    <string name="photo_viewer_action_album">Add to album</string>
+    <string name="photo_viewer_action_delete">Delete photo</string>
+    <string name="photo_viewer_privacy_note">Downloaded photos have GPS and device metadata removed.</string>
+    <string name="photo_viewer_downloaded_toast">Saved to device · GPS removed from photo.</string>
+    <string name="photo_viewer_download_failed">Unable to download this photo right now. Please try again.</string>
+    <string name="photo_viewer_delete_title">Delete this photo?</string>
+    <string name="photo_viewer_delete_message">This photo and its edited variants will be deleted from your journal. This cannot be undone.</string>
+    <string name="photo_viewer_delete_confirm">Delete photo</string>
+    <string name="photo_viewer_deleted_toast">Photo deleted.</string>
+    <string name="photo_viewer_meta_location_format">Location: %1$s (%2$s)</string>
+    <string name="photo_viewer_status_processing">Processing photo…</string>
+    <string name="photo_viewer_status_failed">Photo processing failed</string>
+    <string name="photo_viewer_not_ready_for_edit">Photo is still processing. Wait until it is ready to edit or export.</string>
+    <string name="photo_viewer_album_coming_soon">Add to journey album will be available from Travel Journal.</string>
+    <string name="photo_viewer_precision_dialog_title">Photo location privacy</string>
+    <string name="photo_viewer_precision_updated">Updated photo location privacy.</string>
+
+    <!-- Location precision display labels -->
+    <string name="precision_label_none">Hidden</string>
+    <string name="precision_label_district">District</string>
+    <string name="precision_label_destination">Heritage name</string>
+    <string name="precision_label_approximate">Approximate coords</string>
+    <string name="precision_label_exact">Exact</string>
+
+    <!-- P35 Photo Editor (Task T56) -->
+    <string name="photo_edit_title">Edit photo</string>
+    <string name="photo_edit_save">Save</string>
+    <string name="photo_edit_saving">Rendering edit…</string>
+    <string name="photo_edit_saved_toast">Saved edited variant. Original photo is preserved.</string>
+    <string name="photo_edit_original_preserved">Original photo is always preserved</string>
+    <string name="photo_edit_tab_crop">Crop</string>
+    <string name="photo_edit_tab_adjust">Adjust</string>
+    <string name="photo_edit_tab_presets">Nostalgia</string>
+    <string name="photo_edit_tab_stickers">Stickers</string>
+    <string name="photo_edit_tab_caption">Caption</string>
+    <string name="photo_edit_undo_desc">Undo</string>
+    <string name="photo_edit_redo_desc">Redo</string>
+    <string name="photo_edit_close_desc">Close photo editor</string>
+    <string name="photo_edit_preset_original">Original</string>
+    <string name="photo_edit_preset_hanoi_film">Hanoi Film</string>
+    <string name="photo_edit_preset_sepia_1990">Sepia 1990</string>
+    <string name="photo_edit_preset_faded_postcard">Postcard</string>
+    <string name="photo_edit_crop_full">Full</string>
+    <string name="photo_edit_crop_square">1:1</string>
+    <string name="photo_edit_crop_4_3">4:3</string>
+    <string name="photo_edit_crop_3_4">3:4</string>
+    <string name="photo_edit_rotate_left">-90°</string>
+    <string name="photo_edit_rotate_right">+90°</string>
+    <string name="photo_edit_reset">Reset</string>
+    <string name="photo_edit_exposure">Exposure</string>
+    <string name="photo_edit_highlights">Highlights</string>
+    <string name="photo_edit_shadows">Shadows</string>
+    <string name="photo_edit_temperature">Temperature</string>
+    <string name="photo_edit_caption_hint">Write a memory caption…</string>
+    <string name="photo_edit_caption_add">Add text</string>
+    <string name="photo_edit_caption_remove">Remove selected layer</string>
+    <string name="photo_edit_sticker_locked">Unlock this landmark during a visit to use its stamp.</string>
+    <string name="photo_edit_sticker_not_available">This landmark stamp is locked on your account.</string>
+    <string name="photo_edit_error_validation">Invalid edit parameters. Please review and try again.</string>
+    <string name="photo_edit_error_offline">You are offline. Your edits are kept on screen so you can save when back online.</string>
+    <string name="photo_edit_error_failed">Unable to render edited photo right now. Please try again.</string>
+    <string name="photo_edit_draft_restored">Restored unsaved edit draft.</string>
+    <string name="photo_edit_layer_hint">Drag to move · Pinch to scale or rotate</string>
+    <string name="photo_edit_no_changes">Make at least one adjustment before saving.</string>
+
+    <!-- P39 Journey Stamp Export (Task T56) -->
+    <string name="photo_export_title">Export with stamp</string>
+    <string name="photo_export_section_style">Stamp style</string>
+    <string name="photo_export_section_fields">Displayed details</string>
+    <string name="photo_export_section_precision">Location shown on stamp</string>
+    <string name="photo_export_privacy_banner">Exported photos always strip GPS and device metadata. Originals stay untouched.</string>
+    <string name="photo_export_action_export">Export photo</string>
+    <string name="photo_export_action_save">Save to device</string>
+    <string name="photo_export_action_share">Share</string>
+    <string name="photo_export_processing">Rendering stamp and stripping EXIF…</string>
+    <string name="photo_export_ready_toast">Stamped export ready · GPS metadata stripped.</string>
+    <string name="photo_export_saved_toast">Saved to Pictures/HanoiLens · GPS removed from photo.</string>
+    <string name="photo_export_failed">Unable to export photo right now. Please try again.</string>
+    <string name="photo_export_share_chooser">Share Hanoi Lens photo</string>
+    <string name="photo_export_style_minimalist">Minimalist</string>
+    <string name="photo_export_style_postcard">Postcard</string>
+    <string name="photo_export_style_film_border">Film Border</string>
+    <string name="photo_export_style_heritage_monogram">Heritage Monogram</string>
+    <string name="photo_export_style_map_stamp">Map Stamp</string>
+    <string name="photo_export_style_weather">Weather</string>
+    <string name="photo_export_field_destination">Heritage</string>
+    <string name="photo_export_field_district">District</string>
+    <string name="photo_export_field_captured_at">Date &amp; time</string>
+    <string name="photo_export_field_weather">Weather</string>
+    <string name="photo_export_precision_capped_hint">Only levels up to the photo\'s permitted privacy are available.</string>
+    <string name="photo_export_weather_sample">Sunny 24°C</string>
+
+    <!-- Post-capture action label (P21 -> P34/P35) -->
+    <string name="camera_action_view_photo">View &amp; edit photo</string>
+</resources>

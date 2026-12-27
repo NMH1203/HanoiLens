@@ -1,0 +1,467 @@
+package vn.edu.usth.hanoilens.viewmodel;
+
+import android.app.Application;
+import android.content.Context;
+import android.content.SharedPreferences;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.lifecycle.AndroidViewModel;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
+import com.google.gson.Gson;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Deque;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Future;
+import vn.edu.usth.hanoilens.data.model.PhotoDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.AdjustmentsDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CaptionLayerDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CropDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.EditPresetsDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.PhotoEditRequest;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.PresetEntryDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.StickerEntryDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.StickerLayerDto;
+import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository;
+import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository.ApiError;
+import vn.edu.usth.hanoilens.util.ImageFilterHelper;
+
+/**
+ * ViewModel for P35 Photo Editor (Task T56):
+ * <ul>
+ *   <li>Loads stickers ({@code GET /v1/stickers}) and nostalgic presets/fonts ({@code GET /v1/edit-presets}).</li>
+ *   <li>Maintains an Undo/Redo stack over immutable {@link EditState} snapshots.</li>
+ *   <li>Saves offline drafts to {@link SharedPreferences} when saving fails due to network loss (N4).</li>
+ *   <li>Submits {@code POST /v1/photos/{photoId}/edits} with {@code Idempotency-Key} and polls
+ *       {@code GET /v1/photos/{photoId}} ({@code 1->2->4->8s}) until the {@code EDIT} variant is {@code READY}.</li>
+ * </ul>
+ */
+public class PhotoEditViewModel extends AndroidViewModel {
+
+    public static final int MAX_STICKERS = 20;
+    public static final int MAX_CAPTIONS = 5;
+    private static final String DRAFT_PREFS = "hanoilens_edit_drafts";
+    private static final Gson GSON = new Gson();
+
+    public static final class EditState {
+        @Nullable
+        public final CropDto crop;
+        public final float rotationDegrees;
+        public final float exposure;
+        public final float highlights;
+        public final float shadows;
+        public final float temperature;
+        @NonNull
+        public final String colorPreset;
+        @NonNull
+        public final List<StickerLayerDto> stickers;
+        @NonNull
+        public final List<CaptionLayerDto> captions;
+
+        public EditState(
+                @Nullable CropDto crop,
+                float rotationDegrees,
+                float exposure,
+                float highlights,
+                float shadows,
+                float temperature,
+                @Nullable String colorPreset,
+                @NonNull List<StickerLayerDto> stickers,
+                @NonNull List<CaptionLayerDto> captions) {
+            this.crop = crop;
+            this.rotationDegrees = rotationDegrees;
+            this.exposure = exposure;
+            this.highlights = highlights;
+            this.shadows = shadows;
+            this.temperature = temperature;
+            this.colorPreset = colorPreset == null ? "" : colorPreset;
+            this.stickers = Collections.unmodifiableList(new ArrayList<>(stickers));
+            this.captions = Collections.unmodifiableList(new ArrayList<>(captions));
+        }
+
+        @NonNull
+        public static EditState initial() {
+            return new EditState(null, 0f, 0f, 0f, 0f, 0f, "", Collections.emptyList(), Collections.emptyList());
+        }
+
+        public boolean hasAnyEdit() {
+            return crop != null
+                    || Math.abs(rotationDegrees) > 0.01f
+                    || Math.abs(exposure) > 0.01f
+                    || Math.abs(highlights) > 0.01f
+                    || Math.abs(shadows) > 0.01f
+                    || Math.abs(temperature) > 0.01f
+                    || !colorPreset.isEmpty()
+                    || !stickers.isEmpty()
+                    || !captions.isEmpty();
+        }
+
+        @NonNull
+        public PhotoEditRequest toRequest() {
+            boolean hasAdj = Math.abs(exposure) > 0.01f
+                    || Math.abs(highlights) > 0.01f
+                    || Math.abs(shadows) > 0.01f
+                    || Math.abs(temperature) > 0.01f;
+            AdjustmentsDto adj = hasAdj
+                    ? new AdjustmentsDto((double) exposure, (double) highlights, (double) shadows, (double) temperature)
+                    : null;
+            Double rot = Math.abs(rotationDegrees) > 0.01f ? (double) rotationDegrees : null;
+            return new PhotoEditRequest(
+                    crop,
+                    rot,
+                    adj,
+                    colorPreset.isEmpty() ? null : colorPreset,
+                    stickers.isEmpty() ? null : stickers,
+                    captions.isEmpty() ? null : captions);
+        }
+
+        @NonNull
+        public static EditState fromRequest(@NonNull PhotoEditRequest req) {
+            float rot = req.rotationDegrees == null ? 0f : req.rotationDegrees.floatValue();
+            float exp = req.adjustments != null && req.adjustments.exposure != null ? req.adjustments.exposure.floatValue() : 0f;
+            float hi = req.adjustments != null && req.adjustments.highlights != null ? req.adjustments.highlights.floatValue() : 0f;
+            float sh = req.adjustments != null && req.adjustments.shadows != null ? req.adjustments.shadows.floatValue() : 0f;
+            float tmp = req.adjustments != null && req.adjustments.temperature != null ? req.adjustments.temperature.floatValue() : 0f;
+            return new EditState(
+                    req.crop,
+                    rot,
+                    exp,
+                    hi,
+                    sh,
+                    tmp,
+                    req.colorPreset,
+                    req.stickers != null ? req.stickers : Collections.emptyList(),
+                    req.captions != null ? req.captions : Collections.emptyList());
+        }
+    }
+
+    public enum SaveState {
+        IDLE,
+        SAVING,
+        READY,
+        ERROR
+    }
+
+    private final PhotoMediaRepository repository;
+    private final SharedPreferences draftPrefs;
+    private final MutableLiveData<EditState> editState = new MutableLiveData<>(EditState.initial());
+    private final MutableLiveData<Boolean> canUndo = new MutableLiveData<>(false);
+    private final MutableLiveData<Boolean> canRedo = new MutableLiveData<>(false);
+    private final MutableLiveData<List<StickerEntryDto>> stickersCatalogue = new MutableLiveData<>(new ArrayList<>());
+    private final MutableLiveData<EditPresetsDto> presetsCatalogue = new MutableLiveData<>(defaultPresets());
+    private final MutableLiveData<SaveState> saveState = new MutableLiveData<>(SaveState.IDLE);
+    private final MutableLiveData<PhotoDto> savedPhoto = new MutableLiveData<>();
+    private final MutableLiveData<ApiError> saveError = new MutableLiveData<>();
+    private final MutableLiveData<Boolean> draftRestoredEvent = new MutableLiveData<>(false);
+
+    private final Deque<EditState> undoStack = new ArrayDeque<>();
+    private final Deque<EditState> redoStack = new ArrayDeque<>();
+    private final List<Future<?>> activeTasks = new ArrayList<>();
+
+    private String currentPhotoId = "";
+    private String activeIdempotencyKey = null;
+
+    public PhotoEditViewModel(@NonNull Application application) {
+        super(application);
+        this.repository = new PhotoMediaRepository(application);
+        this.draftPrefs = application.getSharedPreferences(DRAFT_PREFS, Context.MODE_PRIVATE);
+    }
+
+    public LiveData<EditState> getEditState() {
+        return editState;
+    }
+
+    public LiveData<Boolean> getCanUndo() {
+        return canUndo;
+    }
+
+    public LiveData<Boolean> getCanRedo() {
+        return canRedo;
+    }
+
+    public LiveData<List<StickerEntryDto>> getStickersCatalogue() {
+        return stickersCatalogue;
+    }
+
+    public LiveData<EditPresetsDto> getPresetsCatalogue() {
+        return presetsCatalogue;
+    }
+
+    public LiveData<SaveState> getSaveState() {
+        return saveState;
+    }
+
+    public LiveData<PhotoDto> getSavedPhoto() {
+        return savedPhoto;
+    }
+
+    public LiveData<ApiError> getSaveError() {
+        return saveError;
+    }
+
+    public LiveData<Boolean> getDraftRestoredEvent() {
+        return draftRestoredEvent;
+    }
+
+    public void init(@NonNull String photoId) {
+        this.currentPhotoId = photoId;
+        restoreDraftIfPresent(photoId);
+        loadCatalogues();
+    }
+
+    private void loadCatalogues() {
+        track(repository.getStickers(new PhotoMediaRepository.ResultCallback<>() {
+            @Override
+            public void onSuccess(@NonNull List<StickerEntryDto> data) {
+                stickersCatalogue.postValue(data);
+            }
+
+            @Override
+            public void onError(@NonNull ApiError error) {
+                // Keep empty/cached catalogue gracefully.
+            }
+        }));
+        track(repository.getEditPresets(new PhotoMediaRepository.ResultCallback<>() {
+            @Override
+            public void onSuccess(@NonNull EditPresetsDto data) {
+                if (!data.getColorPresets().isEmpty() || !data.getCaptionFonts().isEmpty()) {
+                    presetsCatalogue.postValue(data);
+                }
+            }
+
+            @Override
+            public void onError(@NonNull ApiError error) {
+                // Retain built-in default presets & fonts.
+            }
+        }));
+    }
+
+    public void setColorPreset(@NonNull String presetId) {
+        EditState cur = current();
+        if (cur.colorPreset.equals(presetId)) return;
+        pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, presetId, cur.stickers, cur.captions));
+    }
+
+    public void setCrop(@Nullable CropDto crop) {
+        EditState cur = current();
+        pushState(new EditState(crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, cur.captions));
+    }
+
+    public void rotateBy(float deltaDegrees) {
+        EditState cur = current();
+        float next = ((cur.rotationDegrees + deltaDegrees + 180f) % 360f + 360f) % 360f - 180f;
+        pushState(new EditState(cur.crop, next, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, cur.captions));
+    }
+
+    public void setAdjustments(float exposure, float highlights, float shadows, float temperature) {
+        EditState cur = current();
+        pushState(new EditState(cur.crop, cur.rotationDegrees, exposure, highlights,
+                shadows, temperature, cur.colorPreset, cur.stickers, cur.captions));
+    }
+
+    public void resetCropAndRotation() {
+        EditState cur = current();
+        pushState(new EditState(null, 0f, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, cur.captions));
+    }
+
+    public boolean addSticker(@NonNull StickerEntryDto entry, @Nullable String optionalText) {
+        EditState cur = current();
+        if (cur.stickers.size() >= MAX_STICKERS) {
+            return false;
+        }
+        List<StickerLayerDto> next = new ArrayList<>(cur.stickers);
+        next.add(new StickerLayerDto(entry.getId(), 0.78, 0.22, 1.0, -4.0, optionalText));
+        pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, next, cur.captions));
+        return true;
+    }
+
+    public void updateStickerTransform(int index, double nx, double ny, double scale, double rotationDeg) {
+        EditState cur = current();
+        if (index < 0 || index >= cur.stickers.size()) return;
+        List<StickerLayerDto> next = new ArrayList<>(cur.stickers);
+        StickerLayerDto old = next.get(index);
+        next.set(index, new StickerLayerDto(old.stickerId, nx, ny, scale, rotationDeg, old.text));
+        pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, next, cur.captions));
+    }
+
+    public boolean addCaption(@NonNull String text, @NonNull String fontId, @NonNull String colorHex) {
+        String trimmed = text.trim();
+        if (trimmed.isEmpty()) return false;
+        EditState cur = current();
+        if (cur.captions.size() >= MAX_CAPTIONS) {
+            return false;
+        }
+        List<CaptionLayerDto> next = new ArrayList<>(cur.captions);
+        next.add(new CaptionLayerDto(trimmed, fontId, colorHex, 0.5, 0.80, 1.0, 0.0));
+        pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, next));
+        return true;
+    }
+
+    public void updateCaptionTransform(int index, double nx, double ny, double scale, double rotationDeg) {
+        EditState cur = current();
+        if (index < 0 || index >= cur.captions.size()) return;
+        List<CaptionLayerDto> next = new ArrayList<>(cur.captions);
+        CaptionLayerDto old = next.get(index);
+        next.set(index, new CaptionLayerDto(old.text, old.fontId, old.color, nx, ny, scale, rotationDeg));
+        pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, next));
+    }
+
+    public void removeLayer(boolean isSticker, int index) {
+        EditState cur = current();
+        if (isSticker) {
+            if (index < 0 || index >= cur.stickers.size()) return;
+            List<StickerLayerDto> next = new ArrayList<>(cur.stickers);
+            next.remove(index);
+            pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                    cur.shadows, cur.temperature, cur.colorPreset, next, cur.captions));
+        } else {
+            if (index < 0 || index >= cur.captions.size()) return;
+            List<CaptionLayerDto> next = new ArrayList<>(cur.captions);
+            next.remove(index);
+            pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                    cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, next));
+        }
+    }
+
+    public void undo() {
+        if (undoStack.isEmpty()) return;
+        redoStack.push(current());
+        EditState prev = undoStack.pop();
+        editState.setValue(prev);
+        activeIdempotencyKey = null;
+        updateHistoryFlags();
+    }
+
+    public void redo() {
+        if (redoStack.isEmpty()) return;
+        undoStack.push(current());
+        EditState next = redoStack.pop();
+        editState.setValue(next);
+        activeIdempotencyKey = null;
+        updateHistoryFlags();
+    }
+
+    public void saveEdit() {
+        if (saveState.getValue() == SaveState.SAVING || currentPhotoId.isEmpty()) {
+            return;
+        }
+        EditState state = current();
+        PhotoEditRequest request = state.toRequest();
+        if (activeIdempotencyKey == null) {
+            activeIdempotencyKey = UUID.randomUUID().toString();
+        }
+        saveState.setValue(SaveState.SAVING);
+        track(repository.submitEditAndPoll(
+                currentPhotoId,
+                request,
+                activeIdempotencyKey,
+                new PhotoMediaRepository.AsyncPollCallback<>() {
+                    @Override
+                    public void onSubmitted(@NonNull String jobId) {
+                        // L8 polling continues in background.
+                    }
+
+                    @Override
+                    public void onReady(@NonNull PhotoDto result) {
+                        clearDraft(currentPhotoId);
+                        activeIdempotencyKey = null;
+                        savedPhoto.postValue(result);
+                        saveState.postValue(SaveState.READY);
+                    }
+
+                    @Override
+                    public void onError(@NonNull ApiError error) {
+                        if (error.networkError) {
+                            persistDraft(currentPhotoId, request);
+                        } else {
+                            activeIdempotencyKey = null;
+                        }
+                        saveError.postValue(error);
+                        saveState.postValue(SaveState.ERROR);
+                    }
+                }));
+    }
+
+    private void pushState(@NonNull EditState next) {
+        undoStack.push(current());
+        redoStack.clear();
+        editState.setValue(next);
+        activeIdempotencyKey = null;
+        updateHistoryFlags();
+    }
+
+    @NonNull
+    private EditState current() {
+        EditState val = editState.getValue();
+        return val == null ? EditState.initial() : val;
+    }
+
+    private void updateHistoryFlags() {
+        canUndo.setValue(!undoStack.isEmpty());
+        canRedo.setValue(!redoStack.isEmpty());
+    }
+
+    private void persistDraft(@NonNull String photoId, @NonNull PhotoEditRequest request) {
+        draftPrefs.edit().putString("draft_" + photoId, GSON.toJson(request)).apply();
+    }
+
+    private void clearDraft(@NonNull String photoId) {
+        draftPrefs.edit().remove("draft_" + photoId).apply();
+    }
+
+    private void restoreDraftIfPresent(@NonNull String photoId) {
+        String raw = draftPrefs.getString("draft_" + photoId, null);
+        if (raw == null || raw.trim().isEmpty()) {
+            return;
+        }
+        try {
+            PhotoEditRequest restored = GSON.fromJson(raw, PhotoEditRequest.class);
+            if (restored != null) {
+                editState.setValue(EditState.fromRequest(restored));
+                draftRestoredEvent.setValue(true);
+            }
+        } catch (Exception ignored) {
+            clearDraft(photoId);
+        }
+    }
+
+    @NonNull
+    private static EditPresetsDto defaultPresets() {
+        List<PresetEntryDto> colors = new ArrayList<>();
+        colors.add(new PresetEntryDto(ImageFilterHelper.PRESET_HANOI_FILM, "Hà Nội Film", null));
+        colors.add(new PresetEntryDto(ImageFilterHelper.PRESET_SEPIA_1990, "Sepia 1990", null));
+        colors.add(new PresetEntryDto(ImageFilterHelper.PRESET_FADED_POSTCARD, "Bưu thiếp", null));
+
+        List<PresetEntryDto> fonts = new ArrayList<>();
+        fonts.add(new PresetEntryDto("fnt_handwriting_brush", "Chữ tay cọ", null));
+        fonts.add(new PresetEntryDto("fnt_handwriting_pen", "Chữ tay bút", null));
+        fonts.add(new PresetEntryDto("fnt_heritage_serif", "Di sản Serif", null));
+        fonts.add(new PresetEntryDto("fnt_sans_clean", "Sans gọn", null));
+        fonts.add(new PresetEntryDto("fnt_postmark_mono", "Dấu bưu điện", null));
+        return new EditPresetsDto(colors, fonts);
+    }
+
+    private void track(@NonNull Future<?> future) {
+        activeTasks.add(future);
+    }
+
+    @Override
+    protected void onCleared() {
+        super.onCleared();
+        for (Future<?> f : activeTasks) {
+            f.cancel(true);
+        }
+        activeTasks.clear();
+    }
+}
