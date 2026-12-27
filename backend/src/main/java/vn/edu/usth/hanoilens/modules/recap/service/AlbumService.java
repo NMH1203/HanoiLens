@@ -195,10 +195,7 @@ public class AlbumService {
                 : List.of();
 
         List<Recap> recapRows = includeDestination
-                ? recapQueries.findForUser(
-                        userId,
-                        new RecapQueryRepository.Filter(Recap.TYPE_JOURNEY, status, null),
-                        500)
+                ? findDestinationAlbumRecaps(userId, status, after)
                 : List.of();
 
         List<AlbumView> journeyViews = buildJourneyAlbumViews(userId, journeyRows, destinationFilter);
@@ -225,6 +222,24 @@ public class AlbumService {
                 ? Cursors.encodeKeyset(last.createdAt(), last.id())
                 : null;
         return PagedResponse.of(page, nextCursor);
+    }
+
+    private List<Recap> findDestinationAlbumRecaps(UUID userId, String status, Keyset after) {
+        List<Recap> result = new ArrayList<>();
+        Keyset cursor = after;
+        while (true) {
+            List<Recap> batch = recapQueries.findForUser(
+                    userId, new RecapQueryRepository.Filter(Recap.TYPE_JOURNEY, status, cursor), 500);
+            if (batch.isEmpty()) {
+                return result;
+            }
+            result.addAll(batch);
+            if (batch.size() < 501) {
+                return result;
+            }
+            Recap last = batch.get(batch.size() - 1);
+            cursor = new Keyset(last.getCreatedAt(), last.getId());
+        }
     }
 
     @Transactional(readOnly = true)
