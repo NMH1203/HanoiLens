@@ -70,6 +70,25 @@
         <item name="chipStrokeWidth">0dp</item>
     </style>
 
+    <!-- Figma v3 Filter chip (2106:53 / 2106:56): 32dp pill, secondary_container when selected, outline when unselected -->
+    <style name="Widget.HanoiLens.Chip.Filter" parent="Widget.Material3.Chip.Filter">
+        <item name="chipMinHeight">32dp</item>
+        <item name="ensureMinTouchTargetSize">false</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.HanoiLens.Pill</item>
+        <item name="chipBackgroundColor">@color/chip_home_filter_bg</item>
+        <item name="android:textColor">@color/chip_home_filter_text</item>
+        <item name="chipStrokeColor">@color/chip_home_filter_stroke</item>
+        <item name="chipStrokeWidth">1dp</item>
+        <item name="chipIconVisible">true</item>
+        <item name="chipIcon">@drawable/ic_tune</item>
+        <item name="chipIconSize">18dp</item>
+        <item name="chipIconTint">@color/chip_home_filter_text</item>
+        <item name="checkedIconVisible">true</item>
+        <item name="checkedIcon">@drawable/ic_check</item>
+        <item name="checkedIconTint">@color/on_secondary_container</item>
+        <item name="android:textAppearance">@style/TextAppearance.HanoiLens.LabelM</item>
+    </style>
+
     <!-- Bottom navigation (custom item_bottom_nav.xml) -->
     <style name="Widget.HanoiLens.BottomNav.Pill" parent="">
         <item name="android:background">@color/nav_pill_bg</item>

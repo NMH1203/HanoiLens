@@ -12,10 +12,16 @@
     <string name="explore_load_error">Couldn\'t refresh the list of places.</string>
     <string name="explore_home_title">Explore Hanoi</string>
     <string name="explore_home_subtitle">Pick a heritage site to see its history and directions.</string>
+    <string name="explore_account_action">Account</string>
     <string name="explore_search_hint">Search heritage, events…</string>
-    <string name="explore_section_heritage">Featured heritage</string>
+    <string name="explore_filter_all">All</string>
+    <string name="explore_filter_heritage">Heritage</string>
+    <string name="explore_filter_events">Events</string>
+    <string name="explore_filter_nearby">Near me</string>
+    <string name="explore_section_heritage">Heritage</string>
     <string name="explore_view_all">See all</string>
     <string name="explore_empty">No heritage sites to show yet.</string>
+    <string name="heritage_landmarks_count">%1$d landmarks</string>
     <string name="action_retry">Try again</string>
     <string name="action_back">Back</string>
     <string name="state_offline_cached">You\'re offline. Showing saved content.</string>

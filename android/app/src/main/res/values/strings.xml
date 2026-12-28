@@ -17,14 +17,21 @@
     <!-- Explore Hanoi (P06), Search (P07), Heritage list (P08), Heritage preview (P10) -->
     <string name="explore_home_title">Khám phá Hà Nội</string>
     <string name="explore_home_subtitle">Chọn một di sản để xem lịch sử và đường đi.</string>
-    <string name="explore_search_hint">Tìm di sản</string>
+    <string name="explore_account_action">Tài khoản</string>
+    <string name="explore_search_hint">Tìm di sản, sự kiện…</string>
     <!-- P06 card "Tiếp tục chuyến đi" (shown while GET /visits/active returns an ACTIVE or PAUSED visit) -->
     <string name="explore_resume_label">Tiếp tục chuyến đi</string>
     <string name="explore_resume_progress">%1$s · %2$d/%3$d công trình</string>
     <string name="explore_resume_description">Tiếp tục chuyến đi ở %1$s</string>
-    <string name="explore_section_heritage">Di sản nổi bật</string>
+    <string name="explore_filter_all">Tất cả</string>
+    <string name="explore_filter_heritage">Di sản</string>
+    <string name="explore_filter_events">Sự kiện</string>
+    <string name="explore_filter_nearby">Gần tôi</string>
+    <string name="explore_section_heritage">Di sản</string>
     <string name="explore_view_all">Xem tất cả</string>
     <string name="explore_empty">Chưa có di sản nào để hiển thị.</string>
+    <string name="heritage_tag">Di tích</string>
+    <string name="heritage_landmarks_count">%1$d công trình</string>
     <string name="action_retry">Thử lại</string>
     <string name="action_back">Quay lại</string>
     <string name="state_offline_cached">Bạn đang ngoại tuyến. Đang xem nội dung đã lưu.</string>

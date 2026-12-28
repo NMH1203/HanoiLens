@@ -2,6 +2,7 @@ package vn.edu.usth.hanoilens.ui.explore;
 
 import android.content.Context;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.DiffUtil;
@@ -32,7 +33,8 @@ public class DestinationAdapter extends ListAdapter<DestinationEntity, Destinati
                     && safeEquals(oldItem.getSummary(), newItem.getSummary())
                     && safeEquals(oldItem.getDistrict(), newItem.getDistrict())
                     && safeEquals(oldItem.getArea(), newItem.getArea())
-                    && safeEquals(oldItem.getCoverImageUrl(), newItem.getCoverImageUrl());
+                    && safeEquals(oldItem.getCoverImageUrl(), newItem.getCoverImageUrl())
+                    && oldItem.getLandmarkCount() == newItem.getLandmarkCount();
         }
 
         private boolean safeEquals(String a, String b) {
@@ -78,8 +80,16 @@ public class DestinationAdapter extends ListAdapter<DestinationEntity, Destinati
             binding.tvDestinationMeta.setText(HeritageLabels.districtAndArea(
                     context, destination.getDistrict(), destination.getArea()));
             binding.tvDestinationSummary.setText(destination.getSummary());
-            // One drawable for "loading", "failed" and "no cover yet" (a null url selects fallback), so a card
-            // never shows a bare grey box.
+
+            int landmarks = destination.getLandmarkCount();
+            if (landmarks > 0) {
+                binding.tvDestinationLandmarks.setText(context.getString(R.string.heritage_landmarks_count, landmarks));
+                binding.tvDestinationLandmarks.setVisibility(View.VISIBLE);
+            } else {
+                binding.tvDestinationLandmarks.setVisibility(View.GONE);
+            }
+
+            // One drawable for loading, failed and no cover yet so a card never shows a bare grey box.
             Glide.with(binding.ivDestinationCover)
                     .load(destination.getCoverImageUrl())
                     .placeholder(R.drawable.bg_cover_placeholder)
