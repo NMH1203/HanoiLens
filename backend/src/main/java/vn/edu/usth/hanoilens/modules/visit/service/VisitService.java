@@ -97,6 +97,61 @@ public class VisitService {
         return StartVisitResponse.of(view(visit, 0, lookupDestinations(List.of(visit))), collected);
     }
 
+    /**
+     * Starts a new ACTIVE visit (or reuses/resumes an open visit for the same destination) when a user unlocks
+     * a heritage site via Camera image recognition combined with optional GPS presence check.
+     */
+    public vn.edu.usth.hanoilens.modules.visit.VisitApi.HeritageUnlockResult startOrReuseByRecognition(
+            UUID userId,
+            UUID destinationId,
+            UUID landmarkId,
+            UUID recognitionId,
+            String locationPrecision) {
+        DestinationRef dest = destinations.findPublishedDestination(destinationId)
+                .orElseThrow(() -> ApiException.notFound("Destination not found."));
+
+        LocationPrecision precision = LocationPrecision.DESTINATION;
+        if (locationPrecision != null && !locationPrecision.isBlank()) {
+            try {
+                precision = LocationPrecision.valueOf(locationPrecision.trim().toUpperCase(java.util.Locale.ROOT));
+            } catch (IllegalArgumentException ignored) {
+                precision = LocationPrecision.DESTINATION;
+            }
+        }
+
+        Instant now = Instant.now();
+        Optional<Visit> existingOpen = visits.findFirstByUserIdAndStatusIn(userId, OPEN);
+        Visit visit;
+        StampRef heritageStamp = null;
+        if (existingOpen.isPresent()) {
+            visit = existingOpen.get();
+            if (!visit.getDestinationId().equals(destinationId)) {
+                throw ApiException.conflict("ACTIVE_VISIT_EXISTS", "An active or paused visit already exists.");
+            }
+            if (Visit.PAUSED.equals(visit.getStatus())) {
+                move(visit, List.of(Visit.PAUSED), Visit.ACTIVE, null, null, null, now);
+            }
+        } else {
+            visit = visits.saveAndFlush(new Visit(Ids.newId(), userId, destinationId, precision.name(), now));
+            heritageStamp = collect(userId, visit.getId(), stamps.heritageStamp(destinationId));
+        }
+
+        if (landmarkId != null && recognitionId != null) {
+            boolean created = jdbc.insertLandmarkVisit(visit.getId(), landmarkId, recognitionId, now);
+            if (created) {
+                collect(userId, visit.getId(), stamps.landmarkStamp(landmarkId));
+            }
+        }
+
+        return new vn.edu.usth.hanoilens.modules.visit.VisitApi.HeritageUnlockResult(
+                visit.getId(),
+                destinationId,
+                dest.name(),
+                heritageStamp != null,
+                heritageStamp == null ? null : heritageStamp.artworkUrl()
+        );
+    }
+
     /** Collects a catalogue stamp for the user; returns it only when it was newly collected. */
     private StampRef collect(UUID userId, UUID visitId, Optional<StampCatalogueApi.StampRef> stamp) {
         if (stamp.isEmpty() || !jdbc.collectStamp(userId, stamp.get().id(), visitId)) {

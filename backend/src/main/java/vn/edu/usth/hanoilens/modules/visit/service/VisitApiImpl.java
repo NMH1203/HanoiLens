@@ -24,9 +24,12 @@ class VisitApiImpl implements VisitApi {
 
     private final VisitJdbcRepository jdbc;
 
-    VisitApiImpl(VisitRepository visits, VisitJdbcRepository jdbc) {
+    private final VisitService visitService;
+
+    VisitApiImpl(VisitRepository visits, VisitJdbcRepository jdbc, VisitService visitService) {
         this.visits = visits;
         this.jdbc = jdbc;
+        this.visitService = visitService;
     }
 
     @Override
@@ -51,6 +54,18 @@ class VisitApiImpl implements VisitApi {
     @Transactional
     public void markAutoRecapCreated(UUID visitId) {
         visits.setAutoRecapPending(visitId, false);
+    }
+
+    @Override
+    @Transactional
+    public HeritageUnlockResult startOrReuseVisitByRecognition(
+            UUID userId,
+            UUID destinationId,
+            UUID landmarkId,
+            UUID recognitionId,
+            String locationPrecision) {
+        return visitService.startOrReuseByRecognition(
+                userId, destinationId, landmarkId, recognitionId, locationPrecision);
     }
 
     @Override

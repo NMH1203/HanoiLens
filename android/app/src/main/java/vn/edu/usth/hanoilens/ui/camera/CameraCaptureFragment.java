@@ -1,7 +1,13 @@
 package vn.edu.usth.hanoilens.ui.camera;
 
+import android.Manifest;
+import android.content.Context;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
+import android.location.Location;
+import android.location.LocationManager;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -33,11 +39,15 @@ import com.bumptech.glide.request.RequestListener;
 import com.bumptech.glide.request.target.Target;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import vn.edu.usth.hanoilens.R;
+import vn.edu.usth.hanoilens.data.model.RecognitionUnlockResultDto;
 import vn.edu.usth.hanoilens.data.repository.OfflineUploadQueueManager;
 import vn.edu.usth.hanoilens.databinding.FragmentCameraCaptureBinding;
+import vn.edu.usth.hanoilens.location.UnlockResult;
 import vn.edu.usth.hanoilens.ui.ai.LandmarkRecognitionFragment;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper;
@@ -82,6 +92,14 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 }
             });
 
+    private final ActivityResultLauncher<String> galleryPickerLauncher =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if (uri == null || getView() == null || !isAdded()) {
+                    return;
+                }
+                importPickedPhoto(uri);
+            });
+
     @Override
     protected FragmentCameraCaptureBinding inflateBinding(
             @NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -121,8 +139,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             if (boundCamera == null) {
                 startCamera();
             }
-            if (!hostedInExploreTab && !cameraViewModel.hasActiveVisit()) {
-                cameraViewModel.ensureActiveVisitLoaded();
+            if (!hostedInExploreTab) {
+                cameraViewModel.refreshActiveVisit();
             }
             renderOverlayState(cameraViewModel.getCaptureState().getValue());
         } else {
@@ -184,6 +202,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     private void bindClickListeners() {
         getBinding().btnCameraShutter.setOnClickListener(v -> capturePhoto());
+        getBinding().btnCameraGallery.setOnClickListener(v -> galleryPickerLauncher.launch("image/*"));
         getBinding().btnCameraFlash.setOnClickListener(v -> cameraViewModel.cycleFlashMode());
         getBinding().btnCameraSwitch.setOnClickListener(v -> cameraViewModel.toggleCameraLens());
 
@@ -226,10 +245,34 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             if (getView() == null || !isAdded()) {
                 return;
             }
+            boolean active = Boolean.TRUE.equals(hasVisit);
+            getBinding().tvCameraHint.setText(active
+                    ? R.string.camera_optional_recognition_hint
+                    : R.string.camera_unlock_heritage_hint);
             CaptureState current = cameraViewModel.getCaptureState().getValue();
-            boolean busy = current == CaptureState.CAPTURING;
-            getBinding().btnCameraShutter.setEnabled(!busy && Boolean.TRUE.equals(hasVisit));
+            boolean busy = current == CaptureState.CAPTURING || current == CaptureState.RECOGNIZING_HERITAGE;
+            getBinding().btnCameraShutter.setEnabled(!busy);
+            getBinding().btnCameraGallery.setEnabled(!busy);
             renderOverlayState(current);
+        });
+
+        cameraViewModel.getHeritageUnlockedEvent().observe(getViewLifecycleOwner(), event -> {
+            if (event == null || getView() == null || !isAdded()) {
+                return;
+            }
+            RecognitionUnlockResultDto unlocked = event.getContentIfNotHandled();
+            if (unlocked == null || !unlocked.isRecognized()) {
+                return;
+            }
+            Bundle args = new Bundle();
+            args.putString(UnlockResult.ARG_VISIT_ID, unlocked.getVisitId());
+            args.putString(UnlockResult.ARG_DESTINATION_ID, unlocked.getDestinationId());
+            args.putString(UnlockResult.ARG_DESTINATION_NAME,
+                    unlocked.getDestinationName() == null ? "" : unlocked.getDestinationName());
+            args.putBoolean(UnlockResult.ARG_NEW_STAMP, unlocked.isNewStamp());
+            args.putString(UnlockResult.ARG_STAMP_ARTWORK_URL, unlocked.getStampArtworkUrl());
+            args.putInt(UnlockResult.ARG_LANDMARK_COUNT, 0);
+            findNavControllerSafely().navigate(R.id.action_global_unlocked, args);
         });
 
         cameraViewModel.getLatestThumbnailUrl().observe(getViewLifecycleOwner(), thumbnailUrl -> {
@@ -433,22 +476,11 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             requestCameraPermissionWithRationale();
             return;
         }
-        if (!cameraViewModel.hasActiveVisit()) {
-            renderOverlayState(CaptureState.NO_ACTIVE_VISIT);
-            return;
-        }
         if (imageCapture == null || cameraExecutor == null) {
             return;
         }
 
-        File pendingDir = new File(requireContext().getFilesDir(), "pending_uploads");
-        if (!pendingDir.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            pendingDir.mkdirs();
-        }
-        File photoFile = new File(
-                pendingDir,
-                "capture_" + System.currentTimeMillis() + ".jpg");
+        File photoFile = createPendingTempFile("capture_");
         ImageCapture.OutputFileOptions outputOptions =
                 new ImageCapture.OutputFileOptions.Builder(photoFile).build();
 
@@ -459,7 +491,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 new ImageCapture.OnImageSavedCallback() {
                     @Override
                     public void onImageSaved(@NonNull ImageCapture.OutputFileResults outputFileResults) {
-                        cameraViewModel.uploadCapturedPhoto(photoFile);
+                        handlePhotoFile(photoFile);
                     }
 
                     @Override
@@ -473,6 +505,87 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 });
     }
 
+    private void importPickedPhoto(@NonNull Uri uri) {
+        if (cameraExecutor == null || !isAdded()) {
+            return;
+        }
+        final Context appContext = requireContext().getApplicationContext();
+        cameraViewModel.onCaptureStarted();
+        cameraExecutor.execute(() -> {
+            File target = createPendingTempFile("pick_");
+            try (InputStream in = appContext.getContentResolver().openInputStream(uri);
+                 FileOutputStream out = new FileOutputStream(target)) {
+                if (in == null) {
+                    throw new IllegalStateException("Cannot open selected image");
+                }
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                }
+                handlePhotoFile(target);
+            } catch (Exception ex) {
+                if (target.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    target.delete();
+                }
+                cameraViewModel.onCaptureFailed();
+            }
+        });
+    }
+
+    private void handlePhotoFile(@NonNull File photoFile) {
+        if (cameraViewModel.hasActiveVisit()) {
+            cameraViewModel.uploadCapturedPhoto(photoFile);
+            return;
+        }
+        Location fix = readBestEffortLocation();
+        Double lat = fix == null ? null : fix.getLatitude();
+        Double lon = fix == null ? null : fix.getLongitude();
+        cameraViewModel.recognizeAndUnlockHeritageFromFile(photoFile, lat, lon);
+    }
+
+    @NonNull
+    private File createPendingTempFile(@NonNull String prefix) {
+        File pendingDir = new File(requireContext().getFilesDir(), "pending_uploads");
+        if (!pendingDir.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            pendingDir.mkdirs();
+        }
+        return new File(pendingDir, prefix + System.currentTimeMillis() + ".jpg");
+    }
+
+    @Nullable
+    private Location readBestEffortLocation() {
+        if (!isAdded()) {
+            return null;
+        }
+        Context ctx = requireContext();
+        boolean hasFine = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        boolean hasCoarse = ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION)
+                == PackageManager.PERMISSION_GRANTED;
+        if (!hasFine && !hasCoarse) {
+            return null;
+        }
+        try {
+            LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) {
+                return null;
+            }
+            Location best = null;
+            for (String provider : lm.getProviders(true)) {
+                Location candidate = lm.getLastKnownLocation(provider);
+                if (candidate != null && (best == null || candidate.getTime() > best.getTime())) {
+                    best = candidate;
+                }
+            }
+            return best;
+        } catch (SecurityException ignored) {
+            return null;
+        }
+    }
+
     private void renderCaptureState(@Nullable CaptureState state) {
         if (getView() == null || !isAdded()) {
             return;
@@ -480,10 +593,12 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         renderOverlayState(state);
 
         CaptureState safeState = state == null ? CaptureState.IDLE : state;
-        boolean busy = safeState == CaptureState.CAPTURING;
-        getBinding().btnCameraShutter.setEnabled(!busy && cameraViewModel.hasActiveVisit());
+        boolean busy = safeState == CaptureState.CAPTURING || safeState == CaptureState.RECOGNIZING_HERITAGE;
+        getBinding().btnCameraShutter.setEnabled(!busy);
+        getBinding().btnCameraGallery.setEnabled(!busy);
 
         boolean showProgress = safeState == CaptureState.CAPTURING
+                || safeState == CaptureState.RECOGNIZING_HERITAGE
                 || safeState == CaptureState.UPLOADING
                 || (safeState == CaptureState.PROCESSING
                         && !Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue()));
@@ -509,6 +624,10 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         switch (safeState) {
             case CAPTURING:
                 statusPill.setText(R.string.camera_status_capturing);
+                statusPill.setVisibility(View.VISIBLE);
+                break;
+            case RECOGNIZING_HERITAGE:
+                statusPill.setText(R.string.camera_status_recognizing_heritage);
                 statusPill.setVisibility(View.VISIBLE);
                 break;
             case UPLOADING:
@@ -547,14 +666,6 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         }
         if (!PermissionRationaleHelper.isGranted(requireContext(), PermissionKind.CAMERA)) {
             renderPermissionRequiredOverlay();
-            return;
-        }
-        if (state == CaptureState.NO_ACTIVE_VISIT) {
-            getBinding().layoutCameraEmptyState.setVisibility(View.VISIBLE);
-            getBinding().tvCameraEmptyTitle.setText(R.string.camera_no_visit_title);
-            getBinding().tvCameraEmptyBody.setText(R.string.camera_no_visit_body);
-            getBinding().btnCameraEmptyAction.setText(R.string.camera_no_visit_action);
-            getBinding().btnCameraEmptyAction.setOnClickListener(v -> navigateToExplore());
             return;
         }
         getBinding().layoutCameraEmptyState.setVisibility(View.GONE);
@@ -609,6 +720,15 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         }
         if ("CAPTURE_FAILED".equals(errorCode)) {
             return R.string.camera_error_capture;
+        }
+        if (CameraCaptureViewModel.ERROR_HERITAGE_UNKNOWN.equals(errorCode)) {
+            return R.string.camera_error_heritage_unknown;
+        }
+        if (CameraCaptureViewModel.ERROR_AI_UNAVAILABLE.equals(errorCode)) {
+            return R.string.camera_error_ai_unavailable;
+        }
+        if (CameraCaptureViewModel.ERROR_ACTIVE_VISIT_EXISTS.equals(errorCode)) {
+            return R.string.camera_error_active_visit_exists;
         }
         return R.string.camera_status_failed;
     }

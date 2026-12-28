@@ -32,6 +32,16 @@ public interface VisitApi {
     record AutoRecapPendingVisit(UUID visitId, UUID userId, UUID destinationId, Instant endedAt) {
     }
 
+    /** Result of starting or reusing a visit via combined GPS + image recognition from Camera. */
+    record HeritageUnlockResult(
+            UUID visitId,
+            UUID destinationId,
+            String destinationName,
+            boolean newHeritageStamp,
+            String stampArtworkUrl
+    ) {
+    }
+
     /**
      * Finds a visit owned by {@code userId}.
      * Returns empty if not found or owned by a different user (BOLA).
@@ -68,4 +78,17 @@ public interface VisitApi {
 
     /** Clears the pending auto-recap recovery flag once a journey recap row exists for the visit. */
     void markAutoRecapCreated(UUID visitId);
+
+    /**
+     * Starts a new ACTIVE visit (or reuses an open visit for the same destination) when a heritage is
+     * unlocked via combined GPS + image recognition, collecting the heritage stamp and unlocking the
+     * recognized landmark if provided.
+     */
+    HeritageUnlockResult startOrReuseVisitByRecognition(
+            UUID userId,
+            UUID destinationId,
+            UUID landmarkId,
+            UUID recognitionId,
+            String locationPrecision
+    );
 }

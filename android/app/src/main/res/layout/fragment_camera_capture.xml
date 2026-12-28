@@ -204,6 +204,22 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <!-- Gallery picker (left of flash) for selecting an existing photo (BRIEF §6.4) -->
+        <ImageButton
+            android:id="@+id/btn_camera_gallery"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginStart="16dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/camera_gallery_cd"
+            android:padding="10dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_nav_album"
+            app:layout_constraintBottom_toBottomOf="@id/btn_camera_shutter"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="@id/btn_camera_shutter"
+            app:tint="#FFFFFF" />
+
         <!-- Flash toggle (left) -->
         <ImageButton
             android:id="@+id/btn_camera_flash"
@@ -216,7 +232,7 @@
             android:src="@drawable/ic_camera_flash_off"
             app:layout_constraintBottom_toBottomOf="@id/btn_camera_shutter"
             app:layout_constraintEnd_toStartOf="@id/btn_camera_shutter"
-            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintStart_toEndOf="@id/btn_camera_gallery"
             app:layout_constraintTop_toTopOf="@id/btn_camera_shutter" />
 
         <!-- Primary circular shutter button (center) -->

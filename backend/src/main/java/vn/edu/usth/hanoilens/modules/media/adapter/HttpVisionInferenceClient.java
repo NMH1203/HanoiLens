@@ -45,7 +45,9 @@ public class HttpVisionInferenceClient implements VisionInferenceClient {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("image_base64", Base64.getEncoder().encodeToString(command.sanitizedImageBytes()));
             payload.put("content_type", command.contentType());
-            payload.put("destination_id", command.destinationId().toString());
+            if (command.destinationId() != null) {
+                payload.put("destination_id", command.destinationId().toString());
+            }
 
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(props.baseUrl() + "/internal/vision/classify"))

@@ -472,4 +472,96 @@ class AiEndpointsUnitTest {
                 .andExpect(jsonPath("$.error.code").value("AI_UNAVAILABLE"))
                 .andExpect(matchesSpec);
     }
+
+    @Test
+    void recognizeLandmarkRejectsProcessingPhotoAndUnlockHeritageWorksWithGps() throws Exception {
+        UUID userId = UUID.randomUUID();
+        UUID destinationId = UUID.randomUUID();
+        UUID landmarkId = UUID.randomUUID();
+        UUID visitId = UUID.randomUUID();
+        UUID processingPhotoId = UUID.randomUUID();
+
+        List<String> capturedPayloads = new CopyOnWriteArrayList<>();
+        aiServer.createContext("/internal/vision/classify", exchange -> {
+            capturedPayloads.add(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
+            byte[] resp = ("{\"landmark_id\":\"" + landmarkId + "\",\"confidence\":0.92}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, resp.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(resp);
+            }
+        });
+
+        PhotoRepository photoRepo = mock(PhotoRepository.class);
+        S3StorageAdapter storage = mock(S3StorageAdapter.class);
+        DestinationApi destinationApi = mock(DestinationApi.class);
+        JdbcTemplate jdbc = mock(JdbcTemplate.class);
+        vn.edu.usth.hanoilens.modules.visit.VisitApi visitApi = mock(vn.edu.usth.hanoilens.modules.visit.VisitApi.class);
+
+        Photo processingPhoto = new Photo(processingPhotoId, userId, visitId, destinationId, null,
+                "s3://hanoilens-media/originals/pending.jpg", Instant.now(), "DESTINATION", Photo.STATUS_PROCESSING);
+        when(photoRepo.findByIdAndUserId(processingPhotoId, userId)).thenReturn(Optional.of(processingPhoto));
+        when(destinationApi.findLandmark(landmarkId)).thenReturn(Optional.of(
+                new LandmarkRef(landmarkId, destinationId, "Đoan Môn", true)));
+        when(destinationApi.findPublishedDestinationIdsNear(21.0352, 105.8403, 500, 20))
+                .thenReturn(List.of(destinationId));
+        when(visitApi.startOrReuseVisitByRecognition(eq(userId), eq(destinationId), eq(landmarkId), any(), eq("DESTINATION")))
+                .thenReturn(new vn.edu.usth.hanoilens.modules.visit.VisitApi.HeritageUnlockResult(
+                        visitId, destinationId, "Hoàng thành Thăng Long", true, "https://example.com/stamp.png"));
+
+        AiProperties aiProps = new AiProperties(aiBaseUrl, Duration.ofSeconds(3), Duration.ofSeconds(5),
+                0.75, 4, 10, Duration.ofMinutes(1), 15);
+        LandmarkRecognitionService service = new LandmarkRecognitionService(
+                photoRepo, storage, destinationApi, new HttpVisionInferenceClient(aiProps, mapper),
+                aiProps, new MediaProperties(), jdbc, visitApi);
+
+        Object controller = instantiatePackageController(
+                "vn.edu.usth.hanoilens.modules.media.controller.LandmarkRecognitionController",
+                new Class<?>[]{LandmarkRecognitionService.class, AiRateLimiter.class},
+                new Object[]{service, new AiRateLimiter(aiProps)});
+
+        MockMvc mvc = MockMvcBuilders.standaloneSetup(controller)
+                .setControllerAdvice(new AiExceptionHandler(), new GlobalExceptionHandler())
+                .setCustomArgumentResolvers(jwtResolver(userId))
+                .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+                .addFilters(new RequestIdFilter())
+                .build();
+
+        // 1. PROCESSING photo -> 422 PHOTO_NOT_READY
+        mvc.perform(post("/v1/ai/recognize-landmark")
+                        .header("Authorization", "Bearer test-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"photoId\":\"" + processingPhotoId + "\"}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error.code").value("PHOTO_NOT_READY"));
+
+        // 2. Standalone Camera GPS + Image Recognition unlock -> 200 RECOGNIZED with visitId & gpsConfirmed=true
+        String imageBase64 = Base64.getEncoder().encodeToString(createJpegWithSimulatedGpsExifSegment());
+        mvc.perform(post("/v1/ai/recognize-and-unlock-heritage")
+                        .header("Authorization", "Bearer test-jwt")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "imageBase64": "%s",
+                                  "latitude": 21.0352,
+                                  "longitude": 105.8403,
+                                  "locationPrecision": "DESTINATION"
+                                }
+                                """.formatted(imageBase64)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.result").value("RECOGNIZED"))
+                .andExpect(jsonPath("$.data.destinationId").value(destinationId.toString()))
+                .andExpect(jsonPath("$.data.destinationName").value("Hoàng thành Thăng Long"))
+                .andExpect(jsonPath("$.data.visitId").value(visitId.toString()))
+                .andExpect(jsonPath("$.data.gpsConfirmed").value(true))
+                .andExpect(jsonPath("$.data.newStamp").value(true));
+
+        // Verify GPS coordinates were NEVER forwarded to AI runtime
+        assertThat(capturedPayloads).hasSize(1);
+        assertThat(capturedPayloads.get(0))
+                .doesNotContain("21.0352")
+                .doesNotContain("105.8403")
+                .doesNotContain("GPSLatitude");
+    }
 }

@@ -1,8 +1,11 @@
 package vn.edu.usth.hanoilens.viewmodel;
 
 import android.app.Application;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
+import android.util.Base64;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.camera.core.CameraSelector;
@@ -10,18 +13,25 @@ import androidx.camera.core.ImageCapture;
 import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import androidx.lifecycle.Transformations;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import vn.edu.usth.hanoilens.data.local.PendingUploadEntity;
+import vn.edu.usth.hanoilens.data.model.RecognitionUnlockResultDto;
 import vn.edu.usth.hanoilens.data.model.VisitDetailDto;
 import vn.edu.usth.hanoilens.data.model.VisitDto;
+import vn.edu.usth.hanoilens.data.repository.AiRepository;
 import vn.edu.usth.hanoilens.data.repository.CameraMediaRepository;
 import vn.edu.usth.hanoilens.data.repository.VisitRepository;
+import vn.edu.usth.hanoilens.util.ConsumableEvent;
+import vn.edu.usth.hanoilens.util.ExifPrivacySanitizer;
 
 /**
  * MVVM ViewModel for {@code CameraCaptureFragment} (P21 / Task T25).
@@ -37,6 +47,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
         IDLE,
         NO_ACTIVE_VISIT,
         CAPTURING,
+        RECOGNIZING_HERITAGE,
         UPLOADING,
         PROCESSING,
         READY,
@@ -44,18 +55,26 @@ public class CameraCaptureViewModel extends BaseViewModel {
         FAILED
     }
 
+    public static final String ERROR_HERITAGE_UNKNOWN = "HERITAGE_UNKNOWN";
+    public static final String ERROR_AI_UNAVAILABLE = "AI_UNAVAILABLE";
+    public static final String ERROR_ACTIVE_VISIT_EXISTS = "ACTIVE_VISIT_EXISTS";
+
     public static final float ZOOM_ULTRA_WIDE = 0.5f;
     public static final float ZOOM_DEFAULT = 1.0f;
     public static final float ZOOM_TELE = 2.0f;
 
     private final CameraMediaRepository cameraMediaRepository;
     private final VisitRepository visitRepository;
+    private final AiRepository aiRepository;
+    private final ExecutorService recognitionExecutor = Executors.newSingleThreadExecutor();
 
     private final MutableLiveData<String> activeVisitIdLive = new MutableLiveData<>(null);
     private final LiveData<List<PendingUploadEntity>> visitUploads;
 
     private final MutableLiveData<CaptureState> captureState = new MutableLiveData<>(CaptureState.IDLE);
     private final MutableLiveData<Boolean> hasActiveVisitLive = new MutableLiveData<>(false);
+    private final MutableLiveData<ConsumableEvent<RecognitionUnlockResultDto>> heritageUnlockedEvent =
+            new MutableLiveData<>();
     private final MutableLiveData<String> latestThumbnailUrl = new MutableLiveData<>(null);
     private final MutableLiveData<String> latestPhotoId = new MutableLiveData<>(null);
     private final MutableLiveData<String> statusErrorCode = new MutableLiveData<>(null);
@@ -86,12 +105,17 @@ public class CameraCaptureViewModel extends BaseViewModel {
         super(application);
         this.cameraMediaRepository = new CameraMediaRepository(application);
         this.visitRepository = new VisitRepository(application);
+        this.aiRepository = new AiRepository(application);
         this.visitUploads = Transformations.switchMap(activeVisitIdLive, visitId -> {
             if (visitId == null || visitId.trim().isEmpty()) {
                 return new MutableLiveData<>(Collections.emptyList());
             }
             return cameraMediaRepository.observeVisitUploads(visitId);
         });
+    }
+
+    public LiveData<ConsumableEvent<RecognitionUnlockResultDto>> getHeritageUnlockedEvent() {
+        return heritageUnlockedEvent;
     }
 
     public LiveData<CaptureState> getCaptureState() {
@@ -172,6 +196,11 @@ public class CameraCaptureViewModel extends BaseViewModel {
         if (hasActiveVisit()) {
             return;
         }
+        refreshActiveVisit();
+    }
+
+    /** Always queries {@code GET /v1/visits/active} so ending a visit on another screen clears stale state. */
+    public void refreshActiveVisit() {
         isLoading.setValue(true);
         visitRepository.getActiveVisit(new VisitRepository.Result<VisitDto>() {
             @Override
@@ -184,7 +213,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
             public void onError(String code, String message) {
                 isLoading.postValue(false);
                 if (!hasActiveVisit()) {
-                    captureState.postValue(CaptureState.NO_ACTIVE_VISIT);
+                    captureState.postValue(CaptureState.IDLE);
                 }
             }
         });
@@ -422,6 +451,122 @@ public class CameraCaptureViewModel extends BaseViewModel {
         );
     }
 
+    /**
+     * Recognizes a heritage site from a captured or picked photo when no visit is open yet,
+     * optionally pairing device GPS coordinates for in-memory geofence confirmation on the backend.
+     */
+    public void recognizeAndUnlockHeritageFromFile(
+            @NonNull File photoFile,
+            @Nullable Double latitude,
+            @Nullable Double longitude) {
+        final long seq = captureSequence.incrementAndGet();
+        clearDisplayedPhoto();
+        statusErrorCode.postValue(null);
+        processingTimedOut.postValue(false);
+        captureState.postValue(CaptureState.RECOGNIZING_HERITAGE);
+
+        recognitionExecutor.execute(() -> {
+            String base64 = null;
+            try {
+                ExifPrivacySanitizer.sanitize(photoFile);
+                base64 = encodeResizedJpegBase64(photoFile, 1280);
+            } catch (Exception ignored) {
+                base64 = null;
+            } finally {
+                if (photoFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    photoFile.delete();
+                }
+            }
+
+            if (base64 == null || base64.isEmpty()) {
+                if (captureSequence.get() == seq) {
+                    statusErrorCode.postValue("CAPTURE_FAILED");
+                    captureState.postValue(CaptureState.FAILED);
+                }
+                return;
+            }
+
+            aiRepository.recognizeAndUnlockHeritage(
+                    base64,
+                    latitude,
+                    longitude,
+                    activeLocationPrecision,
+                    new AiRepository.CallbackResult<RecognitionUnlockResultDto>() {
+                        @Override
+                        public void onSuccess(@NonNull RecognitionUnlockResultDto data) {
+                            if (captureSequence.get() != seq) {
+                                return;
+                            }
+                            if (data.isRecognized()) {
+                                statusErrorCode.postValue(null);
+                                captureState.postValue(CaptureState.IDLE);
+                                heritageUnlockedEvent.postValue(new ConsumableEvent<>(data));
+                                refreshActiveVisit();
+                            } else {
+                                statusErrorCode.postValue(ERROR_HERITAGE_UNKNOWN);
+                                captureState.postValue(CaptureState.FAILED);
+                            }
+                        }
+
+                        @Override
+                        public void onError(@NonNull AiRepository.AiError error) {
+                            if (captureSequence.get() != seq) {
+                                return;
+                            }
+                            if (error.isAiUnavailable()) {
+                                statusErrorCode.postValue(ERROR_AI_UNAVAILABLE);
+                            } else if (ERROR_ACTIVE_VISIT_EXISTS.equals(error.getCode())) {
+                                statusErrorCode.postValue(ERROR_ACTIVE_VISIT_EXISTS);
+                            } else {
+                                statusErrorCode.postValue(error.getCode());
+                            }
+                            captureState.postValue(CaptureState.FAILED);
+                        }
+                    });
+        });
+    }
+
+    @Nullable
+    private static String encodeResizedJpegBase64(@NonNull File file, int maxEdge) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return null;
+        }
+        int sample = 1;
+        while ((bounds.outWidth / sample) > maxEdge * 2 || (bounds.outHeight / sample) > maxEdge * 2) {
+            sample *= 2;
+        }
+        BitmapFactory.Options opts = new BitmapFactory.Options();
+        opts.inSampleSize = sample;
+        Bitmap decoded = BitmapFactory.decodeFile(file.getAbsolutePath(), opts);
+        if (decoded == null) {
+            return null;
+        }
+        Bitmap scaled = decoded;
+        int longest = Math.max(decoded.getWidth(), decoded.getHeight());
+        if (longest > maxEdge) {
+            float scale = (float) maxEdge / (float) longest;
+            scaled = Bitmap.createScaledBitmap(
+                    decoded,
+                    Math.max(1, Math.round(decoded.getWidth() * scale)),
+                    Math.max(1, Math.round(decoded.getHeight() * scale)),
+                    true);
+            if (scaled != decoded) {
+                decoded.recycle();
+            }
+        }
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            scaled.compress(Bitmap.CompressFormat.JPEG, 85, out);
+            return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+        } finally {
+            scaled.recycle();
+        }
+    }
+
     /** Re-polls the latest photo after a timeout while keeping Room localId and file cleanup linked. */
     public void refreshLatestPhotoStatus() {
         String photoId = latestPhotoId.getValue();
@@ -641,6 +786,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
     @Override
     protected void onCleared() {
         super.onCleared();
+        recognitionExecutor.shutdownNow();
         cameraMediaRepository.shutdown();
     }
 }

@@ -11,6 +11,8 @@ import vn.edu.usth.hanoilens.data.model.LandmarkDetailDto;
 import vn.edu.usth.hanoilens.data.model.QaAnswerDto;
 import vn.edu.usth.hanoilens.data.model.QaRequestDto;
 import vn.edu.usth.hanoilens.data.model.RecognitionResultDto;
+import vn.edu.usth.hanoilens.data.model.RecognitionUnlockResultDto;
+import vn.edu.usth.hanoilens.data.model.RecognizeAndUnlockHeritageRequestDto;
 import vn.edu.usth.hanoilens.data.model.RecognizeLandmarkRequestDto;
 import vn.edu.usth.hanoilens.data.model.UnlockLandmarkRequestDto;
 import vn.edu.usth.hanoilens.data.model.UnlockLandmarkResponseDto;
@@ -24,6 +26,10 @@ public interface AiApi {
     @POST("ai/recognize-landmark")
     Call<ApiResponse<RecognitionResultDto>> recognizeLandmark(
             @Body RecognizeLandmarkRequestDto request);
+
+    @POST("ai/recognize-and-unlock-heritage")
+    Call<ApiResponse<RecognitionUnlockResultDto>> recognizeAndUnlockHeritage(
+            @Body RecognizeAndUnlockHeritageRequestDto request);
 
     @POST("ai/qa")
     Call<ApiResponse<QaAnswerDto>> askHistoricalQuestion(@Body QaRequestDto request);

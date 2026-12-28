@@ -100,6 +100,12 @@
     <string name="unlocked_later">Later</string>
     <string name="unlocked_stamp_description">Heritage stamp</string>
     <string name="camera_optional_recognition_hint">Landmark recognition is optional</string>
+    <string name="camera_unlock_heritage_hint">Capture or pick a photo to unlock a heritage site</string>
+    <string name="camera_gallery_cd">Choose photo from gallery</string>
+    <string name="camera_status_recognizing_heritage">Recognizing heritage site…</string>
+    <string name="camera_error_heritage_unknown">Could not recognize this heritage site. Try a clearer shot.</string>
+    <string name="camera_error_ai_unavailable">AI service is temporarily unavailable. Please try again.</string>
+    <string name="camera_error_active_visit_exists">You already have another open visit.</string>
     <string name="camera_zoom_05x">0.5×</string>
     <string name="camera_zoom_1x">1×</string>
     <string name="camera_zoom_2x">2×</string>

@@ -20,6 +20,8 @@ import vn.edu.usth.hanoilens.data.model.LandmarkDetailDto;
 import vn.edu.usth.hanoilens.data.model.QaAnswerDto;
 import vn.edu.usth.hanoilens.data.model.QaRequestDto;
 import vn.edu.usth.hanoilens.data.model.RecognitionResultDto;
+import vn.edu.usth.hanoilens.data.model.RecognitionUnlockResultDto;
+import vn.edu.usth.hanoilens.data.model.RecognizeAndUnlockHeritageRequestDto;
 import vn.edu.usth.hanoilens.data.model.RecognizeLandmarkRequestDto;
 import vn.edu.usth.hanoilens.data.model.UnlockLandmarkRequestDto;
 import vn.edu.usth.hanoilens.data.model.UnlockLandmarkResponseDto;
@@ -125,6 +127,19 @@ public class AiRepository {
     public void recognizeLandmark(
             @NonNull String photoId, @NonNull CallbackResult<RecognitionResultDto> callback) {
         executeCall(aiApi.recognizeLandmark(new RecognizeLandmarkRequestDto(photoId)), callback);
+    }
+
+    public void recognizeAndUnlockHeritage(
+            @NonNull String imageBase64,
+            @Nullable Double latitude,
+            @Nullable Double longitude,
+            @Nullable String locationPrecision,
+            @NonNull CallbackResult<RecognitionUnlockResultDto> callback) {
+        executeCall(
+                aiApi.recognizeAndUnlockHeritage(
+                        new RecognizeAndUnlockHeritageRequestDto(
+                                imageBase64, latitude, longitude, locationPrecision)),
+                callback);
     }
 
     public void unlockVisitLandmark(

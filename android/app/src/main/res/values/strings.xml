@@ -123,6 +123,12 @@
 
     <!-- [Quỳnh Anh] -->
     <string name="camera_optional_recognition_hint">Nhận diện công trình là không bắt buộc</string>
+    <string name="camera_unlock_heritage_hint">Chụp hoặc chọn ảnh để mở khóa di sản</string>
+    <string name="camera_gallery_cd">Chọn ảnh từ thư viện</string>
+    <string name="camera_status_recognizing_heritage">Đang nhận diện di sản…</string>
+    <string name="camera_error_heritage_unknown">Chưa nhận diện được di sản. Hãy thử chụp gần hơn.</string>
+    <string name="camera_error_ai_unavailable">Dịch vụ AI tạm thời không khả dụng. Hãy thử lại sau.</string>
+    <string name="camera_error_active_visit_exists">Bạn đang có một chuyến tham quan khác chưa kết thúc.</string>
     <string name="camera_zoom_05x">0.5×</string>
     <string name="camera_zoom_1x">1×</string>
     <string name="camera_zoom_2x">2×</string>

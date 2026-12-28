@@ -9,7 +9,9 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import vn.edu.usth.hanoilens.modules.media.dto.RecognitionDtos.RecognitionUnlockView;
 import vn.edu.usth.hanoilens.modules.media.dto.RecognitionDtos.RecognitionView;
+import vn.edu.usth.hanoilens.modules.media.dto.RecognitionDtos.RecognizeAndUnlockHeritageRequest;
 import vn.edu.usth.hanoilens.modules.media.dto.RecognitionDtos.RecognizeLandmarkRequest;
 import vn.edu.usth.hanoilens.modules.media.service.LandmarkRecognitionService;
 import vn.edu.usth.hanoilens.shared.AiRateLimiter;
@@ -42,6 +44,20 @@ class LandmarkRecognitionController {
         response.setHeader(AiRateLimiter.HEADER_REMAINING, String.valueOf(quota.remaining()));
         response.setHeader(AiRateLimiter.HEADER_RESET, String.valueOf(quota.resetSeconds()));
         RecognitionView result = recognitionService.recognize(userId, request.photoId());
+        return ApiResponse.of(result);
+    }
+
+    @PostMapping("/recognize-and-unlock-heritage")
+    ApiResponse<RecognitionUnlockView> recognizeAndUnlockHeritage(
+            @AuthenticationPrincipal Jwt jwt,
+            @Valid @RequestBody RecognizeAndUnlockHeritageRequest request,
+            HttpServletResponse response) {
+        UUID userId = Principals.userId(jwt);
+        AiRateLimiter.Quota quota = rateLimiter.checkOrThrow(userId);
+        response.setHeader(AiRateLimiter.HEADER_LIMIT, String.valueOf(quota.limit()));
+        response.setHeader(AiRateLimiter.HEADER_REMAINING, String.valueOf(quota.remaining()));
+        response.setHeader(AiRateLimiter.HEADER_RESET, String.valueOf(quota.resetSeconds()));
+        RecognitionUnlockView result = recognitionService.recognizeAndUnlockHeritage(userId, request);
         return ApiResponse.of(result);
     }
 }

@@ -253,7 +253,8 @@ public class OfflineUploadQueueManager {
             }
             item.setRemoteUploadId(uploadId);
 
-            RequestBody putBody = RequestBody.create(readAllBytes(file), MediaType.parse(item.getMimeType()));
+            // Stream directly from File to avoid allocating up to 25 MB on heap.
+            RequestBody putBody = RequestBody.create(file, MediaType.parse(item.getMimeType()));
             Request.Builder putBuilder = new Request.Builder()
                     .url(uploadUrl)
                     .put(putBody);
@@ -375,20 +376,6 @@ public class OfflineUploadQueueManager {
         } catch (Exception e) {
             throw new IllegalStateException("Unable to compute SHA-256 for upload file", e);
         }
-    }
-
-    @NonNull
-    private static byte[] readAllBytes(@NonNull File file) throws IOException {
-        byte[] bytes = new byte[(int) file.length()];
-        try (FileInputStream fis = new FileInputStream(file)) {
-            int offset = 0;
-            while (offset < bytes.length) {
-                int r = fis.read(bytes, offset, bytes.length - offset);
-                if (r < 0) break;
-                offset += r;
-            }
-        }
-        return bytes;
     }
 
     public static boolean isRetryableHttpCode(int httpCode) {
