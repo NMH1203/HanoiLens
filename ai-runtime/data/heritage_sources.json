@@ -687,6 +687,58 @@
     "source_title": "Trung tâm Bảo tồn Di sản Thăng Long – Hà Nội",
     "source_url": "https://hoangthanhthanglong.vn/khu-khao-co-hoc-18-hoang-dieu/",
     "is_approved": true
+  },
+    {
+    "source_id": "src_54_nha_tho_lon_ha_noi_vi",
+    "destination_id": null,
+    "destination_slug": "nha-tho-lon-ha-noi",
+    "landmark_id": null,
+    "landmark_slug": null,
+    "title": "Nhà thờ Lớn Hà Nội – Kiến trúc Gothic giữa lòng phố cổ",
+    "content": "Nhà thờ Lớn Hà Nội (Nhà thờ Chính tòa Thánh Giuse) tọa lạc tại số 40 phố Nhà Chung (quận Hoàn Kiếm), được khởi công xây dựng năm 1884 và khánh thành vào dịp lễ Giáng sinh năm 1886 trên nền đất cũ của chùa Báo Thiên thời Lý – Trần. Công trình được thiết kế theo phong cách kiến trúc Gothic châu Âu mô phỏng Nhà thờ Đức Bà Paris, dài 64,5 mét, rộng 20,5 mét với hai tháp chuông cao 31,5 mét nổi bật cùng hệ thống cửa kính màu tinh xảo. Hơn một thế kỷ qua, Nhà thờ Lớn là trung tâm sinh hoạt tôn giáo lớn và điểm đến kiến trúc – văn hóa quen thuộc của Thủ đô.",
+    "language": "vi",
+    "source_title": "Cổng Thông tin Điện tử Sở Du lịch Hà Nội",
+    "source_url": "https://sodulich.hanoi.gov.vn/diem-den/nha-tho-lon-ha-noi",
+    "is_approved": true
+  },
+  {
+    "source_id": "src_55_lang_chu_tich_ba_dinh_vi",
+    "destination_id": null,
+    "destination_slug": "lang-chu-tich-ho-chi-minh-quang-truong-ba-dinh",
+    "landmark_id": null,
+    "landmark_slug": null,
+    "title": "Lăng Chủ tịch Hồ Chí Minh và Quảng trường Ba Đình lịch sử",
+    "content": "Lăng Chủ tịch Hồ Chí Minh tọa lạc tại vị trí lễ đài cũ giữa Quảng trường Ba Đình – nơi ngày 02 tháng 9 năm 1945, Chủ tịch Hồ Chí Minh đã đọc bản Tuyên ngôn Độc lập khai sinh nước Việt Nam Dân chủ Cộng hòa. Công trình Lăng được khởi công xây dựng ngày 02 tháng 9 năm 1973 và khánh thành ngày 29 tháng 8 năm 1975, cao 21,6 mét gồm ba lớp kiến trúc mô phỏng hình ảnh đóa sen cách điệu bằng đá hoa cương xám và các vật liệu quý gửi về từ mọi miền Tổ quốc. Hằng ngày, nghi lễ Thượng cờ và Hạ cờ trang nghiêm trên Quảng trường Ba Đình là điểm nhấn thiêng liêng thu hút đông đảo đồng bào và du khách quốc tế.",
+    "language": "vi",
+    "source_title": "Ban Quản lý Lăng Chủ tịch Hồ Chí Minh",
+    "source_url": "https://bqllang.gov.vn/",
+    "is_approved": true
+  },
+  {
+    "source_id": "src_56_thanh_co_loa_vi",
+    "destination_id": null,
+    "destination_slug": "thanh-co-loa",
+    "landmark_id": null,
+    "landmark_slug": null,
+    "title": "Thành Cổ Loa – Kinh đô Âu Lạc của vua An Dương Vương",
+    "content": "Thành Cổ Loa nằm tại huyện Đông Anh (Hà Nội), là tòa thành cổ có quy mô lớn và cấu trúc độc đáo bậc nhất Việt Nam với ba vòng thành đất đắp hình xoáy trôn ốc (Loa Thành), được vua An Dương Vương xây dựng vào thế kỷ III trước Công nguyên làm kinh đô nước Âu Lạc và sau này tiếp tục là kinh đô dưới triều vua Ngô Quyền (năm 939). Khu di tích nổi tiếng gắn liền với truyền thuyết nỏ thần Kim Quy và công chúa Mỵ Châu – Trọng Thủy, hiện bảo lưu các công trình tiêu biểu như Đền Thượng thờ An Dương Vương, Giếng Ngọc, Đình Ngự Triều Di Quy và Am Bà Chúa. Thành Cổ Loa đã được xếp hạng Di tích quốc gia đặc biệt năm 2012.",
+    "language": "vi",
+    "source_title": "Trung tâm Bảo tồn Di sản Thăng Long – Hà Nội (Khu di tích Cổ Loa)",
+    "source_url": "https://thanhcoloa.vn/",
+    "is_approved": true
+  },
+  {
+    "source_id": "src_57_chua_lang_vi",
+    "destination_id": null,
+    "destination_slug": "chua-lang",
+    "landmark_id": null,
+    "landmark_slug": null,
+    "title": "Chùa Láng (Chiêu Thiền Tự) – Danh lam cổ tự thời Lý",
+    "content": "Chùa Láng có tên chữ là Chiêu Thiền Tự, nằm tại phố Chùa Láng (quận Đống Đa), được vua Lý Anh Tông cho xây dựng vào khoảng thế kỷ XII để thờ Thiền sư Từ Đạo Hạnh và thân sinh của nhà vua là vua Lý Thần Tông (tương truyền là hậu thân của Thiền sư). Chùa nổi tiếng với không gian u tịch rợp bóng muỗm cổ thụ hàng trăm năm tuổi, kiến trúc kiểu 'nội công ngoại quốc' gồm cổng Tam Quan bốn cột vuông lợp ngói mũi hài duyên dáng, nhà Bát Giác và 100 gian hành lang. Chùa Láng từng được mệnh danh là 'Đệ nhất tùng lâm' phía tây kinh thành Thăng Long và được xếp hạng Di tích lịch sử – kiến trúc nghệ thuật quốc gia năm 1962.",
+    "language": "vi",
+    "source_title": "Cổng Thông tin Điện tử Sở Du lịch Hà Nội",
+    "source_url": "https://sodulich.hanoi.gov.vn/diem-den/chua-lang",
+    "is_approved": true
   }
 
 
