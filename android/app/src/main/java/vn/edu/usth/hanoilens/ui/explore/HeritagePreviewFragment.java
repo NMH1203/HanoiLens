@@ -164,6 +164,7 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
         getBinding().btnPreviewFinishVisit.setEnabled(sameVisit && !ending);
         if (sameVisit) {
             getBinding().btnPreviewDirections.setText(R.string.preview_open_visit);
+            getBinding().btnPreviewDirections.setIconResource(R.drawable.ic_arrow_forward);
             getBinding().btnPreviewDirections.setEnabled(!ending);
             getBinding().btnPreviewDirections.setOnClickListener(v -> NavHostFragment.findNavController(this)
                     .navigate(R.id.action_heritage_preview_to_heritage_explore));
@@ -180,6 +181,7 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
         boolean tracking = detail != null && detail.getId() != null && trackingTarget != null
                 && detail.getId().equals(trackingTarget.getDestinationId());
         getBinding().btnPreviewDirections.setText(tracking ? R.string.preview_reopen_directions : R.string.preview_directions);
+        getBinding().btnPreviewDirections.setIconResource(R.drawable.ic_directions_walk);
         GeoPointDto center = detail == null || detail.getGeofence() == null ? null : detail.getGeofence().getCenter();
         Integer radius = detail == null || detail.getGeofence() == null ? null : detail.getGeofence().getRadiusMeters();
         getBinding().btnPreviewDirections.setEnabled(center != null);

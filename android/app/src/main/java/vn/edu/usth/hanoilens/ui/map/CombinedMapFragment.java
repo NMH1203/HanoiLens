@@ -19,6 +19,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import com.bumptech.glide.Glide;
 import java.text.Normalizer;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Locale;
@@ -40,6 +41,13 @@ import vn.edu.usth.hanoilens.viewmodel.ExploreViewModel;
 
 /** P09 city map: heritage and event pins, name search, layer filters and a card for the tapped pin. */
 public class CombinedMapFragment extends BaseFragment<FragmentCombinedMapBinding> {
+
+    /** Planned pilot heritage sites shown on the city map (Hoàng thành, Hồ Gươm, Văn Miếu). */
+    private static final Set<String> PLANNED_MAP_SLUGS = new HashSet<>(Arrays.asList(
+            "hoang-thanh-thang-long",
+            "ho-hoan-kiem-den-ngoc-son",
+            "van-mieu-quoc-tu-giam"
+    ));
 
     private final Set<String> requestedDestinations = new HashSet<>();
     private final Map<String, OsmMapView.Place> heritages = new LinkedHashMap<>();
@@ -90,11 +98,14 @@ public class CombinedMapFragment extends BaseFragment<FragmentCombinedMapBinding
             }
         });
 
-        // Built-in sites first, so there are pins even when the backend cannot be reached.
-        for (DestinationEntity destination : OfflineDestinationCatalog.all()) addKnownPosition(destination);
+        // Built-in planned sites first, so there are pins even when the backend cannot be reached.
+        for (DestinationEntity destination : OfflineDestinationCatalog.all()) {
+            if (isPlannedOnMap(destination)) addKnownPosition(destination);
+        }
         viewModel.getDestinations().observe(getViewLifecycleOwner(), destinations -> {
             if (destinations == null) return;
             for (DestinationEntity destination : destinations) {
+                if (!isPlannedOnMap(destination)) continue;
                 addKnownPosition(destination);
                 loadHeritagePin(destination);
             }
@@ -103,6 +114,11 @@ public class CombinedMapFragment extends BaseFragment<FragmentCombinedMapBinding
         viewModel.refreshDestinations();
         loadEventPins();
         renderPins();
+    }
+
+    private static boolean isPlannedOnMap(@NonNull DestinationEntity destination) {
+        String slug = destination.getSlug();
+        return slug != null && PLANNED_MAP_SLUGS.contains(slug);
     }
 
     /** Uses the position shipped with the app; the geofence centre from the API replaces it when it arrives. */

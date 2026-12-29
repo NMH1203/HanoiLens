@@ -71,6 +71,7 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
     }
 
     private void setupFilterChips() {
+        syncFilterChipIcons();
         getBinding().chipsExploreFilter.setOnCheckedStateChangeListener((group, checkedIds) -> {
             if (updatingFilterChip || checkedIds.isEmpty()) {
                 return;
@@ -81,12 +82,26 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
                 updatingFilterChip = true;
                 group.check(R.id.chip_explore_all);
                 updatingFilterChip = false;
+                syncFilterChipIcons();
                 applySectionFilter(R.id.chip_explore_all);
                 NavHostFragment.findNavController(this).navigate(R.id.nav_map);
                 return;
             }
+            syncFilterChipIcons();
             applySectionFilter(checkedId);
         });
+    }
+
+    /** Hides the tune icon when checked so checkedIcon (ic_check) never overlaps chipIcon (ic_tune). */
+    private void syncFilterChipIcons() {
+        com.google.android.material.chip.ChipGroup group = getBinding().chipsExploreFilter;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof com.google.android.material.chip.Chip) {
+                com.google.android.material.chip.Chip chip = (com.google.android.material.chip.Chip) child;
+                chip.setChipIconVisible(!chip.isChecked());
+            }
+        }
     }
 
     private void applySectionFilter(int checkedChipId) {
