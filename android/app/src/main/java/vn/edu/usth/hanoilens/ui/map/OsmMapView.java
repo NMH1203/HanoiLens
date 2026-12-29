@@ -82,7 +82,7 @@ public final class OsmMapView extends FrameLayout {
         mapView.getOverlays().add(myLocationOverlay);
 
         attribution = new TextView(context);
-        attribution.setText("© OpenStreetMap contributors");
+        attribution.setText("© OpenStreetMap · © CARTO");
         attribution.setTextColor(Color.rgb(55, 54, 50));
         attribution.setTextSize(10);
         attribution.setSingleLine(true);

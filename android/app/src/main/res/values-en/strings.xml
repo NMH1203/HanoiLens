@@ -52,6 +52,8 @@
     <string name="list_end">You\'ve seen it all</string>
     <string name="list_load_more_error">Couldn\'t load more.</string>
     <string name="preview_ask_ai">Ask AI about this site</string>
+    <string name="preview_ask_ai_subtitle">Answers with cited sources</string>
+    <string name="preview_stamps_heading">Heritage stamps · 0/%1$d</string>
     <string name="preview_directions">Directions</string>
     <string name="preview_reopen_directions">Open directions again</string>
     <string name="preview_open_visit">Open site page</string>
@@ -92,9 +94,12 @@
     <string name="arrival_active_visit_title">You have another visit in progress</string>
     <string name="arrival_active_visit_body">End that visit before unlocking %1$s.</string>
     <string name="action_ok">Got it</string>
+    <string name="unlocked_eyebrow">Unlocked!</string>
     <string name="unlocked_title_format">%1$s unlocked</string>
     <string name="unlocked_new_stamp">New heritage stamp</string>
     <string name="unlocked_landmarks_format">%1$d landmarks with stamps to collect</string>
+    <string name="unlocked_body_with_landmarks">You received your first heritage stamp. %1$d landmark stamps are waiting to be collected.</string>
+    <string name="unlocked_body_default">You have unlocked this heritage site and are ready to explore on site.</string>
     <string name="unlocked_privacy_banner">Your exact location was deleted after the check</string>
     <string name="unlocked_explore">Explore this site</string>
     <string name="unlocked_later">Later</string>

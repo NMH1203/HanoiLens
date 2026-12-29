@@ -64,6 +64,9 @@
     <string name="list_load_more_error">Không tải thêm được.</string>
 
     <string name="preview_ask_ai">Hỏi AI về di sản này</string>
+    <string name="preview_ask_ai_subtitle">Trả lời có trích dẫn nguồn</string>
+    <string name="preview_stamps_heading">Tem của di sản · 0/%1$d</string>
+    <string name="heritage_tag">Di tích</string>
     <string name="preview_directions">Chỉ đường</string>
     <string name="preview_reopen_directions">Mở lại chỉ đường</string>
     <string name="preview_open_visit">Mở trang di sản</string>
@@ -107,9 +110,12 @@
     <string name="arrival_active_visit_title">Bạn đang có một chuyến đi khác</string>
     <string name="arrival_active_visit_body">Kết thúc chuyến đó trước khi mở khóa %1$s.</string>
     <string name="action_ok">Đã hiểu</string>
+    <string name="unlocked_eyebrow">Đã mở khóa!</string>
     <string name="unlocked_title_format">Đã mở khóa %1$s</string>
     <string name="unlocked_new_stamp">Tem di sản mới</string>
     <string name="unlocked_landmarks_format">%1$d công trình có thể sưu tầm tem</string>
+    <string name="unlocked_body_with_landmarks">Bạn nhận tem di sản đầu tiên. Còn %1$d tem công trình đang chờ bạn sưu tầm.</string>
+    <string name="unlocked_body_default">Bạn đã mở khóa di sản này và sẵn sàng khám phá tại chỗ.</string>
     <string name="unlocked_privacy_banner">Vị trí chính xác đã bị xóa sau khi kiểm tra</string>
     <string name="unlocked_explore">Khám phá di sản</string>
     <string name="unlocked_later">Để sau</string>

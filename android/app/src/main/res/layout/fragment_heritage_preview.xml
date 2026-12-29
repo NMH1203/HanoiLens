@@ -3,6 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/surface"
     android:orientation="vertical">
 
     <include
@@ -36,7 +37,7 @@
                 <ImageView
                     android:id="@+id/iv_preview_hero"
                     android:layout_width="match_parent"
-                    android:layout_height="220dp"
+                    android:layout_height="240dp"
                     android:background="@color/surface_container_highest"
                     android:contentDescription="@null"
                     android:scaleType="centerCrop" />
@@ -49,20 +50,46 @@
                     android:paddingTop="@dimen/space_5"
                     android:paddingEnd="@dimen/screen_margin">
 
+                    <!-- Figma v3 P10 (2111:124): Category badge + meta row ABOVE the Display title -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:id="@+id/tv_preview_category"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_category_badge"
+                            android:paddingStart="@dimen/space_3"
+                            android:paddingTop="@dimen/space_1"
+                            android:paddingEnd="@dimen/space_3"
+                            android:paddingBottom="@dimen/space_1"
+                            android:text="@string/heritage_tag"
+                            android:textColor="@color/on_scrim"
+                            android:textSize="11sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tv_preview_meta"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="@dimen/space_3"
+                            android:layout_weight="1"
+                            android:ellipsize="end"
+                            android:maxLines="1"
+                            android:textAppearance="?attr/textAppearanceLabelMedium"
+                            android:textColor="@color/on_surface_variant" />
+                    </LinearLayout>
+
                     <TextView
                         android:id="@+id/tv_preview_name"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
                         android:textAppearance="?attr/textAppearanceDisplayMedium"
                         android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:id="@+id/tv_preview_meta"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_3"
-                        android:textAppearance="?attr/textAppearanceLabelMedium"
-                        android:textColor="@color/on_surface_variant" />
 
                     <TextView
                         android:id="@+id/tv_preview_facts"
@@ -76,18 +103,114 @@
                         android:id="@+id/tv_preview_summary"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_5"
+                        android:layout_marginTop="@dimen/space_4"
                         android:textAppearance="?attr/textAppearanceBodyLarge"
                         android:textColor="@color/on_surface" />
 
-                    <!-- "Hỏi AI về di sản này" is always visible (UI_DESIGN P10). -->
-                    <com.google.android.material.button.MaterialButton
+                    <!-- Figma v3 P10: Ask AI rounded card on info_container with icon, subtitle & chevron -->
+                    <com.google.android.material.card.MaterialCardView
                         android:id="@+id/btn_preview_ask_ai"
-                        style="@style/Widget.HanoiLens.Button.Tonal"
+                        style="@style/Widget.HanoiLens.Card"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:layout_marginTop="@dimen/space_5"
-                        android:text="@string/preview_ask_ai" />
+                        android:clickable="true"
+                        android:focusable="true"
+                        app:cardBackgroundColor="@color/info_container"
+                        app:cardCornerRadius="@dimen/radius_lg">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:gravity="center_vertical"
+                            android:orientation="horizontal"
+                            android:paddingStart="@dimen/space_5"
+                            android:paddingTop="@dimen/space_4"
+                            android:paddingEnd="@dimen/space_4"
+                            android:paddingBottom="@dimen/space_4">
+
+                            <ImageView
+                                android:layout_width="24dp"
+                                android:layout_height="24dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chat_bubble"
+                                app:tint="@color/on_info_container" />
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_marginStart="@dimen/space_4"
+                                android:layout_weight="1"
+                                android:orientation="vertical">
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/preview_ask_ai"
+                                    android:textAppearance="?attr/textAppearanceTitleSmall"
+                                    android:textColor="@color/on_info_container" />
+
+                                <TextView
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginTop="@dimen/space_1"
+                                    android:text="@string/preview_ask_ai_subtitle"
+                                    android:textAppearance="?attr/textAppearanceBodySmall"
+                                    android:textColor="@color/on_info_container" />
+                            </LinearLayout>
+
+                            <ImageView
+                                android:layout_width="20dp"
+                                android:layout_height="20dp"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_chevron_right"
+                                app:tint="@color/on_info_container" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <!-- Figma v3 P10: Stamp preview strip right below Ask AI -->
+                    <LinearLayout
+                        android:id="@+id/layout_preview_stamps"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_6"
+                        android:orientation="vertical"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tv_preview_stamps_heading"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:textAppearance="?attr/textAppearanceHeadlineSmall"
+                            android:textColor="@color/on_surface" />
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="@dimen/space_3"
+                            android:orientation="horizontal">
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="68dp"
+                                android:layout_marginEnd="@dimen/space_3"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_stamp_slot_dashed" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="68dp"
+                                android:layout_marginEnd="@dimen/space_3"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_stamp_slot_dashed" />
+
+                            <View
+                                android:layout_width="0dp"
+                                android:layout_height="68dp"
+                                android:layout_weight="1"
+                                android:background="@drawable/bg_stamp_slot_dashed" />
+                        </LinearLayout>
+                    </LinearLayout>
 
                     <TextView
                         android:id="@+id/tv_preview_history_heading"
@@ -231,35 +354,33 @@
         </LinearLayout>
     </FrameLayout>
 
-    <!-- Bottom action bar (UI_DESIGN "Action bar": surface-container-low, top border outline-variant). -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/outline_variant" />
-
+    <!-- Bottom action bar (Figma v3 P10): prominent primary pill CTA with walking icon -->
     <LinearLayout
         android:id="@+id/bar_preview_actions"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/surface_container_low"
+        android:background="@color/surface"
         android:orientation="horizontal"
-        android:paddingStart="@dimen/space_5"
+        android:paddingStart="@dimen/screen_margin"
         android:paddingTop="@dimen/space_4"
-        android:paddingEnd="@dimen/space_5"
+        android:paddingEnd="@dimen/screen_margin"
         android:paddingBottom="@dimen/space_4">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_preview_directions"
-            style="@style/Widget.HanoiLens.Button"
+            style="@style/Widget.HanoiLens.Button.Large"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:enabled="false"
-            android:text="@string/preview_directions" />
+            android:text="@string/preview_directions"
+            app:icon="@drawable/ic_directions_walk"
+            app:iconGravity="textStart"
+            app:iconPadding="@dimen/space_3" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_preview_finish_visit"
-            style="@style/Widget.Material3.Button.OutlinedButton"
+            style="@style/Widget.HanoiLens.Button.Outlined"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_marginStart="@dimen/space_3"

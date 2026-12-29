@@ -213,6 +213,9 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
 
     private void bindLandmarks(@Nullable List<LandmarkDto> landmarks) {
         landmarkAdapter.submitList(landmarks);
+        int totalStamps = (landmarks == null ? 0 : landmarks.size()) + 1;
+        getBinding().tvPreviewStampsHeading.setText(getString(R.string.preview_stamps_heading, totalStamps));
+        getBinding().layoutPreviewStamps.setVisibility(landmarks != null ? View.VISIBLE : View.GONE);
         renderLandmarksState();
     }
 
