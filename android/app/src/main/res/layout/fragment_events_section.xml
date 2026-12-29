@@ -24,14 +24,16 @@
             android:layout_width="wrap_content"
             android:layout_height="@dimen/touch_min"
             android:gravity="center"
+            android:paddingStart="@dimen/space_3"
             android:text="@string/evt_see_all"
-            android:textColor="@color/secondary" />
+            android:textAppearance="?attr/textAppearanceLabelLarge"
+            android:textColor="@color/primary" />
     </LinearLayout>
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/rv_events_section"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:clipToPadding="false"
+        android:nestedScrollingEnabled="false"
         android:paddingTop="@dimen/space_3" />
 </LinearLayout>

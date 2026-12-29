@@ -9,6 +9,7 @@
     <string name="evt_empty">No events in the next 30 days.</string>
     <string name="evt_section_title">Upcoming events</string>
     <string name="evt_see_all">See all</string>
+    <string name="evt_month_short">M%1$d</string>
     <string name="evt_phase_scheduled">Upcoming</string>
     <string name="evt_phase_ongoing">Happening now</string>
     <string name="evt_phase_ended">Ended</string>
