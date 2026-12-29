@@ -3,58 +3,90 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginStart="@dimen/space_2"
-    android:layout_marginTop="@dimen/space_2"
-    android:layout_marginEnd="@dimen/space_2"
-    android:layout_marginBottom="@dimen/space_2"
+    android:layout_marginBottom="@dimen/space_4"
     android:clickable="true"
     android:focusable="true"
-    app:cardBackgroundColor="@color/surface_container_low"
+    app:cardBackgroundColor="@color/surface_container_lowest"
     app:cardCornerRadius="@dimen/radius_lg"
-    app:cardElevation="0dp">
+    app:cardElevation="0dp"
+    app:strokeColor="@color/outline_variant"
+    app:strokeWidth="1dp">
 
+    <!-- Figma v3 Event card (2111:115): left 56x64 date badge + right status pill, title, venue/time -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
+        android:gravity="top"
+        android:orientation="horizontal"
         android:padding="@dimen/space_4">
 
-        <TextView
-            android:id="@+id/tv_event_phase"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:background="@drawable/bg_event_chip"
-            android:paddingStart="@dimen/space_3"
-            android:paddingTop="@dimen/space_1"
-            android:paddingEnd="@dimen/space_3"
-            android:paddingBottom="@dimen/space_1"
-            android:textColor="@color/on_surface"
-            android:textSize="12sp" />
+        <LinearLayout
+            android:id="@+id/layout_event_date"
+            android:layout_width="56dp"
+            android:layout_height="64dp"
+            android:background="@drawable/bg_event_date_box"
+            android:gravity="center"
+            android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/tv_event_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_3"
-            android:maxLines="2"
-            android:ellipsize="end"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
-            android:textColor="@color/on_surface" />
+            <TextView
+                android:id="@+id/tv_event_day"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:textColor="@color/event"
+                android:textSize="20sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:id="@+id/tv_event_when"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_2"
-            android:textColor="@color/secondary" />
+            <TextView
+                android:id="@+id/tv_event_month"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:includeFontPadding="false"
+                android:textColor="@color/event"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
-        <TextView
-            android:id="@+id/tv_event_venue"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_1"
-            android:maxLines="1"
-            android:ellipsize="end"
-            android:textColor="@color/on_surface_variant" />
+            android:layout_marginStart="@dimen/space_4"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tv_event_phase"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_event_chip"
+                android:paddingStart="@dimen/space_3"
+                android:paddingTop="@dimen/space_1"
+                android:paddingEnd="@dimen/space_3"
+                android:paddingBottom="@dimen/space_1"
+                android:textColor="@color/event"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tv_event_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:ellipsize="end"
+                android:maxLines="2"
+                android:textAppearance="?attr/textAppearanceTitleSmall"
+                android:textColor="@color/on_surface" />
+
+            <TextView
+                android:id="@+id/tv_event_venue"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="@color/on_surface_variant" />
+        </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

@@ -18,7 +18,7 @@ import vn.edu.usth.hanoilens.databinding.FragmentExploreHomeBinding;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.viewmodel.ExploreViewModel;
 
-/** P06 Explore Hanoi (home): search entry, featured heritages, "Xem tất cả". */
+/** P06 Explore Hanoi (home): top bar, search, resume card, filter chips, heritage list, upcoming events. */
 public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding> {
 
     /** Home shows a short featured list; the full catalogue is the heritage list (P08). */
@@ -27,6 +27,7 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
     private ExploreViewModel viewModel;
     private DestinationAdapter adapter;
     private boolean hasCachedItems = false;
+    private boolean updatingFilterChip = false;
 
     @Override
     protected FragmentExploreHomeBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -42,18 +43,20 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
         getBinding().rvExploreDestinations.setLayoutManager(new LinearLayoutManager(requireContext()));
         getBinding().rvExploreDestinations.setAdapter(adapter);
 
+        getBinding().btnExploreAccount.setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.nav_profile));
         getBinding().cardExploreSearch.setOnClickListener(v ->
                 NavHostFragment.findNavController(this).navigate(R.id.action_explore_to_search));
         getBinding().btnExploreViewAll.setOnClickListener(v ->
                 NavHostFragment.findNavController(this).navigate(R.id.action_explore_to_heritage_list));
         getBinding().btnExploreRetry.setOnClickListener(v -> viewModel.refreshDestinations());
 
-        // "Tiếp tục chuyến đi" -> P18. HeritageExploreFragment resumes a PAUSED visit by itself, so no argument is needed.
+        // "Tiếp tục chuyến đi" -> P18. HeritageExploreFragment resumes a PAUSED visit by itself.
         getBinding().cardExploreResume.setOnClickListener(v ->
                 NavHostFragment.findNavController(this).navigate(R.id.nav_heritage_explore));
 
+        setupFilterChips();
         TrackingBannerController.bind(this, getBinding().includeExploreTracking, null);
-
         setupObservers();
 
         // Trigger initial refresh from network to populate local Room cache
@@ -65,6 +68,32 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
         super.onResume();
         // Coming back from P18 (pause / finish) must update the card, so ask again every time the home is shown.
         viewModel.refreshOpenVisit();
+    }
+
+    private void setupFilterChips() {
+        getBinding().chipsExploreFilter.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            if (updatingFilterChip || checkedIds.isEmpty()) {
+                return;
+            }
+            int checkedId = checkedIds.get(0);
+            if (checkedId == R.id.chip_explore_nearby) {
+                // Reset to "Tất cả" before opening Map so returning to Home shows the full feed cleanly.
+                updatingFilterChip = true;
+                group.check(R.id.chip_explore_all);
+                updatingFilterChip = false;
+                applySectionFilter(R.id.chip_explore_all);
+                NavHostFragment.findNavController(this).navigate(R.id.nav_map);
+                return;
+            }
+            applySectionFilter(checkedId);
+        });
+    }
+
+    private void applySectionFilter(int checkedChipId) {
+        boolean showHeritage = checkedChipId == R.id.chip_explore_all || checkedChipId == R.id.chip_explore_heritage;
+        boolean showEvents = checkedChipId == R.id.chip_explore_all || checkedChipId == R.id.chip_explore_events;
+        getBinding().layoutExploreHeritageSection.setVisibility(showHeritage ? View.VISIBLE : View.GONE);
+        getBinding().containerEventsSection.setVisibility(showEvents ? View.VISIBLE : View.GONE);
     }
 
     private void openPreview(@NonNull DestinationEntity destination) {
