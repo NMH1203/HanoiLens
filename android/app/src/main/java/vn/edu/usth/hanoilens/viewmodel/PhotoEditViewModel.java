@@ -383,12 +383,14 @@ public class PhotoEditViewModel extends AndroidViewModel {
         }
         EditState state = current();
         PhotoEditRequest request = state.toRequest();
+        final String submittedPhotoId = currentPhotoId;
         if (activeIdempotencyKey == null) {
             activeIdempotencyKey = UUID.randomUUID().toString();
         }
+        persistDraft(submittedPhotoId, request, activeIdempotencyKey);
         saveState.setValue(SaveState.SAVING);
         track(repository.submitEditAndPoll(
-                currentPhotoId,
+                submittedPhotoId,
                 request,
                 activeIdempotencyKey,
                 new PhotoMediaRepository.AsyncPollCallback<>() {
@@ -399,7 +401,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
 
                     @Override
                     public void onReady(@NonNull PhotoDto result) {
-                        clearDraft(currentPhotoId);
+                        clearDraft(submittedPhotoId);
                         activeIdempotencyKey = null;
                         savedPhoto.postValue(result);
                         saveState.postValue(SaveState.READY);
@@ -409,10 +411,9 @@ public class PhotoEditViewModel extends AndroidViewModel {
                     public void onError(@NonNull ApiError error) {
                         boolean retryable = error.networkError
                                 || PhotoMediaRepository.CODE_POLL_TIMEOUT.equalsIgnoreCase(error.code);
-                        if (retryable) {
-                            persistDraft(currentPhotoId, request);
-                        } else {
+                        if (!retryable) {
                             activeIdempotencyKey = null;
+                            draftPrefs.edit().remove("key_" + submittedPhotoId).apply();
                         }
                         saveError.postValue(error);
                         saveState.postValue(SaveState.ERROR);
@@ -439,12 +440,13 @@ public class PhotoEditViewModel extends AndroidViewModel {
         canRedo.setValue(!redoStack.isEmpty());
     }
 
-    private void persistDraft(@NonNull String photoId, @NonNull PhotoEditRequest request) {
-        draftPrefs.edit().putString("draft_" + photoId, GSON.toJson(request)).apply();
+    private void persistDraft(@NonNull String photoId, @NonNull PhotoEditRequest request, @NonNull String key) {
+        draftPrefs.edit().putString("draft_" + photoId, GSON.toJson(request))
+                .putString("key_" + photoId, key).apply();
     }
 
     private void clearDraft(@NonNull String photoId) {
-        draftPrefs.edit().remove("draft_" + photoId).apply();
+        draftPrefs.edit().remove("draft_" + photoId).remove("key_" + photoId).apply();
     }
 
     private void restoreDraftIfPresent(@NonNull String photoId) {
@@ -455,6 +457,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
         try {
             PhotoEditRequest restored = GSON.fromJson(raw, PhotoEditRequest.class);
             if (restored != null) {
+                activeIdempotencyKey = draftPrefs.getString("key_" + photoId, null);
                 editState.setValue(EditState.fromRequest(restored));
                 draftRestoredEvent.setValue(true);
             }
