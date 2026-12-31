@@ -1,7 +1,9 @@
 package vn.edu.usth.hanoilens.ui.events;
 
+import android.content.Context;
 import android.content.res.ColorStateList;
 import android.view.LayoutInflater;
+import android.view.View;
 import android.view.ViewGroup;
 import androidx.annotation.NonNull;
 import androidx.core.content.ContextCompat;
@@ -11,7 +13,7 @@ import java.util.List;
 import vn.edu.usth.hanoilens.data.model.EventDto;
 import vn.edu.usth.hanoilens.databinding.ItemEventCardBinding;
 
-/** Event cards (UI_DESIGN "Event card"): title, time, venue and a phase label. */
+/** Event cards (Figma v3 2111:115): date block, phase pill, title, venue and time. */
 class EventAdapter extends RecyclerView.Adapter<EventAdapter.Holder> {
 
     interface OnEventClick {
@@ -19,7 +21,7 @@ class EventAdapter extends RecyclerView.Adapter<EventAdapter.Holder> {
     }
 
     private final OnEventClick listener;
-    private final int fixedWidthPx;            // > 0: a card of this width (horizontal strip); 0: full width
+    private final int fixedWidthPx;            // > 0: fixed-width card; 0: full width
     private final List<EventDto> items = new ArrayList<>();
 
     EventAdapter(OnEventClick listener, int fixedWidthPx) {
@@ -49,12 +51,24 @@ class EventAdapter extends RecyclerView.Adapter<EventAdapter.Holder> {
     public void onBindViewHolder(@NonNull Holder holder, int position) {
         EventDto event = items.get(position);
         ItemEventCardBinding b = holder.binding;
+        Context ctx = b.getRoot().getContext();
+
+        String day = EventFormat.dayOfMonth(event);
+        String month = EventFormat.shortMonth(ctx, event);
+        if (!day.isEmpty() && !month.isEmpty()) {
+            b.tvEventDay.setText(day);
+            b.tvEventMonth.setText(month);
+            b.layoutEventDate.setVisibility(View.VISIBLE);
+        } else {
+            b.layoutEventDate.setVisibility(View.GONE);
+        }
+
         b.tvEventTitle.setText(event.getTitle());
-        b.tvEventWhen.setText(EventFormat.when(event));
-        b.tvEventVenue.setText(EventFormat.venueLine(b.getRoot().getContext(), event));
+        b.tvEventVenue.setText(EventFormat.venueAndTimeLine(ctx, event));
         b.tvEventPhase.setText(EventFormat.phaseLabel(event.getStatus()));
         b.tvEventPhase.setBackgroundTintList(ColorStateList.valueOf(
-                ContextCompat.getColor(b.getRoot().getContext(), EventFormat.phaseColor(event.getStatus()))));
+                ContextCompat.getColor(ctx, EventFormat.phaseColor(event.getStatus()))));
+        b.tvEventPhase.setTextColor(ContextCompat.getColor(ctx, EventFormat.phaseTextColor(event.getStatus())));
         b.getRoot().setOnClickListener(v -> listener.onClick(event));
     }
 

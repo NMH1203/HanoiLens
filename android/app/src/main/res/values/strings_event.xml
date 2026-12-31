@@ -8,8 +8,9 @@
     <string name="evt_retry">Thử lại</string>
     <string name="evt_back">Quay lại</string>
     <string name="evt_empty">Chưa có sự kiện nào trong 30 ngày tới.</string>
-    <string name="evt_section_title">Sự kiện sắp diễn ra</string>
+    <string name="evt_section_title">Sự kiện sắp tới</string>
     <string name="evt_see_all">Xem tất cả</string>
+    <string name="evt_month_short">TH%1$d</string>
 
     <string name="evt_phase_scheduled">Sắp diễn ra</string>
     <string name="evt_phase_ongoing">Đang diễn ra</string>
