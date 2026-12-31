@@ -30,8 +30,16 @@ final class EventViews {
                         place.latitude() == null || place.longitude() == null ? null
                                 : new Position(place.latitude(), place.longitude()));
         // openapi Event.summary is a string, never null: imported events often have no description.
-        String summary = description == null ? "" : description;
-        return new EventView(id, title, summary, venue, destinationId, startsAt, endsAt, TIMEZONE, sourceUrl,
-                extractedAt, phase(startsAt, endsAt, now));
+        String summary = cleanDisplayText(description);
+        return new EventView(id, cleanDisplayText(title), summary, venue, destinationId, startsAt, endsAt, TIMEZONE,
+                sourceUrl, extractedAt, phase(startsAt, endsAt, now));
+    }
+
+    /** Strips stray Markdown bold/italic markers (e.g. **title**) left by external event feeds. */
+    static String cleanDisplayText(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "";
+        }
+        return raw.replace("**", "").replace("__", "").trim();
     }
 }

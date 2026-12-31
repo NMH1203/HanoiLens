@@ -24,6 +24,18 @@ public class CulturalEvent {
 
     private String description;
 
+    @Column(name = "title_vi", length = 240)
+    private String titleVi;
+
+    @Column(name = "description_vi")
+    private String descriptionVi;
+
+    @Column(name = "title_en", length = 240)
+    private String titleEn;
+
+    @Column(name = "description_en")
+    private String descriptionEn;
+
     @Column(name = "starts_at", nullable = false)
     private Instant startsAt;
 
@@ -67,6 +79,30 @@ public class CulturalEvent {
     public UUID getDestinationId() { return destinationId; }
     public String getTitle() { return title; }
     public String getDescription() { return description; }
+    public String getTitleVi() { return titleVi; }
+    public String getDescriptionVi() { return descriptionVi; }
+    public String getTitleEn() { return titleEn; }
+    public String getDescriptionEn() { return descriptionEn; }
+
+    /** Resolves localized title for "en" or "vi", falling back cleanly to the canonical title. */
+    public String titleFor(String lang) {
+        if ("en".equals(lang)) {
+            return hasText(titleEn) ? titleEn : title;
+        }
+        return hasText(titleVi) ? titleVi : title;
+    }
+
+    /** Resolves localized description for "en" or "vi", falling back cleanly to the canonical description. */
+    public String descriptionFor(String lang) {
+        if ("en".equals(lang)) {
+            return hasText(descriptionEn) ? descriptionEn : description;
+        }
+        return hasText(descriptionVi) ? descriptionVi : description;
+    }
+
+    private static boolean hasText(String value) {
+        return value != null && !value.isBlank();
+    }
     public Instant getStartsAt() { return startsAt; }
     public Instant getEndsAt() { return endsAt; }
     public String getVenueName() { return venueName; }

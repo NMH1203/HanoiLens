@@ -22,9 +22,9 @@ class NearbyDestinationsTest extends IntegrationTestBase {
     private static final double LAT = 21.0279;
     private static final double LNG = 105.8523;
 
+    private static final String VAN_MIEU = "0193b6a0-0000-7000-8000-000000000001";
+    private static final String HOANG_THANH = "0193b6a0-0000-7000-8000-000000000002";
     private static final String HO_GUOM = "0193b6a0-0000-7000-8000-000000000003";
-    private static final String HOA_LO = "0193b6a0-0000-7000-8000-000000000007";
-    private static final String O_QUAN_CHUONG = "0193b6a0-0000-7000-8000-000000000008";
 
     @Autowired MockMvc mvc;
     @Autowired ObjectMapper json;
@@ -51,38 +51,38 @@ class NearbyDestinationsTest extends IntegrationTestBase {
 
     @Test
     void returnsSeededDestinationsNearestFirstWithGeofenceDistance() throws Exception {
-        JsonNode page = nearby(LAT, LNG, 1000, 50, null);
+        JsonNode page = nearby(LAT, LNG, 3000, 50, null);
 
         List<String> ids = ids(page);
-        assertThat(ids).containsSubsequence(HO_GUOM, HOA_LO, O_QUAN_CHUONG);
+        assertThat(ids).containsSubsequence(HO_GUOM, HOANG_THANH, VAN_MIEU);
         assertThat(page.at("/data/0/id").asText()).isEqualTo(HO_GUOM);
         assertThat(page.at("/data/0/distanceMeters").asInt()).isZero();         // inside the geofence
 
         List<Integer> distances = new ArrayList<>();
         page.get("data").forEach(d -> distances.add(d.get("distanceMeters").asInt()));
-        assertThat(distances).isSorted().allSatisfy(m -> assertThat(m).isBetween(0, 1000));
+        assertThat(distances).isSorted().allSatisfy(m -> assertThat(m).isBetween(0, 3000));
     }
 
     @Test
     void radiusExcludesFartherDestinations() throws Exception {
-        // Hỏa Lò is ~560 m beyond its geofence edge, Ô Quan Chưởng ~960 m: a 300 m radius keeps only Hồ Gươm.
+        // Hoàng thành and Văn Miếu are >1 km away: a 300 m radius keeps only Hồ Gươm.
         List<String> ids = ids(nearby(LAT, LNG, 300, 50, null));
-        assertThat(ids).contains(HO_GUOM).doesNotContain(HOA_LO, O_QUAN_CHUONG);
+        assertThat(ids).contains(HO_GUOM).doesNotContain(HOANG_THANH, VAN_MIEU);
     }
 
     @Test
     void distanceIsMeasuredToTheGeofenceEdgeNotTheCentre() throws Exception {
-        // Ô Quan Chưởng: 50 m circle. From 200 m north of its centre the distance must be ~150 m.
-        double north = 21.037000 + 200 / 111_320.0;
-        JsonNode page = nearby(north, 105.852950, 500, 50, null);
+        // Văn Miếu: 250 m circle centered at (21.028511, 105.835536). 400 m north is ~150 m from the edge.
+        double north = 21.028511 + 400 / 111_320.0;
+        JsonNode page = nearby(north, 105.835536, 500, 50, null);
         JsonNode row = null;
         for (JsonNode d : page.get("data")) {
-            if (d.get("id").asText().equals(O_QUAN_CHUONG)) {
+            if (d.get("id").asText().equals(VAN_MIEU)) {
                 row = d;
             }
         }
         assertThat(row).isNotNull();
-        assertThat(row.get("distanceMeters").asInt()).isBetween(145, 155);
+        assertThat(row.get("distanceMeters").asInt()).isBetween(140, 160);
     }
 
     @Test
@@ -118,13 +118,13 @@ class NearbyDestinationsTest extends IntegrationTestBase {
 
     @Test
     void pagesWithACursorWithoutGapsOrDuplicates() throws Exception {
-        List<String> all = ids(nearby(LAT, LNG, 1000, 50, null));
+        List<String> all = ids(nearby(LAT, LNG, 3000, 50, null));
         assertThat(all.size()).isGreaterThanOrEqualTo(3);
 
         List<String> paged = new ArrayList<>();
         String cursor = null;
         do {
-            JsonNode page = nearby(LAT, LNG, 1000, 1, cursor);
+            JsonNode page = nearby(LAT, LNG, 3000, 1, cursor);
             paged.addAll(ids(page));
             JsonNode next = page.at("/pagination/nextCursor");
             cursor = next.isMissingNode() || next.isNull() ? null : next.asText();

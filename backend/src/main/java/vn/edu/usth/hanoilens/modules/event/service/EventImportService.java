@@ -58,7 +58,25 @@ public class EventImportService {
 
     static final Set<String> PARSER_TYPES = Set.of("JSON_LD", "RSS", "CSS_SELECTOR");
     private static final Set<String> CONFIG_KEYS = Set.of("defaultVenueName", "startElement", "endElement",
-            "venueElement", "linkElement");
+            "venueElement", "linkElement", "tourismFilter");
+    private static final List<String> TOURISM_INCLUDE = List.of(
+            "du lịch", "du lich", "di sản", "di san", "văn hóa", "van hoa", "lễ hội", "le hoi",
+            "triển lãm", "trien lam", "bảo tàng", "bao tang", "nghệ thuật", "nghe thuat",
+            "ẩm thực", "am thuc", "âm nhạc", "am nhac", "ca trù", "chèo", "tuồng", "múa rối",
+            "thư pháp", "thu phap", "phố cổ", "pho co", "hồ gươm", "ho guom", "văn miếu", "van mieu",
+            "hoàng thành", "hoang thanh", "đình", "chùa", "đền", "thủ công", "làng nghề", "tour",
+            "heritage", "cultural", "culture", "museum", "exhibition", "festival", "gallery",
+            "concert", "music", "folk", "craft", "artisan", "culinary", "food", "supper", "dining",
+            "walking", "sightseeing", "travel", "temple", "pagoda", "citadel", "old quarter",
+            "opera", "theatre", "theater", "art", "photography", "language exchange",
+            "vietnamese class", "coffee", "workshop");
+    private static final List<String> TOURISM_EXCLUDE = List.of(
+            "virtual", "webinar", "livestream", "online", "zoom", "adhd", "diabetes",
+            "cardiometabolic", "careers in tech", "cash flow", "businessmen", "eb-5",
+            "freelancing", "makaton", "tudor england", "gerald gardner", "wicca",
+            "triangle shirtwaist", "seat in the classroom", "management, engineering",
+            "sustainable development, climate change", "singles party", "boardgame",
+            "game nites", "kuala lumpur", "venue: tbd");
     private static final Pattern ELEMENT_NAME = Pattern.compile("^[A-Za-z0-9_-]{1,60}$");
     private static final int MAX_ERRORS = 50;
     private static final int MAX_TITLE = 240;
@@ -290,8 +308,29 @@ public class EventImportService {
                 : source.config().get("defaultVenueName") instanceof String s ? s : source.name();
         venue = truncate(venue, MAX_VENUE);
         String description = e.description() == null ? null : truncate(e.description(), MAX_DESCRIPTION);
+        if ("true".equalsIgnoreCase(String.valueOf(source.config().get("tourismFilter")))
+                && !isTourismEvent(title, description, venue)) {
+            errors.add(new ValidationError(at + ".title", "Event is not a tourism or cultural activity."));
+            return null;
+        }
         return new Candidate(title, description, e.startsAt(), e.endsAt(), venue, url,
                 fingerprint(title, e.startsAt(), venue));
+    }
+
+    /** Deterministic keyword filter keeping tourism/cultural/heritage activities and dropping unrelated webinars. */
+    public static boolean isTourismEvent(String title, String description, String venue) {
+        String hay = normalise(title) + " " + normalise(description) + " " + normalise(venue);
+        for (String blocked : TOURISM_EXCLUDE) {
+            if (hay.contains(blocked)) {
+                return false;
+            }
+        }
+        for (String allowed : TOURISM_INCLUDE) {
+            if (hay.contains(allowed)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** Lower-case hex SHA-256 of the normalised title, start instant and venue (cultural_events.fingerprint). */

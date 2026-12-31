@@ -29,10 +29,10 @@ public final class VisitDtos {
     public record DestinationBrief(UUID id, String name) {
     }
 
-    /** The {@code Visit} schema of openapi.yaml (landmarkCount / photoCount arrive with the media and destination counts). */
+    /** The {@code Visit} schema of openapi.yaml (includes READY photoCount for Travel Journal summaries). */
     public record VisitView(UUID id, DestinationBrief destination, String status, Instant startedAt, Instant pausedAt,
-            Instant endedAt, int unlockedLandmarkCount, LocationPrecision locationPrecision, Instant createdAt,
-            Instant updatedAt) {
+            Instant endedAt, int unlockedLandmarkCount, int photoCount, LocationPrecision locationPrecision,
+            Instant createdAt, Instant updatedAt) {
     }
 
     public record VisitedLandmark(UUID landmarkId, UUID recognitionId, Instant unlockedAt) {
@@ -40,8 +40,8 @@ public final class VisitDtos {
 
     /** The {@code VisitDetail} schema is the Visit fields plus {@code landmarks}, flat (openapi allOf). */
     public record VisitDetail(UUID id, DestinationBrief destination, String status, Instant startedAt,
-            Instant pausedAt, Instant endedAt, int unlockedLandmarkCount, LocationPrecision locationPrecision,
-            Instant createdAt, Instant updatedAt, List<VisitedLandmark> landmarks) {
+            Instant pausedAt, Instant endedAt, int unlockedLandmarkCount, int photoCount,
+            LocationPrecision locationPrecision, Instant createdAt, Instant updatedAt, List<VisitedLandmark> landmarks) {
     }
 
     public record EndedVisit(UUID id, String status, Instant endedAt) {
@@ -68,13 +68,13 @@ public final class VisitDtos {
 
     /** openapi StartVisitEnvelope data: the Visit fields plus the heritage stamp collected by this visit (or null). */
     public record StartVisitResponse(UUID id, DestinationBrief destination, String status, Instant startedAt,
-            Instant pausedAt, Instant endedAt, int unlockedLandmarkCount, LocationPrecision locationPrecision,
-            Instant createdAt, Instant updatedAt, StampRef stampCollected) {
+            Instant pausedAt, Instant endedAt, int unlockedLandmarkCount, int photoCount,
+            LocationPrecision locationPrecision, Instant createdAt, Instant updatedAt, StampRef stampCollected) {
 
         public static StartVisitResponse of(VisitView v, StampRef stampCollected) {
             return new StartVisitResponse(v.id(), v.destination(), v.status(), v.startedAt(), v.pausedAt(),
-                    v.endedAt(), v.unlockedLandmarkCount(), v.locationPrecision(), v.createdAt(), v.updatedAt(),
-                    stampCollected);
+                    v.endedAt(), v.unlockedLandmarkCount(), v.photoCount(), v.locationPrecision(), v.createdAt(),
+                    v.updatedAt(), stampCollected);
         }
     }
 

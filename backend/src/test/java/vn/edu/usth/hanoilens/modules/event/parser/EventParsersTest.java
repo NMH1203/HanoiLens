@@ -60,6 +60,41 @@ class EventParsersTest {
     }
 
     @Test
+    void schemaOrgItemListEventsAreExtracted() {
+        String itemList = """
+                <script type="application/ld+json">
+                {"@context":"https://schema.org","@type":"ItemList","itemListElement":[
+                  {"@type":"ListItem","position":1,"item":{"@type":"Event","name":"Hanoi Art Night",
+                   "startDate":"2031-03-10","endDate":"2031-03-10","url":"https://events.example.org/hanoi/1",
+                   "location":{"@type":"Place","name":"Hanoi Old Quarter"}}}
+                ]}
+                </script>
+                """;
+        List<ParsedEvent> events = jsonLd.parse(itemList, Map.of(), 50);
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).title()).isEqualTo("Hanoi Art Night");
+        assertThat(events.get(0).venueName()).isEqualTo("Hanoi Old Quarter");
+    }
+
+    @Test
+    void blankEndDateFallsBackToStartAndTourismFilterSkipsOnlineEvents() {
+        String raw = """
+                [
+                  {"@type":"Event","name":"Hanoi Cultural Night","startDate":"2031-01-02T11:00:00.000Z","endDate":"",
+                   "eventAttendanceMode":"https://schema.org/OfflineEventAttendanceMode",
+                   "location":{"@type":"Place","name":"Hanoi Exploring Coffee"}},
+                  {"@type":"Event","name":"Online Conversation Club","startDate":"2031-01-02T11:00:00.000Z","endDate":"",
+                   "eventAttendanceMode":"https://schema.org/OnlineEventAttendanceMode",
+                   "location":{"@type":"VirtualLocation"}}
+                ]
+                """;
+        List<ParsedEvent> events = jsonLd.parse(raw, Map.of("tourismFilter", "true"), 50);
+        assertThat(events).hasSize(1);
+        assertThat(events.get(0).title()).isEqualTo("Hanoi Cultural Night");
+        assertThat(events.get(0).endsAt()).isEqualTo(Instant.parse("2031-01-02T11:00:00Z"));
+    }
+
+    @Test
     void malformedJsonLdIsAParseError() {
         assertThatThrownBy(() -> jsonLd.parse("<script type=\"application/ld+json\">{oops</script>", Map.of(), 50))
                 .isInstanceOf(ParseException.class);

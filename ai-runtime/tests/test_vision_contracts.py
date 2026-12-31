@@ -18,7 +18,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import app
-from app.vision.classifier import set_test_score_fn
+from app.vision.classifier import load_landmark_label_map, set_test_score_fn
 
 client = TestClient(app)
 
@@ -139,3 +139,10 @@ def test_vision_classify_upload_multipart_returns_recognized() -> None:
     body = response.json()
     assert body["result"] == "RECOGNIZED"
     assert body["landmarkId"] == CAU_THE_HUC_LANDMARK_ID
+
+
+def test_every_trained_vision_label_maps_to_canonical_db_uuid() -> None:
+    label_map = load_landmark_label_map()
+    assert len(label_map) == 37
+    unmapped = [k for k, v in label_map.items() if not v.get("landmark_id") or not v.get("destination_id")]
+    assert unmapped == []

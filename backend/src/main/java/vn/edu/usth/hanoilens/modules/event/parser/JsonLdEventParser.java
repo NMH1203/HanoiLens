@@ -48,25 +48,41 @@ public class JsonLdEventParser implements EventParser {
         } catch (JsonProcessingException ex) {
             throw new ParseException("Malformed JSON-LD.");
         }
+        boolean skipOnline = config != null && "true".equalsIgnoreCase(String.valueOf(config.get("tourismFilter")));
         List<ParsedEvent> events = new ArrayList<>();
         for (JsonNode root : roots) {
-            collect(root, events, maxItems, 0);
+            collect(root, events, maxItems, 0, skipOnline);
         }
         return events;
     }
 
-    private void collect(JsonNode node, List<ParsedEvent> out, int maxItems, int depth) {
+    private void collect(JsonNode node, List<ParsedEvent> out, int maxItems, int depth, boolean skipOnline) {
         if (node == null || depth > 6 || out.size() >= maxItems) {
             return;
         }
         if (node.isArray()) {
-            node.forEach(child -> collect(child, out, maxItems, depth + 1));
+            node.forEach(child -> collect(child, out, maxItems, depth + 1, skipOnline));
         } else if (node.isObject()) {
-            if (isEvent(node)) {
+            if (isEvent(node) && (!skipOnline || !isOnlineEvent(node))) {
                 out.add(toEvent(node));
             }
-            collect(node.get("@graph"), out, maxItems, depth + 1);
+            collect(node.get("@graph"), out, maxItems, depth + 1, skipOnline);
+            collect(node.get("itemListElement"), out, maxItems, depth + 1, skipOnline);
+            collect(node.get("item"), out, maxItems, depth + 1, skipOnline);
         }
+    }
+
+    private static boolean isOnlineEvent(JsonNode node) {
+        String mode = text(node, "eventAttendanceMode");
+        if (mode != null && mode.contains("OnlineEventAttendanceMode")) {
+            return true;
+        }
+        JsonNode location = node.get("location");
+        if (location != null && location.isObject()) {
+            String locType = text(location, "@type");
+            return "VirtualLocation".equalsIgnoreCase(locType);
+        }
+        return false;
     }
 
     private static boolean isEvent(JsonNode node) {
@@ -89,7 +105,8 @@ public class JsonLdEventParser implements EventParser {
         String startText = text(n, "startDate");
         String endText = text(n, "endDate");
         Instant start = ParseSupport.parseDate(startText, false);
-        Instant end = endText == null ? ParseSupport.parseDate(startText, ParseSupport.isDateOnly(startText))
+        Instant end = (endText == null || endText.isBlank())
+                ? ParseSupport.parseDate(startText, ParseSupport.isDateOnly(startText))
                 : ParseSupport.parseDate(endText, true);
         return new ParsedEvent(ParseSupport.clean(text(n, "name")), ParseSupport.clean(text(n, "description")),
                 start, end, ParseSupport.clean(venue(n.get("location"))), text(n, "url"));

@@ -49,10 +49,10 @@ class DestinationContractTest extends IntegrationTestBase {
     }
 
     @Test
-    void seedHasAtLeastTenDestinations() throws Exception {
+    void seedHasThreeFlagshipDestinations() throws Exception {
         mvc.perform(get("/v1/destinations").param("limit", "50"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(10)));
+                .andExpect(jsonPath("$.data.length()").value(3));
     }
 
     @Test
@@ -66,6 +66,19 @@ class DestinationContractTest extends IntegrationTestBase {
                 .andExpect(status().isOk())
                 .andExpect(MATCHES_SPEC)
                 .andExpect(jsonPath("$.data[?(@.id=='" + VAN_MIEU + "')]").isNotEmpty());
+    }
+
+    @Test
+    void searchSupportsDiacriticInsensitiveVietnameseDistrictAndLandmarkNames() throws Exception {
+        mvc.perform(get("/v1/destinations").param("search", "van mieu"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='" + VAN_MIEU + "')]").isNotEmpty());
+        mvc.perform(get("/v1/destinations").param("search", "khue van cac"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='" + VAN_MIEU + "')]").isNotEmpty());
+        mvc.perform(get("/v1/destinations").param("search", "ba dinh"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.id=='0193b6a0-0000-7000-8000-000000000002')]").isNotEmpty());
     }
 
     @Test
@@ -130,7 +143,7 @@ class DestinationContractTest extends IntegrationTestBase {
         mvc.perform(get("/v1/destinations/" + VAN_MIEU + "/landmarks"))
                 .andExpect(status().isOk())
                 .andExpect(MATCHES_SPEC)
-                .andExpect(jsonPath("$.data.length()").value(11)) // 8 from V9 + 3 from V12
+                .andExpect(jsonPath("$.data.length()").value(12)) // 8 from V9 + 3 from V12 + 1 from V30
                 .andExpect(jsonPath("$.pagination.hasMore").value(false));
     }
 
