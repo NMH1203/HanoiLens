@@ -55,7 +55,6 @@ public class RegisterActivity extends AppCompatActivity {
 
     private void setupInputs() {
         binding.btnBack.setOnClickListener(v -> finish());
-        binding.includeRegisterPrivacy.tvPrivacyBannerText.setText(R.string.auth_privacy_note);
 
         TextWatcher clearOnEdit = new SimpleTextWatcher(() -> {
             binding.tilDisplayName.setError(null);

@@ -1,7 +1,6 @@
 package vn.edu.usth.hanoilens.ui.camera;
 
 import android.graphics.Color;
-import android.graphics.drawable.Drawable;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -26,11 +25,6 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
-import com.bumptech.glide.Glide;
-import com.bumptech.glide.load.DataSource;
-import com.bumptech.glide.load.engine.GlideException;
-import com.bumptech.glide.request.RequestListener;
-import com.bumptech.glide.request.target.Target;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.util.concurrent.ExecutorService;
@@ -38,13 +32,15 @@ import java.util.concurrent.Executors;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.repository.OfflineUploadQueueManager;
 import vn.edu.usth.hanoilens.databinding.FragmentCameraCaptureBinding;
-import vn.edu.usth.hanoilens.ui.ai.LandmarkRecognitionFragment;
+import vn.edu.usth.hanoilens.location.UnlockResult;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper.PermissionKind;
 import vn.edu.usth.hanoilens.ui.explore.HeritageExploreFragment;
+import vn.edu.usth.hanoilens.ui.visit.UnlockedHeritageFragment;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.CaptureState;
+import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.LandmarkUnlockCelebration;
 import vn.edu.usth.hanoilens.viewmodel.VisitViewModel;
 
 /**
@@ -194,20 +190,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         getBinding().btnZoom2x.setOnClickListener(v ->
                 cameraViewModel.selectZoomRatio(CameraCaptureViewModel.ZOOM_TELE));
 
-        getBinding().cardCameraThumbnail.setOnClickListener(v -> {
-            if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())) {
-                cameraViewModel.retryThumbnailLoad();
-            } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
-                cameraViewModel.refreshLatestPhotoStatus();
-            } else {
-                launchRecognitionIfReady();
-            }
-        });
-        getBinding().btnCameraRecognize.setOnClickListener(v -> launchRecognitionIfReady());
         getBinding().tvCameraStatus.setOnClickListener(v -> {
-            if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())) {
-                cameraViewModel.retryThumbnailLoad();
-            } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
+            if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
                 cameraViewModel.refreshLatestPhotoStatus();
             } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.QUEUED_OFFLINE) {
                 cameraViewModel.retryQueuedOfflineUploads();
@@ -220,8 +204,6 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         cameraViewModel.getCaptureState().observe(getViewLifecycleOwner(), this::renderCaptureState);
         cameraViewModel.getProcessingTimedOut().observe(getViewLifecycleOwner(), timedOut ->
                 renderCaptureState(cameraViewModel.getCaptureState().getValue()));
-        cameraViewModel.getThumbnailLoadFailed().observe(getViewLifecycleOwner(), failed ->
-                renderCaptureState(cameraViewModel.getCaptureState().getValue()));
         cameraViewModel.getHasActiveVisit().observe(getViewLifecycleOwner(), hasVisit -> {
             if (getView() == null || !isAdded()) {
                 return;
@@ -230,44 +212,6 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             boolean busy = current == CaptureState.CAPTURING;
             getBinding().btnCameraShutter.setEnabled(!busy && Boolean.TRUE.equals(hasVisit));
             renderOverlayState(current);
-        });
-
-        cameraViewModel.getLatestThumbnailUrl().observe(getViewLifecycleOwner(), thumbnailUrl -> {
-            if (getView() == null) {
-                return;
-            }
-            if (thumbnailUrl == null || thumbnailUrl.isEmpty()) {
-                Glide.with(this).clear(getBinding().ivCameraThumbnail);
-                getBinding().ivCameraThumbnail.setImageDrawable(null);
-                return;
-            }
-            getBinding().cardCameraThumbnail.setVisibility(View.VISIBLE);
-            Glide.with(this)
-                    .load(thumbnailUrl)
-                    .centerCrop()
-                    .listener(new RequestListener<Drawable>() {
-                        @Override
-                        public boolean onLoadFailed(
-                                @Nullable GlideException e,
-                                Object model,
-                                Target<Drawable> target,
-                                boolean isFirstResource) {
-                            cameraViewModel.onThumbnailLoadFailed();
-                            return false;
-                        }
-
-                        @Override
-                        public boolean onResourceReady(
-                                Drawable resource,
-                                Object model,
-                                Target<Drawable> target,
-                                DataSource dataSource,
-                                boolean isFirstResource) {
-                            cameraViewModel.onThumbnailLoaded();
-                            return false;
-                        }
-                    })
-                    .into(getBinding().ivCameraThumbnail);
         });
 
         cameraViewModel.getFlashMode().observe(getViewLifecycleOwner(), mode -> {
@@ -296,6 +240,33 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             }
             renderZoomPills(ratio);
             applyZoomToCamera(ratio);
+        });
+
+        cameraViewModel.getAutoUnlockNavigation().observe(getViewLifecycleOwner(), event -> {
+            if (event == null || getView() == null || !isAdded()) {
+                return;
+            }
+            LandmarkUnlockCelebration celebration = event.getContentIfNotHandled();
+            if (celebration == null) {
+                return;
+            }
+            Fragment parent = getParentFragment();
+            if (parent instanceof HeritageExploreFragment) {
+                new ViewModelProvider(parent).get(VisitViewModel.class).reload();
+            }
+            Bundle args = new Bundle();
+            args.putString(UnlockResult.ARG_DESTINATION_ID,
+                    celebration.destinationId == null ? "" : celebration.destinationId);
+            args.putString(UnlockResult.ARG_DESTINATION_NAME, celebration.destinationName);
+            args.putString(UnlockResult.ARG_STAMP_ARTWORK_URL, celebration.stampArtworkUrl);
+            args.putBoolean(UnlockResult.ARG_NEW_STAMP, celebration.newlyUnlocked);
+            args.putString(UnlockedHeritageFragment.ARG_LANDMARK_ID, celebration.landmarkId);
+            args.putString(UnlockedHeritageFragment.ARG_LANDMARK_NAME, celebration.landmarkName);
+            args.putFloat(UnlockedHeritageFragment.ARG_CONFIDENCE, celebration.confidence);
+            if (celebration.photoUri != null && !celebration.photoUri.isEmpty()) {
+                args.putString(UnlockedHeritageFragment.ARG_PHOTO_URI, celebration.photoUri);
+            }
+            findNavControllerSafely().navigate(R.id.action_global_unlocked, args);
         });
     }
 
@@ -483,47 +454,15 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         boolean busy = safeState == CaptureState.CAPTURING;
         getBinding().btnCameraShutter.setEnabled(!busy && cameraViewModel.hasActiveVisit());
 
-        boolean showProgress = safeState == CaptureState.CAPTURING
-                || safeState == CaptureState.UPLOADING
-                || (safeState == CaptureState.PROCESSING
-                        && !Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue()));
-        getBinding().progressCameraUpload.setVisibility(showProgress ? View.VISIBLE : View.GONE);
-
-        boolean hasPhotoCard = showProgress
-                || safeState == CaptureState.PROCESSING
-                || safeState == CaptureState.READY
-                || cameraViewModel.getLatestThumbnailUrl().getValue() != null;
-        getBinding().cardCameraThumbnail.setVisibility(hasPhotoCard ? View.VISIBLE : View.GONE);
-
-        boolean canRecognize = safeState == CaptureState.READY
-                && cameraViewModel.getLatestPhotoId().getValue() != null;
-        getBinding().btnCameraRecognize.setVisibility(canRecognize ? View.VISIBLE : View.GONE);
-
         TextView statusPill = getBinding().tvCameraStatus;
-        if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())
-                && safeState == CaptureState.READY) {
-            statusPill.setText(R.string.camera_status_thumbnail_failed);
-            statusPill.setVisibility(View.VISIBLE);
-            return;
-        }
         switch (safeState) {
-            case CAPTURING:
-                statusPill.setText(R.string.camera_status_capturing);
-                statusPill.setVisibility(View.VISIBLE);
-                break;
-            case UPLOADING:
-                statusPill.setText(R.string.camera_status_uploading);
-                statusPill.setVisibility(View.VISIBLE);
-                break;
             case PROCESSING:
-                statusPill.setText(Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue())
-                        ? R.string.camera_status_processing_timeout
-                        : R.string.camera_status_processing);
-                statusPill.setVisibility(View.VISIBLE);
-                break;
-            case READY:
-                statusPill.setText(R.string.camera_status_ready);
-                statusPill.setVisibility(View.VISIBLE);
+                if (Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue())) {
+                    statusPill.setText(R.string.camera_status_processing_timeout);
+                    statusPill.setVisibility(View.VISIBLE);
+                } else {
+                    statusPill.setVisibility(View.GONE);
+                }
                 break;
             case QUEUED_OFFLINE:
                 statusPill.setText(R.string.camera_status_queued_offline);
@@ -533,9 +472,13 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 statusPill.setText(resolveErrorMessage(cameraViewModel.getStatusErrorCode().getValue()));
                 statusPill.setVisibility(View.VISIBLE);
                 break;
+            case CAPTURING:
+            case UPLOADING:
+            case READY:
             case NO_ACTIVE_VISIT:
             case IDLE:
             default:
+                // Keep the top camera viewfinder clean during normal capture/save states.
                 statusPill.setVisibility(View.GONE);
                 break;
         }
@@ -611,27 +554,6 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             return R.string.camera_error_capture;
         }
         return R.string.camera_status_failed;
-    }
-
-    private void launchRecognitionIfReady() {
-        String photoId = cameraViewModel.getLatestPhotoId().getValue();
-        if (photoId == null || photoId.trim().isEmpty()) {
-            return;
-        }
-        Bundle args = new Bundle();
-        args.putString(LandmarkRecognitionFragment.ARG_PHOTO_ID, photoId);
-        String thumbnailUrl = cameraViewModel.getLatestThumbnailUrl().getValue();
-        if (thumbnailUrl != null && !thumbnailUrl.isEmpty()) {
-            args.putString(LandmarkRecognitionFragment.ARG_PHOTO_URI, thumbnailUrl);
-        }
-        if (cameraViewModel.getActiveVisitId() != null) {
-            args.putString(LandmarkRecognitionFragment.ARG_VISIT_ID, cameraViewModel.getActiveVisitId());
-        }
-        if (cameraViewModel.getActiveDestinationId() != null) {
-            args.putString(LandmarkRecognitionFragment.ARG_DESTINATION_ID, cameraViewModel.getActiveDestinationId());
-        }
-        args.putString(LandmarkRecognitionFragment.ARG_DESTINATION_NAME, cameraViewModel.getActiveDestinationName());
-        findNavControllerSafely().navigate(R.id.nav_landmark_recognition, args);
     }
 
     private void navigateToExplore() {

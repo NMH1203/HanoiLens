@@ -94,6 +94,11 @@
             app:destination="@id/nav_heritage_explore"
             app:popUpTo="@id/nav_unlocked"
             app:popUpToInclusive="true" />
+        <action
+            android:id="@+id/action_unlocked_to_landmark_info"
+            app:destination="@id/nav_landmark_info"
+            app:popUpTo="@id/nav_unlocked"
+            app:popUpToInclusive="true" />
     </fragment>
 
     <!-- P11 / P25 AI chat (heritage preview scope and focused landmark scope) -->
@@ -171,10 +176,37 @@
         android:name="vn.edu.usth.hanoilens.ui.journal.TravelJournalFragment"
         android:label="@string/nav_album" />
 
+    <!-- P33 Visit detail, P36 Create album, P37 Album detail, P38 Auto album -->
+    <fragment
+        android:id="@+id/nav_visit_detail"
+        android:name="vn.edu.usth.hanoilens.ui.journal.VisitDetailFragment"
+        android:label="@string/journal_visits_heading" />
+
+    <fragment
+        android:id="@+id/nav_create_album"
+        android:name="vn.edu.usth.hanoilens.ui.journal.CreateAlbumFragment"
+        android:label="@string/album_create_title" />
+
+    <fragment
+        android:id="@+id/nav_album_detail"
+        android:name="vn.edu.usth.hanoilens.ui.journal.AlbumDetailFragment"
+        android:label="@string/nav_album" />
+
+    <fragment
+        android:id="@+id/nav_auto_album"
+        android:name="vn.edu.usth.hanoilens.ui.journal.AutoAlbumFragment"
+        android:label="@string/auto_album_title" />
+
     <fragment
         android:id="@+id/nav_profile"
         android:name="vn.edu.usth.hanoilens.ui.auth.ProfileFragment"
         android:label="@string/nav_profile" />
+
+    <!-- P15 Stamp Collection -->
+    <fragment
+        android:id="@+id/nav_stamps"
+        android:name="vn.edu.usth.hanoilens.ui.auth.StampCollectionFragment"
+        android:label="@string/profile_menu_stamps" />
 
     <!-- P42 Privacy Settings -->
     <fragment

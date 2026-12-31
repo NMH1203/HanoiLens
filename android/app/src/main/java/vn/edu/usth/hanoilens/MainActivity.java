@@ -187,19 +187,23 @@ public class MainActivity extends AppCompatActivity {
                 || id == R.id.nav_landmark_recognition || id == R.id.nav_landmark_info) {
             return R.id.nav_explore;
         }
-        if (id == R.id.nav_privacy || id == R.id.nav_settings) {
+        if (id == R.id.nav_stamps || id == R.id.nav_privacy || id == R.id.nav_settings) {
             return R.id.nav_profile;
         }
         return id;
     }
 
-    /** Detail screens (heritage preview, on-site heritage shell, AI chat, landmark recognition/info, unlocked heritage, privacy/settings forms) have their own top/bottom bar instead of the tab pill. */
+    /** Detail screens (heritage preview, on-site heritage shell, AI chat, landmark recognition/info, unlocked heritage, privacy/settings forms, event detail/memory, journal/album detail & creation, camera) have their own top/bottom bar instead of the tab pill. */
     private boolean hidesBottomNav(@NonNull NavDestination destination) {
         int id = destination.getId();
-        return id == R.id.nav_heritage_preview || id == R.id.nav_heritage_explore
+        return id == R.id.nav_search || id == R.id.nav_heritage_preview || id == R.id.nav_heritage_explore
                 || id == R.id.nav_ai_chat || id == R.id.nav_unlocked
-                || id == R.id.nav_privacy || id == R.id.nav_settings
-                || id == R.id.nav_landmark_recognition || id == R.id.nav_landmark_info;
+                || id == R.id.nav_stamps || id == R.id.nav_privacy || id == R.id.nav_settings
+                || id == R.id.nav_landmark_recognition || id == R.id.nav_landmark_info
+                || id == R.id.nav_camera
+                || id == R.id.nav_event_detail || id == R.id.nav_event_memory
+                || id == R.id.nav_visit_detail || id == R.id.nav_create_album
+                || id == R.id.nav_album_detail || id == R.id.nav_auto_album;
     }
 
     private void updateSelectedDestination(@NonNull NavDestination destination) {

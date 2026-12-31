@@ -65,7 +65,6 @@ public class LoginActivity extends AppCompatActivity {
 
     private void setupInputs() {
         binding.btnBack.setOnClickListener(v -> finish());
-        binding.includeLoginPrivacy.tvPrivacyBannerText.setText(R.string.auth_login_privacy_note);
 
         TextWatcher clearOnEdit = new SimpleTextWatcher(() -> {
             binding.tilEmail.setError(null);

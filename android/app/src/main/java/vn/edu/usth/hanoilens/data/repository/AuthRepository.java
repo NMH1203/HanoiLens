@@ -361,6 +361,108 @@ public class AuthRepository {
         return new StampStats(heritages, landmarks, heritages + landmarks);
     }
 
+    public static final class StampEntry {
+        public final String id;
+        @Nullable public final String landmarkId;
+        public final boolean collected;
+        @Nullable public final String artworkUrl;
+
+        public StampEntry(String id, @Nullable String landmarkId, boolean collected, @Nullable String artworkUrl) {
+            this.id = id;
+            this.landmarkId = landmarkId;
+            this.collected = collected;
+            this.artworkUrl = artworkUrl;
+        }
+    }
+
+    public static final class StampGroup {
+        public final String destinationId;
+        public final String destinationName;
+        @Nullable public final StampEntry heritageStamp;
+        public final java.util.List<StampEntry> landmarkStamps;
+
+        public StampGroup(String destinationId, String destinationName, @Nullable StampEntry heritageStamp,
+                          java.util.List<StampEntry> landmarkStamps) {
+            this.destinationId = destinationId;
+            this.destinationName = destinationName;
+            this.heritageStamp = heritageStamp;
+            this.landmarkStamps = landmarkStamps;
+        }
+
+        public int collectedCount() {
+            int count = (heritageStamp != null && heritageStamp.collected) ? 1 : 0;
+            for (StampEntry e : landmarkStamps) {
+                if (e.collected) count++;
+            }
+            return count;
+        }
+
+        public int totalCount() {
+            return (heritageStamp != null ? 1 : 0) + landmarkStamps.size();
+        }
+    }
+
+    public void fetchStampCollection(@NonNull CallbackResult<java.util.List<StampGroup>> callback) {
+        ioExecutor.execute(() -> {
+            try {
+                Response<ApiResponse<JsonArray>> response = authApi.getMyStamps().execute();
+                if (!response.isSuccessful() || response.body() == null || response.body().getData() == null) {
+                    AuthError err = parseError(response);
+                    callbackExecutor.execute(() -> callback.onError(err));
+                    return;
+                }
+                java.util.List<StampGroup> groups = parseStampCollection(response.body().getData());
+                callbackExecutor.execute(() -> callback.onSuccess(groups));
+            } catch (IOException e) {
+                callbackExecutor.execute(() -> callback.onError(AuthError.network()));
+            }
+        });
+    }
+
+    @NonNull
+    public static java.util.List<StampGroup> parseStampCollection(@Nullable JsonArray groups) {
+        java.util.List<StampGroup> out = new java.util.ArrayList<>();
+        if (groups == null) {
+            return out;
+        }
+        for (JsonElement el : groups) {
+            if (el == null || !el.isJsonObject()) continue;
+            JsonObject g = el.getAsJsonObject();
+            String destId = "";
+            String destName = "";
+            if (g.has("destination") && g.get("destination").isJsonObject()) {
+                JsonObject d = g.getAsJsonObject("destination");
+                destId = d.has("id") && !d.get("id").isJsonNull() ? d.get("id").getAsString() : "";
+                destName = d.has("name") && !d.get("name").isJsonNull() ? d.get("name").getAsString() : "";
+            }
+            StampEntry heritage = null;
+            if (g.has("heritageStamp") && g.get("heritageStamp").isJsonObject()) {
+                heritage = parseStampEntry(g.getAsJsonObject("heritageStamp"));
+            }
+            java.util.List<StampEntry> lms = new java.util.ArrayList<>();
+            if (g.has("landmarkStamps") && g.get("landmarkStamps").isJsonArray()) {
+                for (JsonElement lEl : g.getAsJsonArray("landmarkStamps")) {
+                    if (lEl != null && lEl.isJsonObject()) {
+                        lms.add(parseStampEntry(lEl.getAsJsonObject()));
+                    }
+                }
+            }
+            out.add(new StampGroup(destId, destName, heritage, lms));
+        }
+        return out;
+    }
+
+    private static StampEntry parseStampEntry(@NonNull JsonObject obj) {
+        String id = obj.has("id") && !obj.get("id").isJsonNull() ? obj.get("id").getAsString() : "";
+        String landmarkId = obj.has("landmarkId") && !obj.get("landmarkId").isJsonNull()
+                ? obj.get("landmarkId").getAsString() : null;
+        boolean collected = obj.has("collected") && !obj.get("collected").isJsonNull()
+                && obj.get("collected").getAsBoolean();
+        String artworkUrl = obj.has("artworkUrl") && !obj.get("artworkUrl").isJsonNull()
+                ? obj.get("artworkUrl").getAsString() : null;
+        return new StampEntry(id, landmarkId, collected, artworkUrl);
+    }
+
     @NonNull
     private AuthError parseError(@NonNull Response<?> response) {
         int status = response.code();

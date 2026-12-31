@@ -43,8 +43,6 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
         getBinding().rvExploreDestinations.setLayoutManager(new LinearLayoutManager(requireContext()));
         getBinding().rvExploreDestinations.setAdapter(adapter);
 
-        getBinding().btnExploreAccount.setOnClickListener(v ->
-                NavHostFragment.findNavController(this).navigate(R.id.nav_profile));
         getBinding().cardExploreSearch.setOnClickListener(v ->
                 NavHostFragment.findNavController(this).navigate(R.id.action_explore_to_search));
         getBinding().btnExploreViewAll.setOnClickListener(v ->
@@ -77,14 +75,15 @@ public class ExploreHomeFragment extends BaseFragment<FragmentExploreHomeBinding
                 return;
             }
             int checkedId = checkedIds.get(0);
-            if (checkedId == R.id.chip_explore_nearby) {
-                // Reset to "Tất cả" before opening Map so returning to Home shows the full feed cleanly.
+            if (checkedId == R.id.chip_explore_nearby || checkedId == R.id.chip_explore_events) {
+                // Reset to "Tất cả" before opening Map/Events so returning to Home shows the full feed cleanly.
                 updatingFilterChip = true;
                 group.check(R.id.chip_explore_all);
                 updatingFilterChip = false;
                 syncFilterChipIcons();
                 applySectionFilter(R.id.chip_explore_all);
-                NavHostFragment.findNavController(this).navigate(R.id.nav_map);
+                NavHostFragment.findNavController(this).navigate(
+                        checkedId == R.id.chip_explore_nearby ? R.id.nav_map : R.id.nav_events);
                 return;
             }
             syncFilterChipIcons();

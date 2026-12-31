@@ -29,7 +29,7 @@ final class EventFormat {
             return "";
         }
         ZonedDateTime s = start.atZone(HANOI);
-        if (end == null) {
+        if (end == null || end.equals(start)) {
             return DATE_TIME.format(s);
         }
         ZonedDateTime f = end.atZone(HANOI);
@@ -63,7 +63,7 @@ final class EventFormat {
     @ColorRes
     static int phaseColor(String status) {
         if (EventDto.ONGOING.equals(status)) {
-            return R.color.success_container;
+            return R.color.event;
         }
         return EventDto.ENDED.equals(status) ? R.color.surface_container_high : R.color.event_container;
     }
@@ -71,7 +71,7 @@ final class EventFormat {
     @ColorRes
     static int phaseTextColor(String status) {
         if (EventDto.ONGOING.equals(status)) {
-            return R.color.on_success_container;
+            return R.color.on_scrim;
         }
         return EventDto.ENDED.equals(status) ? R.color.on_surface_variant : R.color.event;
     }
@@ -94,7 +94,7 @@ final class EventFormat {
         }
         ZonedDateTime s = start.atZone(HANOI);
         Instant end = e.end();
-        String timeRange = end == null
+        String timeRange = (end == null || end.equals(start))
                 ? TIME.format(s)
                 : TIME.format(s) + "–" + TIME.format(end.atZone(HANOI));
         return venue + " · " + timeRange;

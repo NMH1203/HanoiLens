@@ -18,7 +18,7 @@
         app:layout_constraintTop_toTopOf="parent"
         app:scaleType="fillCenter" />
 
-    <!-- Top info pill matching P21 mockup -->
+    <!-- Top info pill hidden per concise UI request -->
     <LinearLayout
         android:id="@+id/layout_camera_top_pill"
         android:layout_width="wrap_content"
@@ -29,6 +29,7 @@
         android:orientation="horizontal"
         android:paddingHorizontal="14dp"
         android:paddingVertical="8dp"
+        android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
@@ -77,46 +78,6 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
-
-        <!-- Latest uploaded photo thumbnail (with upload/poll spinner) -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_camera_thumbnail"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_marginStart="16dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:visibility="gone"
-            app:cardBackgroundColor="#CC1E1E1E"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="2dp"
-            app:layout_constraintBottom_toBottomOf="@id/layout_camera_zoom_bar"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="@id/layout_camera_zoom_bar"
-            app:strokeColor="#FFFFFF"
-            app:strokeWidth="2dp">
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <ImageView
-                    android:id="@+id/iv_camera_thumbnail"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="@string/camera_thumbnail_cd"
-                    android:scaleType="centerCrop" />
-
-                <ProgressBar
-                    android:id="@+id/progress_camera_upload"
-                    style="?android:attr/progressBarStyleSmall"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_gravity="center"
-                    android:indeterminateTint="#FFFFFF"
-                    android:visibility="gone" />
-            </FrameLayout>
-        </com.google.android.material.card.MaterialCardView>
 
         <!-- Zoom preset pills (0.5x, 1x, 2x) matching P21 mockup -->
         <LinearLayout
@@ -167,40 +128,6 @@
                 android:text="@string/camera_zoom_2x"
                 android:textColor="#FFFFFF"
                 android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
-        <!-- Optional AI recognition shortcut pill once photo is READY -->
-        <LinearLayout
-            android:id="@+id/btn_camera_recognize"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:layout_marginEnd="16dp"
-            android:background="@drawable/bg_camera_pill_dark"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="@id/layout_camera_zoom_bar"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="@id/layout_camera_zoom_bar">
-
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_ai_sparkle"
-                app:tint="#FFFFFF" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="@string/camera_recognize_action"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
                 android:textStyle="bold" />
         </LinearLayout>
 

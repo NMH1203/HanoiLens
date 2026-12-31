@@ -40,10 +40,12 @@
     <string name="heritage_best_time_format">Best time: %1$s</string>
     <string name="heritage_facts_separator"> · </string>
     <string name="heritage_tag">Heritage</string>
-    <string name="search_field_hint">Heritage name</string>
+    <string name="search_field_hint">Heritage, district, or event</string>
+    <string name="search_section_heritage">Heritage sites</string>
+    <string name="search_section_events">Events</string>
     <string name="search_loading">Searching…</string>
-    <string name="search_idle_title">Search heritage sites in Hanoi</string>
-    <string name="search_idle_body">Enter a name or part of a description, e.g. \"Temple of Literature\".</string>
+    <string name="search_idle_title">Search heritage and events in Hanoi</string>
+    <string name="search_idle_body">Enter a heritage site, district, or event, e.g. \"Temple of Literature\", \"Ba Dinh\".</string>
     <string name="search_empty_title">No results for \"%1$s\"</string>
     <string name="search_empty_body">Try another name.</string>
     <string name="search_error_title">Can\'t search right now</string>
@@ -59,7 +61,11 @@
     <string name="list_load_more_error">Couldn\'t load more.</string>
     <string name="preview_ask_ai">Ask AI about this site</string>
     <string name="preview_ask_ai_subtitle">Answers with cited sources</string>
-    <string name="preview_stamps_heading">Heritage stamps · 0/%1$d</string>
+    <string name="preview_stamps_heading">Heritage stamps · %1$d/%2$d</string>
+    <string name="stamps_stat_total_label">stamps</string>
+    <string name="stamps_stat_heritages_label">heritages</string>
+    <string name="stamps_stat_landmarks_label">landmarks</string>
+    <string name="stamps_group_heading">%1$s · %2$d/%3$d</string>
     <string name="preview_directions">Directions</string>
     <string name="preview_reopen_directions">Open directions again</string>
     <string name="preview_open_visit">Open site page</string>
@@ -144,4 +150,5 @@
     <string name="map_filter_heritage">Heritage</string>
     <string name="map_view_detail">View details</string>
     <string name="map_search_empty">No places found</string>
+    <string name="stamps_empty_state">No heritage sites unlocked yet. Visit a Hanoi heritage site to unlock and collect stamps.</string>
 </resources>

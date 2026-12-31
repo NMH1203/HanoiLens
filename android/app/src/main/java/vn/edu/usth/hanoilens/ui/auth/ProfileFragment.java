@@ -56,7 +56,8 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
         getBinding().btnProfileRegister.setOnClickListener(v ->
                 authLauncher.launch(RegisterActivity.newIntent(requireContext(), true)));
 
-        getBinding().cardMenuStamps.setOnClickListener(v -> showStampCollectionSummary());
+        getBinding().cardMenuStamps.setOnClickListener(v ->
+                NavHostFragment.findNavController(this).navigate(R.id.nav_stamps));
         getBinding().cardMenuPrivacy.setOnClickListener(v ->
                 NavHostFragment.findNavController(this).navigate(R.id.nav_privacy));
         getBinding().cardMenuSettings.setOnClickListener(v ->
@@ -185,18 +186,6 @@ public class ProfileFragment extends BaseFragment<FragmentProfileBinding> {
             return parts[0].substring(0, Math.min(2, parts[0].length())).toUpperCase(Locale.ROOT);
         }
         return "HL";
-    }
-
-    private void showStampCollectionSummary() {
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.profile_menu_stamps)
-                .setMessage(getString(
-                        R.string.profile_stamps_dialog_body,
-                        latestStats.getUnlockedHeritages(),
-                        latestStats.getUnlockedLandmarks(),
-                        latestStats.getTotalStamps()))
-                .setPositiveButton(R.string.action_ok, null)
-                .show();
     }
 
     private void showLogoutConfirmation() {

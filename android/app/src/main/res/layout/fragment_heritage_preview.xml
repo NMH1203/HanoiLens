@@ -184,89 +184,19 @@
                             android:textAppearance="?attr/textAppearanceHeadlineSmall"
                             android:textColor="@color/on_surface" />
 
-                        <LinearLayout
+                        <androidx.recyclerview.widget.RecyclerView
+                            android:id="@+id/rv_preview_stamps"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
                             android:layout_marginTop="@dimen/space_3"
-                            android:orientation="horizontal">
-
-                            <View
-                                android:layout_width="0dp"
-                                android:layout_height="68dp"
-                                android:layout_marginEnd="@dimen/space_3"
-                                android:layout_weight="1"
-                                android:background="@drawable/bg_stamp_slot_dashed" />
-
-                            <View
-                                android:layout_width="0dp"
-                                android:layout_height="68dp"
-                                android:layout_marginEnd="@dimen/space_3"
-                                android:layout_weight="1"
-                                android:background="@drawable/bg_stamp_slot_dashed" />
-
-                            <View
-                                android:layout_width="0dp"
-                                android:layout_height="68dp"
-                                android:layout_weight="1"
-                                android:background="@drawable/bg_stamp_slot_dashed" />
-                        </LinearLayout>
+                            android:clipToPadding="false"
+                            android:nestedScrollingEnabled="false" />
                     </LinearLayout>
 
                     <TextView
-                        android:id="@+id/tv_preview_history_heading"
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_7"
-                        android:text="@string/preview_section_history"
-                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:id="@+id/tv_preview_history"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_3"
-                        android:textAppearance="?attr/textAppearanceBodyLarge"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:id="@+id/tv_preview_architecture_heading"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_7"
-                        android:text="@string/preview_section_architecture"
-                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:id="@+id/tv_preview_architecture"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_3"
-                        android:textAppearance="?attr/textAppearanceBodyLarge"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:id="@+id/tv_preview_significance_heading"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_7"
-                        android:text="@string/preview_section_significance"
-                        android:textAppearance="?attr/textAppearanceHeadlineSmall"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:id="@+id/tv_preview_significance"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_3"
-                        android:textAppearance="?attr/textAppearanceBodyLarge"
-                        android:textColor="@color/on_surface" />
-
-                    <TextView
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="@dimen/space_7"
+                        android:layout_marginTop="@dimen/space_6"
                         android:text="@string/preview_section_landmarks"
                         android:textAppearance="?attr/textAppearanceHeadlineSmall"
                         android:textColor="@color/on_surface" />

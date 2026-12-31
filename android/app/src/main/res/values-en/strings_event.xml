@@ -13,6 +13,14 @@
     <string name="evt_phase_scheduled">Upcoming</string>
     <string name="evt_phase_ongoing">Happening now</string>
     <string name="evt_phase_ended">Ended</string>
+    <string name="evt_scheduled_date_short">Starts %1$s</string>
+    <string name="evt_scheduled_when_detail">Starts: %1$s</string>
+    <string name="evt_filter_30_days">Next 30 days</string>
+    <string name="evt_filter_ongoing">Happening now</string>
+    <string name="evt_filter_scheduled">Upcoming</string>
+    <string name="evt_filter_empty">No matching events.</string>
+    <string name="evt_memory_title">Event memory</string>
+    <string name="evt_memory_photos_heading">Your photos</string>
     <string name="evt_venue_unknown">Venue unknown</string>
     <string name="evt_no_description">No description for this event yet.</string>
     <string name="evt_source_unknown">Event source unknown.</string>

@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- P32 Nhật ký · P33 Chi tiết chuyến · P36 Tạo album · P37 Album · P38 Album tự động -->
+    <string name="journal_title">Nhật ký</string>
+    <string name="journal_privacy_banner">Kỷ niệm, không phải lộ trình. Nhật ký chỉ bạn xem được.</string>
+    <string name="journal_auto_albums_heading">Album tự động</string>
+    <string name="journal_my_albums_heading">Album của tôi</string>
+    <string name="journal_create_album">Tạo album</string>
+    <string name="journal_visits_heading">Chuyến khám phá</string>
+    <string name="journal_loading">Đang tải nhật ký…</string>
+    <string name="journal_load_error">Không tải được nhật ký. Vui lòng thử lại.</string>
+    <string name="journal_empty_title">Nhật ký chưa có trang nào</string>
+    <string name="journal_empty_body">Ảnh bạn chụp trong chuyến đi sẽ tự lưu vào đây.</string>
+    <string name="journal_empty_cta">Khám phá Hà Nội</string>
+    <string name="journal_albums_empty">Chưa có album nào. Tạo album từ ảnh các chuyến đi của bạn.</string>
+    <string name="journal_photo_count">%1$d ảnh</string>
+    <string name="journal_album_meta">%1$d ảnh · %2$s</string>
+
+    <string name="journal_status_active">Đang tham quan</string>
+    <string name="journal_status_paused">Tạm dừng</string>
+    <string name="journal_status_ended">Đã kết thúc</string>
+    <string name="journal_status_ready">Sẵn sàng</string>
+    <string name="journal_status_processing">Đang tạo</string>
+    <string name="journal_status_failed">Lỗi</string>
+
+    <!-- P33 Chi tiết chuyến -->
+    <string name="visit_detail_summary">%1$d công trình · %2$d tem</string>
+    <string name="visit_detail_photos_heading">Ảnh · %1$d</string>
+    <string name="visit_detail_photos_empty">Chưa có ảnh nào trong chuyến đi này.</string>
+    <string name="visit_detail_resume">Tiếp tục chuyến đi</string>
+
+    <!-- P36 Tạo album (2 bước: Chọn ảnh + Tải từ máy -> Preview lướt đổi phong cách) -->
+    <string name="album_create_title">Chọn ảnh tạo album</string>
+    <string name="album_preview_title">Xem trước &amp; Chọn kiểu</string>
+    <string name="album_step1_pill">Bước 1 / 2 · Chọn ảnh</string>
+    <string name="album_step2_pill">Bước 2 / 2</string>
+    <string name="album_upload_from_device_short">Tải từ máy</string>
+    <string name="album_upload_tile_label">Tải ảnh\ntừ máy</string>
+    <string name="album_source_device_badge">Từ máy</string>
+    <string name="album_filter_all">Tất cả (%1$d)</string>
+    <string name="album_filter_device">Từ máy (%1$d)</string>
+    <string name="album_create_subtitle">Chọn ảnh từ một hoặc nhiều chuyến (1–50 ảnh)</string>
+    <string name="album_create_title_label">Tên album</string>
+    <string name="album_create_title_hint">Ví dụ: Một sáng ở Văn Miếu</string>
+    <string name="album_default_title">Kỷ niệm Hà Nội</string>
+    <string name="album_create_layout_label">Bố cục album</string>
+    <string name="album_layout_timeline">Trình chiếu Roll</string>
+    <string name="album_layout_heritage">Theo di sản</string>
+    <string name="album_layout_postcard">Bưu thiếp Hà Nội</string>
+    <string name="album_layout_film">Cuộn phim 35mm</string>
+    <string name="album_style_heritage_desc">Ghép ảnh bất đối xứng kèm dấu tem &amp; câu trích dẫn</string>
+    <string name="album_style_postcard_desc">Khung Polaroid giấy ấm kèm dấu bưu điện cổ điển</string>
+    <string name="album_style_film_desc">Dải phim cổ điển đánh số khung hình dọc theo cuộn</string>
+    <string name="album_style_roll_desc">Lướt từng tấm kiểu Story kèm thanh tiến trình &amp; dấu tem</string>
+    <string name="album_swipe_style_hint">‹  Lướt trái / phải để đổi phong cách  ›</string>
+    <string name="album_roll_story_badge">✦  ROLL STORY</string>
+    <string name="album_roll_tap_next">Chạm xem ảnh tiếp</string>
+    <string name="album_polaroid_kicker">BƯU THIẾP HÀ NỘI  ·  %1$s</string>
+    <string name="album_heritage_default_quote">“Lưu giữ từng khoảnh khắc đáng nhớ giữa lòng Hà Nội.”</string>
+    <string name="album_create_precision_label">Độ chính xác vị trí (tối đa Quận)</string>
+    <string name="album_precision_display">Hiển thị vị trí: %1$s</string>
+    <string name="album_precision_change">Đổi ›</string>
+    <string name="album_precision_none">Không hiển thị</string>
+    <string name="album_precision_destination">Tên di sản</string>
+    <string name="album_precision_district">Theo quận</string>
+    <string name="album_create_selection_count">Đã chọn %1$d ảnh</string>
+    <string name="album_source_summary_mixed">%1$d chuyến đi · %2$d ảnh từ máy</string>
+    <string name="album_source_summary_visits">%1$d chuyến đi</string>
+    <string name="album_source_summary_device">%1$d ảnh từ máy</string>
+    <string name="album_next_preview_cta">Tiếp tục · Xem trước &amp; Chọn kiểu</string>
+    <string name="album_repick_photos_cta">Chọn lại ảnh</string>
+    <string name="album_save_export_cta">Lưu &amp; Xuất album</string>
+    <string name="album_create_submit">Tạo album</string>
+    <string name="album_create_no_photos">Bạn cần chụp ảnh trong ít nhất một chuyến đi trước khi tạo album.</string>
+    <string name="album_create_no_photos_hint">Chạm ô “Tải ảnh từ máy” ở trên để thêm ảnh từ thư viện điện thoại.</string>
+    <string name="album_create_need_title">Nhập tên album để tiếp tục.</string>
+    <string name="album_create_need_photos">Chọn ít nhất 1 ảnh cho album.</string>
+    <string name="album_uploading_device_photos">Đang tải ảnh từ máy lên để ghép album…</string>
+    <string name="album_saved_to_gallery">Đã lưu thẻ album vào Thư viện ảnh của máy.</string>
+    <string name="album_save_gallery_error">Chưa lưu được ảnh vào thư viện. Vui lòng thử lại.</string>
+    <string name="journal_album_create_error">Chưa tạo được album. Vui lòng thử lại.</string>
+
+    <!-- P37 Album -->
+    <string name="album_kind_journey">Của tôi</string>
+    <string name="album_kind_destination">Tự động</string>
+    <string name="album_detail_meta">%1$d di sản · %2$d ảnh</string>
+    <string name="album_action_edit">Sửa</string>
+    <string name="album_action_export">Xuất album</string>
+    <string name="album_action_delete">Xóa album</string>
+    <string name="album_rename_title">Đổi tên album</string>
+    <string name="album_rename_save">Lưu</string>
+    <string name="album_delete_title">Xóa album này?</string>
+    <string name="album_delete_body">Ảnh gốc trong Nhật ký vẫn được giữ nguyên.</string>
+    <string name="album_export_title">Chọn định dạng xuất</string>
+    <string name="album_export_zip">Ảnh JPEG (ZIP)</string>
+    <string name="album_export_pdf">Tài liệu in (PDF)</string>
+    <string name="journal_album_load_error">Không tải được album. Vui lòng thử lại.</string>
+    <string name="journal_album_updated">Đã cập nhật album.</string>
+    <string name="journal_album_update_error">Không cập nhật được album.</string>
+    <string name="journal_album_delete_error">Không xóa được album.</string>
+    <string name="journal_album_export_started">Đang tạo bản xuất %1$s…</string>
+    <string name="journal_album_export_error">Chưa xuất được album. Vui lòng thử lại.</string>
+
+    <!-- P38 Album tự động -->
+    <string name="auto_album_title">Album tự động</string>
+    <string name="auto_album_badge">TỰ TẠO · HÀNH TRÌNH</string>
+    <string name="auto_album_desc">Những ảnh nét nhất, không trùng, tự chọn khi bạn kết thúc chuyến.</string>
+    <string name="auto_album_summary_format">%1$d ảnh chọn lọc từ hành trình %2$s.</string>
+    <string name="auto_album_toggle_title">Tự tạo album khi kết thúc hành trình</string>
+    <string name="auto_album_toggle_sub">Bật hoặc tắt trong Quyền riêng tư bất cứ lúc nào.</string>
+    <string name="auto_album_save_as">Lưu thành album</string>
+    <string name="auto_album_open_privacy">Quyền riêng tư</string>
+    <string name="auto_album_empty">Chưa có album tự động nào. Kết thúc một chuyến tham quan để hệ thống tự tổng hợp.</string>
+</resources>

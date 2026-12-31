@@ -1,86 +1,165 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/surface"
     android:orientation="vertical">
 
-    <FrameLayout
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/top_bar_height">
+    <!-- Unified Top app bar (Figma v3 P14 2118:1230) -->
+    <include
+        android:id="@+id/include_memory_top_bar"
+        layout="@layout/view_top_bar_back" />
 
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_memory_back"
-            style="@style/Widget.Material3.Button.TextButton"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent"
-            android:text="@string/evt_back" />
-    </FrameLayout>
-
-    <LinearLayout
+    <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical"
-        android:padding="@dimen/screen_margin">
+        android:fillViewport="true">
 
-        <TextView
-            android:id="@+id/tv_memory_title"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textAppearance="?attr/textAppearanceHeadlineMedium"
-            android:textColor="@color/on_surface" />
+            android:orientation="vertical"
+            android:padding="@dimen/screen_margin">
 
-        <TextView
-            android:id="@+id/tv_memory_when"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_3"
-            android:textColor="@color/secondary" />
+            <!-- Event header card on event_container -->
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.HanoiLens.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                app:cardBackgroundColor="@color/event_container"
+                app:cardCornerRadius="@dimen/radius_lg">
 
-        <TextView
-            android:id="@+id/tv_memory_venue"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_1"
-            android:textColor="@color/on_surface_variant" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/space_5">
 
-        <TextView
-            android:id="@+id/tv_memory_error"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_4"
-            android:textColor="@color/error"
-            android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/tv_memory_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="?attr/textAppearanceTitleLarge"
+                        android:textColor="@color/event" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="@string/evt_memory_empty"
-            android:textColor="@color/on_surface_variant" />
+                    <TextView
+                        android:id="@+id/tv_memory_when"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_2"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="@color/event" />
 
-        <TextView
-            android:id="@+id/tv_memory_ended"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="@string/evt_ended_note"
-            android:textColor="@color/on_surface_variant"
-            android:visibility="gone" />
+                    <TextView
+                        android:id="@+id/tv_memory_venue"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_1"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="@color/event" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_3"
-            android:text="@string/evt_memory_note"
-            android:textColor="@color/on_surface_variant" />
+                    <TextView
+                        android:id="@+id/tv_memory_phase"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:background="@drawable/bg_event_chip"
+                        android:paddingStart="@dimen/space_3"
+                        android:paddingTop="@dimen/space_1"
+                        android:paddingEnd="@dimen/space_3"
+                        android:paddingBottom="@dimen/space_1"
+                        android:textAppearance="?attr/textAppearanceLabelSmall"
+                        android:textColor="@color/on_scrim" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                android:id="@+id/tv_memory_error"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/error"
+                android:visibility="gone" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_6"
+                android:text="@string/evt_memory_photos_heading"
+                android:textAppearance="?attr/textAppearanceTitleLarge"
+                android:textColor="@color/on_surface" />
+
+            <com.google.android.material.card.MaterialCardView
+                style="@style/Widget.HanoiLens.Card.Outlined"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:strokeWidth="1dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:orientation="vertical"
+                    android:padding="@dimen/space_7">
+
+                    <ImageView
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:alpha="0.6"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_photo_camera"
+                        app:tint="@color/on_surface_variant" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:gravity="center"
+                        android:text="@string/evt_memory_empty"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="@color/on_surface_variant" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <TextView
+                android:id="@+id/tv_memory_ended"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4"
+                android:text="@string/evt_ended_note"
+                android:textAppearance="?attr/textAppearanceBodySmall"
+                android:textColor="@color/on_surface_variant"
+                android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/outline_variant" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_container_low"
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingTop="@dimen/space_4"
+        android:paddingEnd="@dimen/screen_margin"
+        android:paddingBottom="@dimen/space_4">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_memory_capture"
+            style="@style/Widget.HanoiLens.Button.Large"
             android:layout_width="match_parent"
-            android:layout_height="@dimen/button_height_l"
-            android:layout_marginTop="@dimen/space_3"
-            android:text="@string/evt_capture" />
-    </LinearLayout>
+            android:layout_height="wrap_content"
+            android:text="@string/evt_capture"
+            app:icon="@drawable/ic_photo_camera"
+            app:iconGravity="textStart"
+            app:iconPadding="@dimen/space_3" />
+    </FrameLayout>
 </LinearLayout>

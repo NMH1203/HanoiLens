@@ -1,5 +1,7 @@
 package vn.edu.usth.hanoilens.ui.explore;
 
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -7,13 +9,18 @@ import android.view.ViewGroup;
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.widget.ImageViewCompat;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.tabs.TabLayout;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.databinding.FragmentHeritageExploreBinding;
+import vn.edu.usth.hanoilens.databinding.ItemBottomNavBinding;
 import vn.edu.usth.hanoilens.ui.ai.HistoricalRagChatFragment;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.camera.CameraCaptureFragment;
@@ -22,9 +29,9 @@ import vn.edu.usth.hanoilens.util.ConsumableEvent;
 import vn.edu.usth.hanoilens.viewmodel.VisitViewModel;
 
 /**
- * P18-P25 shell (template T9): on-site heritage page with its own 5-tab bar (Thông tin · Bản đồ · Camera ·
- * Địa điểm · Hỏi AI) instead of the bottom nav. Owns the {@link VisitViewModel} shared by the tabs and the
- * pause (P26) / finish (P27) confirmations. Back = pause, as in the flow.
+ * P18-P25 shell (template T9): on-site heritage page with its own 5-tab floating pill bar
+ * (Thông tin · Bản đồ · Camera · Địa điểm · Hỏi AI) matching the Home bottom bar style.
+ * Owns the {@link VisitViewModel} shared by the tabs and the pause (P26) / finish (P27) confirmations.
  */
 public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExploreBinding> {
 
@@ -35,7 +42,24 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
     public static final int TAB_LANDMARKS = 3;
     public static final int TAB_AI = 4;
 
+    private static final int[] TAB_TITLES = {
+            R.string.heritage_explore_tab_info,
+            R.string.heritage_explore_tab_map,
+            R.string.heritage_explore_tab_camera,
+            R.string.heritage_explore_tab_landmarks,
+            R.string.heritage_explore_tab_ai
+    };
+
+    private static final int[] TAB_ICONS = {
+            R.drawable.ic_info,
+            R.drawable.ic_nav_map,
+            R.drawable.ic_nav_camera,
+            R.drawable.ic_location_on,
+            R.drawable.ic_ai_sparkle
+    };
+
     private VisitViewModel viewModel;
+    private ItemBottomNavBinding[] navItems;
     private int selectedTab = TAB_MAP;       // a resumed or newly unlocked visit lands on the visit map (flow rule)
 
     @Override
@@ -51,6 +75,16 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
             selectedTab = savedInstanceState.getInt(STATE_TAB, TAB_MAP);
         }
 
+        // Keep the floating pill bar above the system navigation bar, matching MainActivity.
+        ViewCompat.setOnApplyWindowInsetsListener(getBinding().cardHeritageBottomNav, (pill, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            ViewGroup.MarginLayoutParams lp = (ViewGroup.MarginLayoutParams) pill.getLayoutParams();
+            int baseMargin = (int) (16 * getResources().getDisplayMetrics().density);
+            lp.bottomMargin = baseMargin + insets.bottom;
+            pill.setLayoutParams(lp);
+            return windowInsets;
+        });
+
         setupTabs();
         observe();
         requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(),
@@ -60,51 +94,76 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
                         showPauseDialog();
                     }
                 });
-        viewModel.load();
+        // Reload visit state on every view creation so landmarks unlocked via P17/P23/P24 reflect immediately in P18/P19/P20.
+        viewModel.reload();
     }
 
     private void setupTabs() {
-        int[] titles = {R.string.heritage_explore_tab_info, R.string.heritage_explore_tab_map, R.string.heritage_explore_tab_camera,
-                R.string.heritage_explore_tab_landmarks, R.string.heritage_explore_tab_ai};
-        TabLayout tabs = getBinding().tabHeritage;
-        for (int title : titles) {
-            tabs.addTab(tabs.newTab().setText(title));
-        }
-        tabs.addOnTabSelectedListener(new TabLayout.OnTabSelectedListener() {
-            @Override
-            public void onTabSelected(TabLayout.Tab tab) {
-                selectedTab = tab.getPosition();
-                showTab(selectedTab);
-            }
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        navItems = new ItemBottomNavBinding[TAB_TITLES.length];
+        getBinding().heritageBottomNavContainer.removeAllViews();
 
-            @Override
-            public void onTabUnselected(TabLayout.Tab tab) {
-            }
-
-            @Override
-            public void onTabReselected(TabLayout.Tab tab) {
-            }
-        });
-        TabLayout.Tab initial = tabs.getTabAt(selectedTab);
-        if (initial != null) {
-            initial.select();
+        for (int i = 0; i < TAB_TITLES.length; i++) {
+            final int position = i;
+            ItemBottomNavBinding item = ItemBottomNavBinding.inflate(
+                    inflater, getBinding().heritageBottomNavContainer, false);
+            item.tvNavItemLabel.setText(TAB_TITLES[i]);
+            item.ivNavItemIcon.setImageResource(TAB_ICONS[i]);
+            item.layoutNavItemRoot.setOnClickListener(v -> {
+                if (selectedTab != position) {
+                    selectTab(position);
+                }
+            });
+            navItems[i] = item;
+            getBinding().heritageBottomNavContainer.addView(item.getRoot());
         }
+
+        updateTabStyles();
         showTab(selectedTab);
+    }
+
+    private void updateTabStyles() {
+        if (navItems == null || !isAdded()) {
+            return;
+        }
+        for (int i = 0; i < navItems.length; i++) {
+            boolean selected = (i == selectedTab);
+            ItemBottomNavBinding item = navItems[i];
+            item.layoutNavItemRoot.setSelected(selected);
+            item.containerNavIconCircle.setBackground(circleBackground(selected));
+            ImageViewCompat.setImageTintList(item.ivNavItemIcon, ContextCompat.getColorStateList(
+                    requireContext(), selected ? R.color.nav_active_icon : R.color.nav_inactive_icon));
+            item.tvNavItemLabel.setTextColor(ContextCompat.getColor(requireContext(),
+                    selected ? R.color.nav_active_coral : R.color.nav_inactive_text));
+            item.tvNavItemLabel.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+            String label = getString(TAB_TITLES[i]);
+            item.layoutNavItemRoot.setContentDescription(selected
+                    ? getString(R.string.nav_selected_accessibility, label) : label);
+        }
+    }
+
+    @NonNull
+    private GradientDrawable circleBackground(boolean selected) {
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.OVAL);
+        background.setColor(ContextCompat.getColor(requireContext(),
+                selected ? R.color.nav_active_coral : R.color.nav_inactive_icon_bg));
+        return background;
     }
 
     private void showTab(int position) {
         Fragment fragment;
         switch (position) {
-            case 0:
+            case TAB_INFO:
                 fragment = new HeritageInfoFragment();
                 break;
-            case 1:
+            case TAB_MAP:
                 fragment = new VisitMapFragment();
                 break;
-            case 2:
-                fragment = new CameraCaptureFragment();       // real camera arrives with the camera tasks
+            case TAB_CAMERA:
+                fragment = new CameraCaptureFragment();
                 break;
-            case 3:
+            case TAB_LANDMARKS:
                 fragment = new HeritageLandmarksFragment();
                 break;
             default:
@@ -117,11 +176,12 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
     }
 
     public void selectTab(int position) {
-        if (getView() == null) return;
-        TabLayout.Tab tab = getBinding().tabHeritage.getTabAt(position);
-        if (tab != null) {
-            tab.select();
+        if (getView() == null || position < 0 || position >= TAB_TITLES.length) {
+            return;
         }
+        selectedTab = position;
+        updateTabStyles();
+        showTab(position);
     }
 
     private void observe() {
@@ -149,7 +209,7 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
                 .show();
     }
 
-    /** P27: confirm finishing. The stamp collection and summary pages (P28-P31) belong to later tasks. */
+    /** P27: confirm finishing. */
     public void showEndDialog() {
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.visit_flow_finish_title)
@@ -157,26 +217,6 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
                 .setPositiveButton(R.string.visit_flow_finish, (dialog, which) -> viewModel.end())
                 .setNegativeButton(R.string.visit_flow_cancel, null)
                 .show();
-    }
-
-    @Override
-    public void onStart() {
-        super.onStart();
-        setBottomNavVisible(false);          // the heritage tab bar replaces the bottom nav (UI_DESIGN §11.2)
-    }
-
-    @Override
-    public void onStop() {
-        setBottomNavVisible(true);
-        super.onStop();
-    }
-
-    private void setBottomNavVisible(boolean visible) {
-        int navId = getResources().getIdentifier("card_bottom_nav", "id", requireContext().getPackageName());
-        View nav = navId == 0 ? null : requireActivity().findViewById(navId);
-        if (nav != null) {
-            nav.setVisibility(visible ? View.VISIBLE : View.GONE);
-        }
     }
 
     @Override

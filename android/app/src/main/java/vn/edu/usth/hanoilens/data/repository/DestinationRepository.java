@@ -17,7 +17,7 @@ import vn.edu.usth.hanoilens.data.model.DestinationDetailDto;
 import vn.edu.usth.hanoilens.data.model.DestinationDto;
 import vn.edu.usth.hanoilens.data.model.LandmarkDto;
 import vn.edu.usth.hanoilens.data.model.PaginationMetadata;
-import java.util.Locale;
+import vn.edu.usth.hanoilens.util.VietnameseSearch;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -169,7 +169,14 @@ public class DestinationRepository {
         }
         DB_EXECUTOR.execute(() -> {
             try {
-                List<DestinationEntity> cached = destinationDao.findCached(area, likePattern(search));
+                List<DestinationEntity> all = destinationDao.getCachedByArea(area);
+                List<DestinationEntity> cached = new ArrayList<>();
+                for (DestinationEntity item : all) {
+                    if (VietnameseSearch.matches(search, item.getName(), item.getDistrict(),
+                            item.getSummary(), item.getSlug())) {
+                        cached.add(item);
+                    }
+                }
                 if (cached.isEmpty()) {
                     MAIN_HANDLER.post(callback::onError);
                 } else {
@@ -241,13 +248,6 @@ public class DestinationRepository {
             ));
         }
         return entities;
-    }
-
-    private static String likePattern(String search) {
-        if (search == null) return null;
-        String escaped = search.toLowerCase(Locale.ROOT)
-                .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return "%" + escaped + "%";
     }
 
     private void notifySuccess(RefreshCallback callback) {

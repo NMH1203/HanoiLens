@@ -17,11 +17,11 @@
         android:layout_marginStart="@dimen/screen_margin"
         android:layout_marginEnd="@dimen/screen_margin"
         android:hint="@string/search_field_hint"
-        app:endIconMode="clear_text"
         app:boxCornerRadiusBottomEnd="@dimen/radius_full"
         app:boxCornerRadiusBottomStart="@dimen/radius_full"
         app:boxCornerRadiusTopEnd="@dimen/radius_full"
-        app:boxCornerRadiusTopStart="@dimen/radius_full">
+        app:boxCornerRadiusTopStart="@dimen/radius_full"
+        app:endIconMode="clear_text">
 
         <com.google.android.material.textfield.TextInputEditText
             android:id="@+id/edt_search_query"
@@ -51,15 +51,56 @@
         android:layout_height="0dp"
         android:layout_weight="1">
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rv_search_results"
+        <androidx.core.widget.NestedScrollView
+            android:id="@+id/scroll_search_results"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:clipToPadding="false"
+            android:fillViewport="true"
             android:paddingStart="@dimen/screen_margin"
-            android:paddingTop="@dimen/space_5"
+            android:paddingTop="@dimen/space_4"
             android:paddingEnd="@dimen/screen_margin"
-            android:paddingBottom="112dp" />
+            android:paddingBottom="@dimen/space_7">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/tv_search_heritage_heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="@dimen/space_3"
+                    android:text="@string/search_section_heritage"
+                    android:textAppearance="?attr/textAppearanceTitleSmall"
+                    android:textColor="@color/on_surface_variant"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_search_results"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" />
+
+                <TextView
+                    android:id="@+id/tv_search_events_heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_5"
+                    android:layout_marginBottom="@dimen/space_3"
+                    android:text="@string/search_section_events"
+                    android:textAppearance="?attr/textAppearanceTitleSmall"
+                    android:textColor="@color/on_surface_variant"
+                    android:visibility="gone" />
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rv_search_events"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" />
+            </LinearLayout>
+        </androidx.core.widget.NestedScrollView>
 
         <ProgressBar
             android:id="@+id/progress_search_loading"

@@ -220,14 +220,6 @@
                     app:indicatorSize="24dp"
                     app:trackThickness="3dp" />
             </FrameLayout>
-
-            <!-- Inline Privacy Banner below CTA (Figma v3 2117:986) -->
-            <include
-                android:id="@+id/include_register_privacy"
-                layout="@layout/view_inline_privacy_banner"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_4" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

@@ -11,6 +11,7 @@ import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
 import vn.edu.usth.hanoilens.BuildConfig;
 import vn.edu.usth.hanoilens.data.local.TokenManager;
+import vn.edu.usth.hanoilens.util.AppLocaleManager;
 import java.util.concurrent.TimeUnit;
 
 public class ApiClient {
@@ -25,6 +26,7 @@ public class ApiClient {
                         Request original = chain.request();
                         Request.Builder builder = original.newBuilder()
                                 .header("Accept", "application/json")
+                                .header("Accept-Language", AppLocaleManager.getSaved(appContext))
                                 .header("Content-Type", "application/json");
 
                         String path = original.url().encodedPath();

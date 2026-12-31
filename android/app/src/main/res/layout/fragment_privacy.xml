@@ -31,18 +31,11 @@
             android:paddingTop="@dimen/space_3"
             android:paddingBottom="@dimen/space_7">
 
-            <!-- Inline Privacy Banner (Figma v3 2120:1693) -->
-            <include
-                android:id="@+id/include_privacy_banner"
-                layout="@layout/view_inline_privacy_banner"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-
             <!-- 5-Level Location Precision Picker (Figma v3 2120:1696–1722) -->
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_4"
+                android:layout_marginTop="@dimen/space_2"
                 android:layout_marginBottom="@dimen/space_2"
                 android:text="@string/privacy_precision_heading"
                 android:textAppearance="?attr/textAppearanceTitleSmall"

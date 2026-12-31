@@ -74,8 +74,8 @@ public final class OsmMapView extends FrameLayout {
         mapView.setTilesScaledToDpi(true);
         mapView.setMinZoomLevel(10.0);
         mapView.setMaxZoomLevel(19.0);
-        mapView.getController().setZoom(14.5);
-        mapView.getController().setCenter(new GeoPoint(21.0315, 105.8435));
+        mapView.getController().setZoom(13.0);
+        mapView.getController().setCenter(new GeoPoint(21.0285, 105.8542));
         addView(mapView, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
 
         myLocationOverlay = new MyLocationNewOverlay(new GpsMyLocationProvider(context), mapView);

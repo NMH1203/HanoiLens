@@ -49,12 +49,14 @@
     <string name="heritage_meta_format">%1$s · %2$s</string>
     <string name="heritage_minutes_format">Tham quan khoảng %1$d phút</string>
     <string name="heritage_best_time_format">Nên đi: %1$s</string>
-    <string name="heritage_facts_separator"> · </string>
+    <string name="heritage_facts_separator">" · "</string>
 
-    <string name="search_field_hint">Tên di sản</string>
+    <string name="search_field_hint">Di sản, quận hoặc sự kiện</string>
+    <string name="search_section_heritage">Di sản</string>
+    <string name="search_section_events">Sự kiện</string>
     <string name="search_loading">Đang tìm…</string>
-    <string name="search_idle_title">Tìm di sản ở Hà Nội</string>
-    <string name="search_idle_body">Nhập tên hoặc một phần mô tả, ví dụ "Văn Miếu".</string>
+    <string name="search_idle_title">Tìm di sản và sự kiện ở Hà Nội</string>
+    <string name="search_idle_body">Nhập tên di sản, quận hoặc sự kiện (có dấu hoặc không dấu), ví dụ \"Văn Miếu\", \"ba dinh\".</string>
     <string name="search_empty_title">Không tìm thấy "%1$s"</string>
     <string name="search_empty_body">Thử tên khác.</string>
     <string name="search_error_title">Không thể tìm kiếm lúc này</string>
@@ -72,7 +74,11 @@
 
     <string name="preview_ask_ai">Hỏi AI về di sản này</string>
     <string name="preview_ask_ai_subtitle">Trả lời có trích dẫn nguồn</string>
-    <string name="preview_stamps_heading">Tem của di sản · 0/%1$d</string>
+    <string name="preview_stamps_heading">Tem của di sản · %1$d/%2$d</string>
+    <string name="stamps_stat_total_label">tem</string>
+    <string name="stamps_stat_heritages_label">di sản</string>
+    <string name="stamps_stat_landmarks_label">công trình</string>
+    <string name="stamps_group_heading">%1$s · %2$d/%3$d</string>
     <string name="preview_directions">Chỉ đường</string>
     <string name="preview_reopen_directions">Mở lại chỉ đường</string>
     <string name="preview_open_visit">Mở trang di sản</string>
@@ -172,4 +178,5 @@
     <string name="map_filter_heritage">Di sản</string>
     <string name="map_view_detail">Xem chi tiết</string>
     <string name="map_search_empty">Không tìm thấy địa điểm</string>
+    <string name="stamps_empty_state">Chưa mở khóa di sản nào. Hãy đến tham quan di sản Hà Nội để mở khóa và sưu tầm tem.</string>
 </resources>

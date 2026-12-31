@@ -10,15 +10,20 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import java.util.ArrayList;
+import java.util.List;
 import vn.edu.usth.hanoilens.R;
+import vn.edu.usth.hanoilens.data.model.EventDto;
 import vn.edu.usth.hanoilens.databinding.FragmentEventFeedBinding;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.viewmodel.EventsViewModel;
 
-/** P12 Sự kiện: one list, ongoing events first, phase label on every card. Card -> P13. */
+/** P12 Sự kiện (Figma v3 2118:1096): root bar, phase filter chips, ongoing events first. Card -> P13. */
 public class EventFeedFragment extends BaseFragment<FragmentEventFeedBinding> {
 
     private EventsViewModel viewModel;
+    private EventAdapter adapter;
+    private int selectedFilterId = R.id.chip_events_all;
 
     @Override
     protected FragmentEventFeedBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -30,7 +35,7 @@ public class EventFeedFragment extends BaseFragment<FragmentEventFeedBinding> {
         super.onViewCreated(view, savedInstanceState);
         viewModel = new ViewModelProvider(this).get(EventsViewModel.class);
 
-        final EventAdapter adapter = new EventAdapter(event -> {
+        adapter = new EventAdapter(event -> {
             Bundle args = new Bundle();
             args.putString(EventDetailFragment.ARG_EVENT_ID, event.getId());
             NavHostFragment.findNavController(this).navigate(R.id.nav_event_detail, args);
@@ -41,16 +46,20 @@ public class EventFeedFragment extends BaseFragment<FragmentEventFeedBinding> {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
                 if (dy > 0 && !rv.canScrollVertically(1)) {
-                    viewModel.loadMore();                         // reached the end: next page, if any
+                    viewModel.loadMore();
                 }
             }
         });
         getBinding().btnEventsRetry.setOnClickListener(v -> viewModel.refresh());
 
-        viewModel.getEvents().observe(getViewLifecycleOwner(), events -> {
-            adapter.submit(events);
+        syncChipIcons();
+        getBinding().chipGroupEventsFilter.setOnCheckedStateChangeListener((group, checkedIds) -> {
+            selectedFilterId = checkedIds.isEmpty() ? R.id.chip_events_all : checkedIds.get(0);
+            syncChipIcons();
             render();
         });
+
+        viewModel.getEvents().observe(getViewLifecycleOwner(), events -> render());
         viewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
             getBinding().progressEvents.setVisibility(Boolean.TRUE.equals(loading) ? View.VISIBLE : View.GONE);
             render();
@@ -62,16 +71,51 @@ public class EventFeedFragment extends BaseFragment<FragmentEventFeedBinding> {
         viewModel.loadIfNeeded();
     }
 
-    /** L2 loading, L5 empty, E3 error with retry; the list stays visible when a later page fails. */
+    private void syncChipIcons() {
+        com.google.android.material.chip.ChipGroup group = getBinding().chipGroupEventsFilter;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof com.google.android.material.chip.Chip) {
+                com.google.android.material.chip.Chip chip = (com.google.android.material.chip.Chip) child;
+                chip.setChipIconVisible(!chip.isChecked());
+            }
+        }
+    }
+
+    private List<EventDto> applyFilter(@Nullable List<EventDto> source) {
+        List<EventDto> result = new ArrayList<>();
+        if (source == null) {
+            return result;
+        }
+        for (EventDto e : source) {
+            if (selectedFilterId == R.id.chip_events_ongoing) {
+                if (EventDto.ONGOING.equals(e.getStatus())) {
+                    result.add(e);
+                }
+            } else if (selectedFilterId == R.id.chip_events_scheduled) {
+                if (EventDto.SCHEDULED.equals(e.getStatus())) {
+                    result.add(e);
+                }
+            } else {
+                result.add(e);
+            }
+        }
+        return result;
+    }
+
     private void render() {
         if (getView() == null) {
             return;
         }
-        boolean hasItems = viewModel.getEvents().getValue() != null && !viewModel.getEvents().getValue().isEmpty();
+        List<EventDto> filtered = applyFilter(viewModel.getEvents().getValue());
+        adapter.submit(filtered);
+        boolean hasItems = !filtered.isEmpty();
         boolean loading = Boolean.TRUE.equals(viewModel.getIsLoading().getValue());
         boolean error = viewModel.getErrorMessage().getValue() != null
                 && !viewModel.getErrorMessage().getValue().isEmpty();
         getBinding().groupEventsError.setVisibility(error ? View.VISIBLE : View.GONE);
+        getBinding().tvEventsEmpty.setText(selectedFilterId == R.id.chip_events_all
+                ? R.string.evt_empty : R.string.evt_filter_empty);
         getBinding().tvEventsEmpty.setVisibility(!hasItems && !loading && !error ? View.VISIBLE : View.GONE);
     }
 }

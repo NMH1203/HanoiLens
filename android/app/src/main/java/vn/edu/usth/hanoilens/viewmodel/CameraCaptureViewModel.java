@@ -18,10 +18,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import vn.edu.usth.hanoilens.data.local.PendingUploadEntity;
+import vn.edu.usth.hanoilens.data.model.LandmarkDetailDto;
+import vn.edu.usth.hanoilens.data.model.RecognitionResultDto;
+import vn.edu.usth.hanoilens.data.model.UnlockLandmarkResponseDto;
 import vn.edu.usth.hanoilens.data.model.VisitDetailDto;
 import vn.edu.usth.hanoilens.data.model.VisitDto;
+import vn.edu.usth.hanoilens.data.repository.AiRepository;
 import vn.edu.usth.hanoilens.data.repository.CameraMediaRepository;
 import vn.edu.usth.hanoilens.data.repository.VisitRepository;
+import vn.edu.usth.hanoilens.util.ConsumableEvent;
 
 /**
  * MVVM ViewModel for {@code CameraCaptureFragment} (P21 / Task T25).
@@ -48,8 +53,39 @@ public class CameraCaptureViewModel extends BaseViewModel {
     public static final float ZOOM_DEFAULT = 1.0f;
     public static final float ZOOM_TELE = 2.0f;
 
+    public static final class LandmarkUnlockCelebration {
+        @NonNull public final String landmarkId;
+        @NonNull public final String landmarkName;
+        @Nullable public final String destinationId;
+        @NonNull public final String destinationName;
+        @Nullable public final String stampArtworkUrl;
+        public final float confidence;
+        @Nullable public final String photoUri;
+        public final boolean newlyUnlocked;
+
+        public LandmarkUnlockCelebration(
+                @NonNull String landmarkId,
+                @NonNull String landmarkName,
+                @Nullable String destinationId,
+                @NonNull String destinationName,
+                @Nullable String stampArtworkUrl,
+                float confidence,
+                @Nullable String photoUri,
+                boolean newlyUnlocked) {
+            this.landmarkId = landmarkId;
+            this.landmarkName = landmarkName;
+            this.destinationId = destinationId;
+            this.destinationName = destinationName;
+            this.stampArtworkUrl = stampArtworkUrl;
+            this.confidence = confidence;
+            this.photoUri = photoUri;
+            this.newlyUnlocked = newlyUnlocked;
+        }
+    }
+
     private final CameraMediaRepository cameraMediaRepository;
     private final VisitRepository visitRepository;
+    private final AiRepository aiRepository;
 
     private final MutableLiveData<String> activeVisitIdLive = new MutableLiveData<>(null);
     private final LiveData<List<PendingUploadEntity>> visitUploads;
@@ -64,11 +100,14 @@ public class CameraCaptureViewModel extends BaseViewModel {
     private final MutableLiveData<Integer> flashMode = new MutableLiveData<>(ImageCapture.FLASH_MODE_OFF);
     private final MutableLiveData<Integer> lensFacing = new MutableLiveData<>(CameraSelector.LENS_FACING_BACK);
     private final MutableLiveData<Float> selectedZoomRatio = new MutableLiveData<>(ZOOM_DEFAULT);
+    private final MutableLiveData<ConsumableEvent<LandmarkUnlockCelebration>> autoUnlockNavigation =
+            new MutableLiveData<>();
 
     private final AtomicLong captureSequence = new AtomicLong(0L);
     private final AtomicReference<String> activePollingPhotoId = new AtomicReference<>(null);
     private final AtomicReference<String> activeThumbnailFetchPhotoId = new AtomicReference<>(null);
     private final Set<String> timedOutPhotoIds = ConcurrentHashMap.newKeySet();
+    private final Set<String> autoRecognizedPhotoIds = ConcurrentHashMap.newKeySet();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Nullable private String activeVisitId;
@@ -86,6 +125,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
         super(application);
         this.cameraMediaRepository = new CameraMediaRepository(application);
         this.visitRepository = new VisitRepository(application);
+        this.aiRepository = new AiRepository(application);
         this.visitUploads = Transformations.switchMap(activeVisitIdLive, visitId -> {
             if (visitId == null || visitId.trim().isEmpty()) {
                 return new MutableLiveData<>(Collections.emptyList());
@@ -136,6 +176,10 @@ public class CameraCaptureViewModel extends BaseViewModel {
 
     public LiveData<Float> getSelectedZoomRatio() {
         return selectedZoomRatio;
+    }
+
+    public LiveData<ConsumableEvent<LandmarkUnlockCelebration>> getAutoUnlockNavigation() {
+        return autoUnlockNavigation;
     }
 
     public boolean hasActiveVisit() {
@@ -595,6 +639,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
                     statusErrorCode.postValue(null);
                     latestThumbnailUrl.postValue(thumbnailUrl);
                     captureState.postValue(CaptureState.READY);
+                    triggerAutoRecognition(seq, photoId, thumbnailUrl);
                 }
             }
 
@@ -636,6 +681,98 @@ public class CameraCaptureViewModel extends BaseViewModel {
                 }
             }
         };
+    }
+
+    /** Automatically recognizes each newly captured photo and unlocks recognized landmarks. */
+    private void triggerAutoRecognition(final long seq, @NonNull String photoId, @Nullable String thumbnailUrl) {
+        if (!autoRecognizedPhotoIds.add(photoId)) {
+            return;
+        }
+        aiRepository.recognizeLandmark(photoId, new AiRepository.CallbackResult<RecognitionResultDto>() {
+            @Override
+            public void onSuccess(@NonNull RecognitionResultDto result) {
+                if (captureSequence.get() != seq
+                        || !result.isRecognized()
+                        || result.getLandmarkId() == null
+                        || result.getLandmarkId().trim().isEmpty()) {
+                    return;
+                }
+                final String landmarkId = result.getLandmarkId().trim();
+                final float confidence = (float) result.getConfidence();
+                final String visitId = activeVisitId;
+                if (visitId != null && !visitId.trim().isEmpty() && result.getId() != null) {
+                    aiRepository.unlockVisitLandmark(visitId, landmarkId, result.getId(),
+                            new AiRepository.CallbackResult<UnlockLandmarkResponseDto>() {
+                                @Override
+                                public void onSuccess(@NonNull UnlockLandmarkResponseDto data) {
+                                    if (captureSequence.get() != seq) {
+                                        return;
+                                    }
+                                    LandmarkDetailDto lm = data.getLandmark();
+                                    String lmName = lm != null && lm.getName() != null ? lm.getName() : "";
+                                    String destId = lm != null && lm.getDestinationId() != null
+                                            ? lm.getDestinationId() : activeDestinationId;
+                                    String artwork = data.getStampCollected() != null
+                                            ? data.getStampCollected().getArtworkUrl() : null;
+                                    boolean newlyUnlocked = data.getStampCollected() != null;
+                                    if (lmName.isEmpty()) {
+                                        fetchDetailAndEmitUnlock(seq, landmarkId, destId, artwork,
+                                                confidence, thumbnailUrl, newlyUnlocked);
+                                    } else {
+                                        autoUnlockNavigation.postValue(new ConsumableEvent<>(
+                                                new LandmarkUnlockCelebration(
+                                                        landmarkId, lmName, destId, activeDestinationName,
+                                                        artwork, confidence, thumbnailUrl, newlyUnlocked)));
+                                    }
+                                }
+
+                                @Override
+                                public void onError(@NonNull AiRepository.AiError error) {
+                                    // Still show celebration + info even if visit unlock failed (e.g. different destination).
+                                    fetchDetailAndEmitUnlock(seq, landmarkId, activeDestinationId, null,
+                                            confidence, thumbnailUrl, false);
+                                }
+                            });
+                } else {
+                    fetchDetailAndEmitUnlock(seq, landmarkId, activeDestinationId, null,
+                            confidence, thumbnailUrl, false);
+                }
+            }
+
+            @Override
+            public void onError(@NonNull AiRepository.AiError error) {
+                // Keep camera unobstructed on transient AI errors; user can still tap Recognize manually.
+            }
+        });
+    }
+
+    private void fetchDetailAndEmitUnlock(
+            final long seq,
+            @NonNull String landmarkId,
+            @Nullable String fallbackDestId,
+            @Nullable String stampArtworkUrl,
+            float confidence,
+            @Nullable String photoUri,
+            boolean newlyUnlocked) {
+        aiRepository.getLandmarkDetail(landmarkId, new AiRepository.CallbackResult<LandmarkDetailDto>() {
+            @Override
+            public void onSuccess(@NonNull LandmarkDetailDto detail) {
+                if (captureSequence.get() != seq) {
+                    return;
+                }
+                String name = detail.getName() != null && !detail.getName().isEmpty()
+                        ? detail.getName() : landmarkId;
+                String destId = detail.getDestinationId() != null ? detail.getDestinationId() : fallbackDestId;
+                autoUnlockNavigation.postValue(new ConsumableEvent<>(new LandmarkUnlockCelebration(
+                        landmarkId, name, destId, activeDestinationName,
+                        stampArtworkUrl, confidence, photoUri, newlyUnlocked)));
+            }
+
+            @Override
+            public void onError(@NonNull AiRepository.AiError error) {
+                // Keep camera unobstructed if landmark metadata cannot be fetched.
+            }
+        });
     }
 
     @Override

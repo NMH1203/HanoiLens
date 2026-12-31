@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="96dp"
+    android:layout_height="wrap_content"
+    android:layout_marginEnd="@dimen/space_4"
+    android:gravity="center_horizontal"
+    android:orientation="vertical">
+
+    <FrameLayout
+        android:id="@+id/container_stamp_box"
+        android:layout_width="96dp"
+        android:layout_height="96dp"
+        android:background="@drawable/bg_unlocked_stamp_frame"
+        android:padding="6dp">
+
+        <ImageView
+            android:id="@+id/iv_stamp_artwork"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="fitCenter"
+            android:src="@drawable/illus_stamp_long_bien_small" />
+
+        <ImageView
+            android:id="@+id/iv_stamp_lock"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:contentDescription="@null"
+            android:src="@drawable/ic_lock"
+            android:visibility="gone"
+            app:tint="@color/on_surface_variant" />
+
+        <TextView
+            android:id="@+id/tv_stamp_new_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:background="@drawable/bg_category_badge"
+            android:backgroundTint="@color/primary"
+            android:paddingStart="6dp"
+            android:paddingTop="1dp"
+            android:paddingEnd="6dp"
+            android:paddingBottom="1dp"
+            android:text="@string/heritage_info_stamp_new"
+            android:textAppearance="?attr/textAppearanceLabelSmall"
+            android:textColor="@color/on_primary"
+            android:visibility="gone" />
+    </FrameLayout>
+
+    <TextView
+        android:id="@+id/tv_stamp_name"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="1"
+        android:textAppearance="?attr/textAppearanceLabelMedium"
+        android:textColor="@color/on_surface" />
+</LinearLayout>

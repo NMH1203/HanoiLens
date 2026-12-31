@@ -73,7 +73,7 @@ public class VisitRepository {
     }
 
     public void getLandmarks(String destinationId, final Result<List<LandmarkDto>> result) {
-        destinationApi.getLandmarks(destinationId, null, 100).enqueue(new Callback<ApiResponse<List<LandmarkDto>>>() {
+        destinationApi.getLandmarks(destinationId, null, 50).enqueue(new Callback<ApiResponse<List<LandmarkDto>>>() {
             @Override
             public void onResponse(Call<ApiResponse<List<LandmarkDto>>> call,
                                    Response<ApiResponse<List<LandmarkDto>>> response) {

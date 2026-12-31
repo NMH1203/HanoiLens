@@ -50,10 +50,6 @@ public class LandmarkAdapter extends ListAdapter<LandmarkDto, LandmarkAdapter.Vi
 
         void bind(@NonNull LandmarkDto landmark) {
             binding.tvLandmarkName.setText(landmark.getName());
-            String description = landmark.getDescription();
-            boolean hasDescription = description != null && !description.trim().isEmpty();
-            binding.tvLandmarkDescription.setText(description);
-            binding.tvLandmarkDescription.setVisibility(hasDescription ? View.VISIBLE : View.GONE);
         }
     }
 }
