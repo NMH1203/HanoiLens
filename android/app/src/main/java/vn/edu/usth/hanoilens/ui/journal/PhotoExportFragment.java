@@ -75,6 +75,7 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
     @Nullable
     private ExecutorService previewExecutor;
     private final AtomicLong previewRequestSeq = new AtomicLong(0);
+    private boolean syncingChips = false;
 
     private final ActivityResultLauncher<String> storagePermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -108,9 +109,7 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
         applySystemBarInsets();
         getBinding().includeExportPrivacyBanner.tvPrivacyBannerText.setText(R.string.photo_export_privacy_banner);
 
-        if (savedInstanceState == null && !photoId.isEmpty()) {
-            viewModel.init(photoId, sourceVariantId, photoPrecision);
-        }
+        viewModel.initIfNeeded(photoId, sourceVariantId, photoPrecision);
 
         setupStyleChips();
         setupFieldChips();
@@ -139,14 +138,46 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
     }
 
     private void setupFieldChips() {
-        getBinding().chipFieldDestination.setOnCheckedChangeListener((b, checked) ->
-                viewModel.toggleField(PhotoEditModels.FIELD_DESTINATION, checked));
-        getBinding().chipFieldDistrict.setOnCheckedChangeListener((b, checked) ->
-                viewModel.toggleField(PhotoEditModels.FIELD_DISTRICT, checked));
-        getBinding().chipFieldCapturedAt.setOnCheckedChangeListener((b, checked) ->
-                viewModel.toggleField(PhotoEditModels.FIELD_CAPTURED_AT, checked));
-        getBinding().chipFieldWeather.setOnCheckedChangeListener((b, checked) ->
-                viewModel.toggleField(PhotoEditModels.FIELD_WEATHER, checked));
+        getBinding().chipFieldDestination.setOnCheckedChangeListener((b, checked) -> {
+            if (!syncingChips) viewModel.toggleField(PhotoEditModels.FIELD_DESTINATION, checked);
+        });
+        getBinding().chipFieldDistrict.setOnCheckedChangeListener((b, checked) -> {
+            if (!syncingChips) viewModel.toggleField(PhotoEditModels.FIELD_DISTRICT, checked);
+        });
+        getBinding().chipFieldCapturedAt.setOnCheckedChangeListener((b, checked) -> {
+            if (!syncingChips) viewModel.toggleField(PhotoEditModels.FIELD_CAPTURED_AT, checked);
+        });
+        getBinding().chipFieldWeather.setOnCheckedChangeListener((b, checked) -> {
+            if (!syncingChips) viewModel.toggleField(PhotoEditModels.FIELD_WEATHER, checked);
+        });
+    }
+
+    private void syncStyleChipsFromState(@Nullable String style) {
+        if (getView() == null || style == null) return;
+        syncingChips = true;
+        try {
+            getBinding().chipStyleMinimalist.setChecked(PhotoEditModels.STYLE_MINIMALIST.equals(style));
+            getBinding().chipStylePostcard.setChecked(PhotoEditModels.STYLE_POSTCARD.equals(style));
+            getBinding().chipStyleFilmBorder.setChecked(PhotoEditModels.STYLE_FILM_BORDER.equals(style));
+            getBinding().chipStyleMonogram.setChecked(PhotoEditModels.STYLE_HERITAGE_MONOGRAM.equals(style));
+            getBinding().chipStyleMapStamp.setChecked(PhotoEditModels.STYLE_MAP_STAMP.equals(style));
+            getBinding().chipStyleWeather.setChecked(PhotoEditModels.STYLE_WEATHER.equals(style));
+        } finally {
+            syncingChips = false;
+        }
+    }
+
+    private void syncFieldChipsFromState(@Nullable Set<String> fields) {
+        if (getView() == null || fields == null) return;
+        syncingChips = true;
+        try {
+            getBinding().chipFieldDestination.setChecked(fields.contains(PhotoEditModels.FIELD_DESTINATION));
+            getBinding().chipFieldDistrict.setChecked(fields.contains(PhotoEditModels.FIELD_DISTRICT));
+            getBinding().chipFieldCapturedAt.setChecked(fields.contains(PhotoEditModels.FIELD_CAPTURED_AT));
+            getBinding().chipFieldWeather.setChecked(fields.contains(PhotoEditModels.FIELD_WEATHER));
+        } finally {
+            syncingChips = false;
+        }
     }
 
     private void populateCappedPrecisionChips() {
@@ -177,8 +208,14 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
     }
 
     private void observeViewModel() {
-        viewModel.getSelectedStyle().observe(getViewLifecycleOwner(), s -> renderLivePreview());
-        viewModel.getSelectedFields().observe(getViewLifecycleOwner(), f -> renderLivePreview());
+        viewModel.getSelectedStyle().observe(getViewLifecycleOwner(), s -> {
+            syncStyleChipsFromState(s);
+            renderLivePreview();
+        });
+        viewModel.getSelectedFields().observe(getViewLifecycleOwner(), f -> {
+            syncFieldChipsFromState(f);
+            renderLivePreview();
+        });
         viewModel.getSelectedPrecision().observe(getViewLifecycleOwner(), p -> renderLivePreview());
 
         viewModel.getExportState().observe(getViewLifecycleOwner(), state -> {
@@ -211,6 +248,8 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
                 RateLimitFeedback.showRateLimitedSnackbar(getBinding().rootPhotoExport, error.retryAfterSeconds);
             } else if (PhotoMediaRepository.CODE_PRECISION_ESCALATION.equalsIgnoreCase(error.code)) {
                 Snackbar.make(getBinding().rootPhotoExport, R.string.photo_export_error_precision_escalation, Snackbar.LENGTH_LONG).show();
+            } else if (PhotoMediaRepository.CODE_POLL_TIMEOUT.equalsIgnoreCase(error.code)) {
+                Snackbar.make(getBinding().rootPhotoExport, R.string.photo_export_error_timeout, Snackbar.LENGTH_LONG).show();
             } else if (error.networkError) {
                 Snackbar.make(getBinding().rootPhotoExport, R.string.photo_export_error_offline, Snackbar.LENGTH_LONG).show();
             } else {

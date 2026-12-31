@@ -48,9 +48,11 @@ import vn.edu.usth.hanoilens.data.model.PhotoEditModels;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.AdjustmentsDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CaptionLayerDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CropDto;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.EditPresetsDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.ExportStatusDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.PhotoEditRequest;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.PhotoExportRequest;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.StickerEntryDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.StickerLayerDto;
 import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository;
 import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository.ApiError;
@@ -84,7 +86,9 @@ public class PhotoEditorExportUnitTest {
     private final AtomicInteger exportPollCalls = new AtomicInteger(0);
     private final AtomicReference<String> lastIdempotencyKey = new AtomicReference<>(null);
     private final AtomicReference<String> lastDownloadAuthHeader = new AtomicReference<>(null);
+    private final AtomicReference<String> lastRequestBody = new AtomicReference<>(null);
     private final AtomicReference<String> editMode = new AtomicReference<>("OK");
+    private final AtomicReference<String> exportMode = new AtomicReference<>("OK");
     private final byte[] fakeExportJpeg = createMinimalValidJpegBytes();
 
     @Before
@@ -94,7 +98,9 @@ public class PhotoEditorExportUnitTest {
         exportPollCalls.set(0);
         lastIdempotencyKey.set(null);
         lastDownloadAuthHeader.set(null);
+        lastRequestBody.set(null);
         editMode.set("OK");
+        exportMode.set("OK");
 
         serverSocket = new ServerSocket(0, 50, InetAddress.getLoopbackAddress());
         int port = serverSocket.getLocalPort();
@@ -387,6 +393,120 @@ public class PhotoEditorExportUnitTest {
         assertTrue("Fresh cached export should remain", fresh.exists());
     }
 
+    @Test
+    public void editPolling_handlesFailedAndTimeoutStatesConsistently() {
+        PhotoEditRequest req = new PhotoEditRequest(null, 90.0, null, "HANOI_FILM", null, null);
+
+        // 1. FAILED variant state -> CODE_PROCESSING_FAILED
+        editMode.set("POLL_FAILED");
+        AtomicReference<ApiError> failedErr = new AtomicReference<>();
+        repository.submitEditAndPollSync("pht-edit-1", req, "idem-fail-1",
+                new PhotoMediaRepository.AsyncPollCallback<>() {
+                    @Override public void onSubmitted(String jobId) {}
+                    @Override public void onReady(PhotoDto result) {}
+                    @Override public void onError(ApiError error) { failedErr.set(error); }
+                });
+        assertNotNull(failedErr.get());
+        assertEquals(PhotoMediaRepository.CODE_PROCESSING_FAILED, failedErr.get().code);
+
+        // 2. Stuck PROCESSING beyond maxPollAttempts -> CODE_POLL_TIMEOUT
+        recordedBackoffDelays.clear();
+        editMode.set("POLL_TIMEOUT");
+        AtomicReference<ApiError> timeoutErr = new AtomicReference<>();
+        repository.submitEditAndPollSync("pht-edit-1", req, "idem-timeout-1",
+                new PhotoMediaRepository.AsyncPollCallback<>() {
+                    @Override public void onSubmitted(String jobId) {}
+                    @Override public void onReady(PhotoDto result) {}
+                    @Override public void onError(ApiError error) { timeoutErr.set(error); }
+                });
+        assertNotNull(timeoutErr.get());
+        assertEquals(PhotoMediaRepository.CODE_POLL_TIMEOUT, timeoutErr.get().code);
+        assertEquals(7, recordedBackoffDelays.size());
+    }
+
+    @Test
+    public void exportPolling_handlesFailedAndTimeoutStatesAndSendsSelectedSourceVariantId() {
+        PhotoExportRequest req = new PhotoExportRequest(
+                "var-edit-selected-42",
+                PhotoEditModels.STYLE_HERITAGE_MONOGRAM,
+                Arrays.asList(PhotoEditModels.FIELD_DESTINATION, PhotoEditModels.FIELD_CAPTURED_AT),
+                PhotoEditModels.PRECISION_DESTINATION,
+                90);
+
+        // 1. FAILED export -> CODE_PROCESSING_FAILED and verify sourceVariantId in request JSON
+        exportMode.set("POLL_FAILED");
+        AtomicReference<ApiError> failedErr = new AtomicReference<>();
+        repository.submitExportAndPollSync("pht-exp-1", req, "idem-exp-fail",
+                new PhotoMediaRepository.AsyncPollCallback<>() {
+                    @Override public void onSubmitted(String jobId) {}
+                    @Override public void onReady(ExportStatusDto result) {}
+                    @Override public void onError(ApiError error) { failedErr.set(error); }
+                });
+        assertNotNull(failedErr.get());
+        assertEquals(PhotoMediaRepository.CODE_PROCESSING_FAILED, failedErr.get().code);
+        assertNotNull(lastRequestBody.get());
+        assertTrue("Export request must transmit selected sourceVariantId",
+                lastRequestBody.get().contains("\"sourceVariantId\":\"var-edit-selected-42\""));
+
+        // 2. Stuck PROCESSING -> CODE_POLL_TIMEOUT
+        exportMode.set("POLL_TIMEOUT");
+        AtomicReference<ApiError> timeoutErr = new AtomicReference<>();
+        repository.submitExportAndPollSync("pht-exp-1", req, "idem-exp-timeout",
+                new PhotoMediaRepository.AsyncPollCallback<>() {
+                    @Override public void onSubmitted(String jobId) {}
+                    @Override public void onReady(ExportStatusDto result) {}
+                    @Override public void onError(ApiError error) { timeoutErr.set(error); }
+                });
+        assertNotNull(timeoutErr.get());
+        assertEquals(PhotoMediaRepository.CODE_POLL_TIMEOUT, timeoutErr.get().code);
+    }
+
+    @Test
+    public void catalogueParsing_matchesBackendStickersPresetsAndFontsContract() {
+        AtomicReference<List<StickerEntryDto>> stickersRef = new AtomicReference<>();
+        repository.getStickersSync(new PhotoMediaRepository.ResultCallback<>() {
+            @Override public void onSuccess(List<StickerEntryDto> data) { stickersRef.set(data); }
+            @Override public void onError(ApiError error) {}
+        });
+        assertNotNull(stickersRef.get());
+        assertEquals(3, stickersRef.get().size());
+        assertEquals("stk_postmark_hanoi", stickersRef.get().get(0).getId());
+        assertTrue(stickersRef.get().get(0).isAvailable());
+        assertFalse(stickersRef.get().get(0).isAllowsText());
+        assertEquals("stk_date", stickersRef.get().get(1).getId());
+        assertTrue(stickersRef.get().get(1).isAllowsText());
+        assertEquals("stk_stamp_0001", stickersRef.get().get(2).getId());
+        assertFalse(stickersRef.get().get(2).isAvailable());
+
+        AtomicReference<EditPresetsDto> presetsRef = new AtomicReference<>();
+        repository.getEditPresetsSync(new PhotoMediaRepository.ResultCallback<>() {
+            @Override public void onSuccess(EditPresetsDto data) { presetsRef.set(data); }
+            @Override public void onError(ApiError error) {}
+        });
+        assertNotNull(presetsRef.get());
+        assertEquals(3, presetsRef.get().getColorPresets().size());
+        assertEquals("HANOI_FILM", presetsRef.get().getColorPresets().get(0).getId());
+        assertEquals(5, presetsRef.get().getCaptionFonts().size());
+        assertEquals("fnt_handwriting_brush", presetsRef.get().getCaptionFonts().get(0).getId());
+    }
+
+    @Test
+    public void photoDto_keepsCleanPreviewForReEditingWhileSelectingNewestEditForViewerAndExport() {
+        String json = "{"
+                + "\"id\":\"pht-2\","
+                + "\"status\":\"READY\","
+                + "\"variants\":["
+                + "  {\"id\":\"v-prev\",\"kind\":\"PREVIEW\",\"status\":\"READY\",\"url\":\"https://cdn.example/orig-preview.jpg\"},"
+                + "  {\"id\":\"v-edit-1\",\"kind\":\"EDIT\",\"status\":\"READY\",\"url\":\"https://cdn.example/edit-1.jpg\"},"
+                + "  {\"id\":\"v-edit-2\",\"kind\":\"EDIT\",\"status\":\"READY\",\"url\":\"https://cdn.example/edit-2.jpg\"}"
+                + "]}";
+        PhotoDto dto = PhotoDto.fromJson(JsonParser.parseString(json).getAsJsonObject());
+        assertNotNull(dto);
+        assertEquals("https://cdn.example/orig-preview.jpg", dto.resolvePreviewUrl());
+        assertEquals("https://cdn.example/edit-2.jpg", dto.resolveDisplayUrl());
+        assertEquals("v-edit-2", dto.resolveSourceVariantIdForExport());
+    }
+
     // ---- Minimal local HTTP server ----
 
     private void acceptLoop() {
@@ -427,15 +547,38 @@ public class PhotoEditorExportUnitTest {
                 }
             }
             if (contentLength > 0) {
-                byte[] skip = new byte[contentLength];
+                byte[] bodyBytes = new byte[contentLength];
                 int read = 0;
                 while (read < contentLength) {
-                    int n = in.read(skip, read, contentLength - read);
+                    int n = in.read(bodyBytes, read, contentLength - read);
                     if (n == -1) break;
                     read += n;
                 }
+                lastRequestBody.set(new String(bodyBytes, 0, read, StandardCharsets.UTF_8));
             }
 
+            if ("GET".equals(method) && path.endsWith("/stickers")) {
+                writeJson(out, 200, "{\"data\":["
+                        + "{\"id\":\"stk_postmark_hanoi\",\"type\":\"POSTMARK\",\"imageUrl\":\"http://localhost/media/stickers/stk_postmark_hanoi.png\",\"allowsText\":false,\"landmarkId\":null,\"available\":true},"
+                        + "{\"id\":\"stk_date\",\"type\":\"DATE\",\"imageUrl\":\"http://localhost/media/stickers/stk_date.png\",\"allowsText\":true,\"landmarkId\":null,\"available\":true},"
+                        + "{\"id\":\"stk_stamp_0001\",\"type\":\"STAMP\",\"imageUrl\":\"http://localhost/media/stickers/stk_stamp_template.png\",\"allowsText\":false,\"landmarkId\":\"00000000-0000-0000-0000-000000000001\",\"available\":false}"
+                        + "]}");
+                return;
+            }
+            if ("GET".equals(method) && path.endsWith("/edit-presets")) {
+                writeJson(out, 200, "{\"data\":{\"colorPresets\":["
+                        + "{\"id\":\"HANOI_FILM\",\"name\":\"Hanoi Film\",\"previewUrl\":\"http://localhost/media/presets/hanoi-film.jpg\"},"
+                        + "{\"id\":\"SEPIA_1990\",\"name\":\"Sepia 1990\",\"previewUrl\":\"http://localhost/media/presets/sepia-1990.jpg\"},"
+                        + "{\"id\":\"FADED_POSTCARD\",\"name\":\"Faded Postcard\",\"previewUrl\":\"http://localhost/media/presets/faded-postcard.jpg\"}"
+                        + "],\"captionFonts\":["
+                        + "{\"id\":\"fnt_handwriting_brush\",\"name\":\"Handwriting Brush\",\"previewUrl\":\"http://localhost/media/fonts/handwriting-brush.png\"},"
+                        + "{\"id\":\"fnt_handwriting_pen\",\"name\":\"Handwriting Pen\",\"previewUrl\":\"http://localhost/media/fonts/handwriting-pen.png\"},"
+                        + "{\"id\":\"fnt_sans_clean\",\"name\":\"Clean Sans\",\"previewUrl\":\"http://localhost/media/fonts/sans-clean.png\"},"
+                        + "{\"id\":\"fnt_heritage_serif\",\"name\":\"Heritage Serif\",\"previewUrl\":\"http://localhost/media/fonts/heritage-serif.png\"},"
+                        + "{\"id\":\"fnt_postmark_mono\",\"name\":\"Postmark Mono\",\"previewUrl\":\"http://localhost/media/fonts/postmark-mono.png\"}"
+                        + "]}}");
+                return;
+            }
             if ("POST".equals(method) && path.endsWith("/edits")) {
                 if ("LOCKED_STICKER".equals(editMode.get())) {
                     writeJson(out, 422, "{\"error\":{\"code\":\"STICKER_NOT_AVAILABLE\",\"message\":\"Locked\"}}");
@@ -446,8 +589,19 @@ public class PhotoEditorExportUnitTest {
             }
             if ("GET".equals(method) && path.contains("/v1/photos/")) {
                 int call = photoPollCalls.incrementAndGet();
-                String variantStatus = call >= 3 ? "READY" : "PROCESSING";
-                String variantUrl = call >= 3 ? "\"https://cdn.example/edited-ready.jpg\"" : "null";
+                String mode = editMode.get();
+                String variantStatus;
+                String variantUrl = "null";
+                if ("POLL_FAILED".equals(mode)) {
+                    variantStatus = "FAILED";
+                } else if ("POLL_TIMEOUT".equals(mode)) {
+                    variantStatus = "PROCESSING";
+                } else {
+                    variantStatus = call >= 3 ? "READY" : "PROCESSING";
+                    if (call >= 3) {
+                        variantUrl = "\"https://cdn.example/edited-ready.jpg\"";
+                    }
+                }
                 writeJson(out, 200, "{\"data\":{\"id\":\"pht-edit-1\",\"status\":\"READY\",\"variants\":["
                         + "{\"id\":\"var-edit-99\",\"kind\":\"EDIT\",\"status\":\"" + variantStatus
                         + "\",\"url\":" + variantUrl + "}]}}");
@@ -459,7 +613,12 @@ public class PhotoEditorExportUnitTest {
             }
             if ("GET".equals(method) && path.contains("/v1/exports/exp-77")) {
                 int call = exportPollCalls.incrementAndGet();
-                if (call >= 2) {
+                String mode = exportMode.get();
+                if ("POLL_FAILED".equals(mode)) {
+                    writeJson(out, 200, "{\"data\":{\"id\":\"exp-77\",\"status\":\"FAILED\"}}");
+                } else if ("POLL_TIMEOUT".equals(mode)) {
+                    writeJson(out, 200, "{\"data\":{\"id\":\"exp-77\",\"status\":\"PROCESSING\"}}");
+                } else if (call >= 2) {
                     String dlUrl = baseUrl.replace("/v1/", "/signed/exp-77.jpg");
                     writeJson(out, 200, "{\"data\":{\"id\":\"exp-77\",\"status\":\"READY\","
                             + "\"downloadUrl\":\"" + dlUrl + "\",\"expiresAt\":\"2026-12-30T00:00:00Z\"}}");

@@ -65,6 +65,9 @@ public class PhotoExportViewModel extends AndroidViewModel {
     @Nullable
     private String sourceVariantId;
     @Nullable
+    private String activeIdempotencyKey;
+    private boolean initialized = false;
+    @Nullable
     private volatile byte[] cachedExportBytes;
 
     public PhotoExportViewModel(@NonNull Application application) {
@@ -128,10 +131,22 @@ public class PhotoExportViewModel extends AndroidViewModel {
         shareUriEvent.setValue(null);
     }
 
+    /** Initializes export parameters once per ViewModel lifecycle so rotation preserves selections & READY state. */
+    public void initIfNeeded(
+            @NonNull String photoId,
+            @Nullable String sourceVariantId,
+            @Nullable String photoMaxPrecision) {
+        if (initialized || photoId.trim().isEmpty()) {
+            return;
+        }
+        init(photoId, sourceVariantId, photoMaxPrecision);
+    }
+
     public void init(
             @NonNull String photoId,
             @Nullable String sourceVariantId,
             @Nullable String photoMaxPrecision) {
+        this.initialized = true;
         this.photoId = photoId;
         this.sourceVariantId = sourceVariantId;
         String safeMax = (photoMaxPrecision != null && !photoMaxPrecision.trim().isEmpty())
@@ -151,12 +166,20 @@ public class PhotoExportViewModel extends AndroidViewModel {
     }
 
     public void selectStyle(@NonNull String style) {
+        if (style.equals(selectedStyle.getValue())) {
+            return;
+        }
         selectedStyle.setValue(style);
+        activeIdempotencyKey = null;
         resetCompletedExport();
     }
 
     public void toggleField(@NonNull String field, boolean enabled) {
         Set<String> cur = selectedFields.getValue();
+        boolean alreadyPresent = cur != null && cur.contains(field);
+        if (alreadyPresent == enabled) {
+            return;
+        }
         Set<String> next = cur == null ? new LinkedHashSet<>() : new LinkedHashSet<>(cur);
         if (enabled) {
             next.add(field);
@@ -164,6 +187,7 @@ public class PhotoExportViewModel extends AndroidViewModel {
             next.remove(field);
         }
         selectedFields.setValue(next);
+        activeIdempotencyKey = null;
         resetCompletedExport();
     }
 
@@ -173,7 +197,11 @@ public class PhotoExportViewModel extends AndroidViewModel {
         if (!PhotoEditModels.isPrecisionAllowed(precision, ceiling)) {
             return false;
         }
+        if (precision.equalsIgnoreCase(selectedPrecision.getValue())) {
+            return true;
+        }
         selectedPrecision.setValue(precision);
+        activeIdempotencyKey = null;
         resetCompletedExport();
         return true;
     }
@@ -196,13 +224,16 @@ public class PhotoExportViewModel extends AndroidViewModel {
 
         PhotoExportRequest request = new PhotoExportRequest(
                 sourceVariantId, style, fieldList, precision, 90);
+        if (activeIdempotencyKey == null) {
+            activeIdempotencyKey = UUID.randomUUID().toString();
+        }
         exportState.setValue(ExportUiState.EXPORTING);
         cachedExportBytes = null;
 
         track(repository.submitExportAndPoll(
                 photoId,
                 request,
-                UUID.randomUUID().toString(),
+                activeIdempotencyKey,
                 new PhotoMediaRepository.AsyncPollCallback<>() {
                     @Override
                     public void onSubmitted(@NonNull String jobId) {
@@ -211,6 +242,7 @@ public class PhotoExportViewModel extends AndroidViewModel {
 
                     @Override
                     public void onReady(@NonNull ExportStatusDto result) {
+                        activeIdempotencyKey = null;
                         readyExport.postValue(result);
                         exportState.postValue(ExportUiState.READY);
                         toastEvent.postValue(readyToast);
@@ -218,6 +250,11 @@ public class PhotoExportViewModel extends AndroidViewModel {
 
                     @Override
                     public void onError(@NonNull ApiError error) {
+                        boolean retryable = error.networkError
+                                || PhotoMediaRepository.CODE_POLL_TIMEOUT.equalsIgnoreCase(error.code);
+                        if (!retryable) {
+                            activeIdempotencyKey = null;
+                        }
                         exportError.postValue(error);
                         exportState.postValue(ExportUiState.FAILED);
                     }

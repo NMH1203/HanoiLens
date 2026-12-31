@@ -49,6 +49,7 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
     public static final String ARG_LANDMARK_NAME = "landmarkName";
 
     public static final String RESULT_KEY_PHOTO_EDITED = "hanoilens.result.photo_edited";
+    public static final String RESULT_EXTRA_PHOTO_ID = "editedPhotoId";
 
     private static final DateTimeFormatter DISPLAY_TIME =
             DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm", Locale.forLanguageTag("vi-VN"))
@@ -97,11 +98,16 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
 
         // Reload immediately when returning from P35 after saving an edited variant
         getParentFragmentManager().setFragmentResultListener(
-                RESULT_KEY_PHOTO_EDITED, getViewLifecycleOwner(), (key, bundle) -> viewModel.reloadCurrentPhoto());
+                RESULT_KEY_PHOTO_EDITED, getViewLifecycleOwner(), (key, bundle) -> {
+                    String editedPhotoId = bundle.getString(RESULT_EXTRA_PHOTO_ID, null);
+                    if (editedPhotoId != null && !editedPhotoId.trim().isEmpty()) {
+                        viewModel.reloadPhoto(editedPhotoId.trim());
+                    } else {
+                        viewModel.reloadCurrentPhoto();
+                    }
+                });
 
-        if (savedInstanceState == null && !initialPhotoId.isEmpty()) {
-            viewModel.load(initialPhotoId, visitId);
-        }
+        viewModel.loadIfNeeded(initialPhotoId, visitId);
     }
 
     private void applySystemBarInsets() {
@@ -318,7 +324,10 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
         }
         Bundle args = new Bundle();
         args.putString(PhotoEditFragment.ARG_PHOTO_ID, current.getId());
-        args.putString(PhotoEditFragment.ARG_PHOTO_URL, current.resolveDisplayUrl());
+        // Edits are always rendered non-destructively from the original photo on the server
+        String editSourceUrl = current.resolvePreviewUrl();
+        args.putString(PhotoEditFragment.ARG_PHOTO_URL,
+                editSourceUrl != null ? editSourceUrl : current.resolveDisplayUrl());
         args.putString(PhotoEditFragment.ARG_DESTINATION_NAME, destinationName);
         NavHostFragment.findNavController(this).navigate(R.id.nav_photo_edit, args);
     }

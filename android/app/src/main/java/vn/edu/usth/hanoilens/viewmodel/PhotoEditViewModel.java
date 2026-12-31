@@ -165,6 +165,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
 
     private String currentPhotoId = "";
     private String activeIdempotencyKey = null;
+    private boolean initialized = false;
 
     public PhotoEditViewModel(@NonNull Application application) {
         super(application);
@@ -201,15 +202,36 @@ public class PhotoEditViewModel extends AndroidViewModel {
         return savedPhoto;
     }
 
+    public void consumeSavedPhoto() {
+        savedPhoto.setValue(null);
+    }
+
     public LiveData<ApiError> getSaveError() {
         return saveError;
+    }
+
+    public void consumeSaveError() {
+        saveError.setValue(null);
     }
 
     public LiveData<Boolean> getDraftRestoredEvent() {
         return draftRestoredEvent;
     }
 
+    public void consumeDraftRestoredEvent() {
+        draftRestoredEvent.setValue(false);
+    }
+
+    /** Initializes editor state once per ViewModel lifecycle so rotation preserves in-progress edits. */
+    public void initIfNeeded(@NonNull String photoId) {
+        if (initialized || photoId.trim().isEmpty()) {
+            return;
+        }
+        init(photoId);
+    }
+
     public void init(@NonNull String photoId) {
+        this.initialized = true;
         this.currentPhotoId = photoId;
         restoreDraftIfPresent(photoId);
         loadCatalogues();
@@ -385,7 +407,9 @@ public class PhotoEditViewModel extends AndroidViewModel {
 
                     @Override
                     public void onError(@NonNull ApiError error) {
-                        if (error.networkError) {
+                        boolean retryable = error.networkError
+                                || PhotoMediaRepository.CODE_POLL_TIMEOUT.equalsIgnoreCase(error.code);
+                        if (retryable) {
                             persistDraft(currentPhotoId, request);
                         } else {
                             activeIdempotencyKey = null;

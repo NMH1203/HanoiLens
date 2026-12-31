@@ -62,6 +62,12 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
     public static final String ARG_PHOTO_URL = "photoUrl";
     public static final String ARG_DESTINATION_NAME = "destinationName";
 
+    private static final String STATE_ACTIVE_TAB = "state_active_tab";
+    private static final String STATE_SELECTED_FONT = "state_selected_font";
+    private static final String STATE_SELECTED_COLOR = "state_selected_color";
+    private static final String STATE_SELECTED_IS_STICKER = "state_selected_is_sticker";
+    private static final String STATE_SELECTED_LAYER_INDEX = "state_selected_layer_index";
+
     private enum ToolTab {
         CROP, ADJUST, PRESETS, STICKERS, CAPTION
     }
@@ -100,6 +106,16 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         photoId = args.getString(ARG_PHOTO_ID, "");
         photoUrl = args.getString(ARG_PHOTO_URL, null);
 
+        if (savedInstanceState != null) {
+            int tabOrdinal = savedInstanceState.getInt(STATE_ACTIVE_TAB, ToolTab.PRESETS.ordinal());
+            ToolTab[] tabs = ToolTab.values();
+            activeTab = (tabOrdinal >= 0 && tabOrdinal < tabs.length) ? tabs[tabOrdinal] : ToolTab.PRESETS;
+            selectedFontId = savedInstanceState.getString(STATE_SELECTED_FONT, selectedFontId);
+            selectedColorHex = savedInstanceState.getString(STATE_SELECTED_COLOR, selectedColorHex);
+            selectedIsSticker = savedInstanceState.getBoolean(STATE_SELECTED_IS_STICKER, false);
+            selectedLayerIndex = savedInstanceState.getInt(STATE_SELECTED_LAYER_INDEX, -1);
+        }
+
         applySystemBarInsets();
         setupCanvas();
         setupToolPanels();
@@ -107,12 +123,20 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         bindTopBar();
         observeViewModel();
 
-        selectToolTab(ToolTab.PRESETS);
+        selectToolTab(activeTab);
 
-        if (savedInstanceState == null && !photoId.isEmpty()) {
-            viewModel.init(photoId);
-        }
+        viewModel.initIfNeeded(photoId);
         loadPhotoIntoCanvas();
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_ACTIVE_TAB, activeTab.ordinal());
+        outState.putString(STATE_SELECTED_FONT, selectedFontId);
+        outState.putString(STATE_SELECTED_COLOR, selectedColorHex);
+        outState.putBoolean(STATE_SELECTED_IS_STICKER, selectedIsSticker);
+        outState.putInt(STATE_SELECTED_LAYER_INDEX, selectedLayerIndex);
     }
 
     private void applySystemBarInsets() {
@@ -310,7 +334,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             Chip chip = new Chip(requireContext());
             chip.setText(getString(labelRes[i]));
             chip.setCheckable(true);
-            chip.setChecked(i == 0);
+            chip.setChecked(hex.equalsIgnoreCase(selectedColorHex));
             chip.setOnClickListener(v -> selectedColorHex = hex);
             getBinding().chipsCaptionColors.addView(chip);
         }
@@ -431,6 +455,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
 
         viewModel.getDraftRestoredEvent().observe(getViewLifecycleOwner(), restored -> {
             if (Boolean.TRUE.equals(restored) && getView() != null) {
+                viewModel.consumeDraftRestoredEvent();
                 Snackbar.make(getBinding().rootPhotoEdit, R.string.photo_edit_draft_restored, Snackbar.LENGTH_SHORT)
                         .show();
             }
@@ -441,15 +466,19 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             boolean saving = state == SaveState.SAVING;
             getBinding().btnEditSave.setEnabled(!saving);
             getBinding().overlayEditSaving.setVisibility(saving ? View.VISIBLE : View.GONE);
-            if (state == SaveState.READY && isAdded()) {
+            if (state == SaveState.READY && viewModel.getSavedPhoto().getValue() != null && isAdded()) {
+                viewModel.consumeSavedPhoto();
                 Toast.makeText(requireContext(), R.string.photo_edit_saved_toast, Toast.LENGTH_SHORT).show();
-                getParentFragmentManager().setFragmentResult(PhotoViewerFragment.RESULT_KEY_PHOTO_EDITED, new Bundle());
+                Bundle result = new Bundle();
+                result.putString(PhotoViewerFragment.RESULT_EXTRA_PHOTO_ID, photoId);
+                getParentFragmentManager().setFragmentResult(PhotoViewerFragment.RESULT_KEY_PHOTO_EDITED, result);
                 NavHostFragment.findNavController(this).popBackStack();
             }
         });
 
         viewModel.getSaveError().observe(getViewLifecycleOwner(), error -> {
             if (error == null || getView() == null) return;
+            viewModel.consumeSaveError();
             handleSaveError(error);
         });
     }
@@ -461,6 +490,10 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         }
         if (error.networkError) {
             Snackbar.make(getBinding().rootPhotoEdit, R.string.photo_edit_error_offline, Snackbar.LENGTH_LONG).show();
+            return;
+        }
+        if (PhotoMediaRepository.CODE_POLL_TIMEOUT.equalsIgnoreCase(error.code)) {
+            Snackbar.make(getBinding().rootPhotoEdit, R.string.photo_edit_error_timeout, Snackbar.LENGTH_LONG).show();
             return;
         }
         if (PhotoMediaRepository.CODE_STICKER_NOT_AVAILABLE.equalsIgnoreCase(error.code)) {

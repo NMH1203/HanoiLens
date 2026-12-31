@@ -45,6 +45,7 @@ public class PhotoViewerViewModel extends AndroidViewModel {
 
     private final Set<String> refreshedOnceIds = Collections.newSetFromMap(new ConcurrentHashMap<>());
     private final List<Future<?>> activeTasks = new CopyOnWriteArrayList<>();
+    private boolean initialized = false;
 
     public PhotoViewerViewModel(@NonNull Application application) {
         super(application);
@@ -105,10 +106,22 @@ public class PhotoViewerViewModel extends AndroidViewModel {
     }
 
     /**
+     * Loads photos once per ViewModel lifecycle so rotation and back-stack returns from P35/P39
+     * preserve the swiped photo list and {@code currentIndex}.
+     */
+    public void loadIfNeeded(@NonNull String targetPhotoId, @Nullable String visitId) {
+        if (initialized || targetPhotoId.trim().isEmpty()) {
+            return;
+        }
+        load(targetPhotoId, visitId);
+    }
+
+    /**
      * Loads photos for P34: when {@code visitId} is provided, fetches the visit's capture-ordered
      * gallery and focuses {@code targetPhotoId}; otherwise fetches {@code targetPhotoId} directly.
      */
     public void load(@NonNull String targetPhotoId, @Nullable String visitId) {
+        initialized = true;
         uiState.setValue(UiState.LOADING);
         if (visitId != null && !visitId.trim().isEmpty()) {
             track(repository.getVisitPhotos(visitId.trim(), null, 50, new PhotoMediaRepository.ResultCallback<>() {
@@ -146,7 +159,14 @@ public class PhotoViewerViewModel extends AndroidViewModel {
         if (current == null || current.getId() == null) {
             return;
         }
-        String photoId = current.getId();
+        reloadPhoto(current.getId());
+    }
+
+    /** Refreshes a specific photo (e.g. after returning from P35 edit save) and updates its page. */
+    public void reloadPhoto(@NonNull String photoId) {
+        if (photoId.trim().isEmpty()) {
+            return;
+        }
         refreshedOnceIds.remove(photoId);
         track(repository.getPhoto(photoId, new PhotoMediaRepository.ResultCallback<>() {
             @Override

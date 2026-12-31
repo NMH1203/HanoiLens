@@ -70,6 +70,7 @@
     <string name="photo_edit_sticker_not_available">Tem này chưa được mở khóa trên tài khoản của bạn.</string>
     <string name="photo_edit_error_validation">Thông số chỉnh sửa chưa hợp lệ, vui lòng kiểm tra lại.</string>
     <string name="photo_edit_error_offline">Mất kết nối mạng. Bản sửa vẫn giữ trên màn hình để bạn lưu lại khi có mạng.</string>
+    <string name="photo_edit_error_timeout">Quá thời gian chờ xử lý bản sửa. Hãy thử lưu lại sau giây lát.</string>
     <string name="photo_edit_error_failed">Không thể tạo bản sửa ảnh lúc này. Vui lòng thử lại.</string>
     <string name="photo_edit_draft_restored">Đã khôi phục bản nháp chỉnh sửa chưa lưu.</string>
     <string name="photo_edit_layer_hint">Kéo để di chuyển · Chụm để phóng/thu hoặc xoay</string>
@@ -107,6 +108,7 @@
     <string name="photo_export_ready_toast">Ảnh dấu ấn đã sẵn sàng · Đã xóa sạch GPS.</string>
     <string name="photo_export_saved_toast">Đã lưu ảnh dấu ấn vào Pictures/HanoiLens · Đã xóa GPS khỏi ảnh.</string>
     <string name="photo_export_failed">Không thể xuất ảnh lúc này. Vui lòng thử lại.</string>
+    <string name="photo_export_error_timeout">Quá thời gian chờ đóng dấu ấn. Hãy thử xuất lại sau giây lát.</string>
     <string name="photo_export_error_offline">Mất kết nối mạng. Vui lòng thử lại khi có kết nối.</string>
     <string name="photo_export_error_precision_escalation">Mức hiển thị vị trí vượt quá giới hạn riêng tư của ảnh hoặc chuyến tham quan.</string>
     <string name="photo_export_share_chooser">Chia sẻ ảnh Hà Nội Lens</string>
