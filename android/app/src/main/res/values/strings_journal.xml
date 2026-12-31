@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- [Ninh] Journal tab, trip detail, stamp collection, trip ended (T41): P15, P28, P31, P32, P33 -->
+    <string name="jr_title">Nhật ký</string>
+    <string name="jr_banner">Nhật ký giữ lại kỷ niệm của bạn, không phải lộ trình đi.</string>
+    <string name="jr_stamps_button">Bộ sưu tập tem</string>
+    <string name="jr_albums_title">Album</string>
+    <string name="jr_album_auto">Tự động</string>
+    <string name="jr_album_mine">Của bạn</string>
+    <string name="jr_album_processing">Đang tạo…</string>
+    <string name="jr_album_failed">Không tạo được</string>
+    <string name="jr_empty">Chưa có chuyến đi nào. Hãy đến một di sản để bắt đầu.</string>
+    <string name="jr_loading">Đang tải…</string>
+    <string name="jr_load_error">Không thể tải dữ liệu. Vui lòng thử lại.</string>
+    <string name="jr_network_error">Không có kết nối mạng. Kiểm tra mạng rồi thử lại.</string>
+    <string name="jr_trip_gone">Chuyến đi này không còn tồn tại.</string>
+    <string name="jr_retry">Thử lại</string>
+    <string name="jr_back">Quay lại</string>
+
+    <string name="jr_status_active">Đang diễn ra</string>
+    <string name="jr_status_paused">Tạm dừng</string>
+    <string name="jr_status_ended">Đã kết thúc</string>
+    <string name="jr_progress_of">%1$d/%2$d công trình đã mở</string>
+    <string name="jr_progress_count">%1$d công trình đã mở</string>
+    <string name="jr_unknown_heritage">Di sản</string>
+
+    <string name="jr_trip_when_range">%1$s – %2$s</string>
+    <string name="jr_trip_stamps">Tem của di sản này: %1$d/%2$d</string>
+    <string name="jr_trip_resume">Tiếp tục chuyến</string>
+    <string name="jr_trip_landmarks">Công trình</string>
+    <string name="jr_trip_landmark_open">Đã mở khóa</string>
+    <string name="jr_trip_landmark_locked">Chưa mở khóa</string>
+    <string name="jr_trip_photos">Ảnh của chuyến</string>
+    <string name="jr_trip_photos_empty">Chưa có ảnh nào trong chuyến này.</string>
+
+    <string name="jr_stamps_title">Bộ sưu tập tem</string>
+    <string name="jr_stamps_total">Đã sưu tầm %1$d/%2$d tem</string>
+    <string name="jr_stamps_empty">Chưa có di sản nào để sưu tầm tem.</string>
+    <string name="jr_stamp_group_progress">%1$d/%2$d</string>
+    <string name="jr_stamp_heritage_label">Tem di sản</string>
+    <string name="jr_stamp_landmark_n">Công trình %1$d</string>
+    <string name="jr_stamp_collected_on">Đã nhận ngày %1$s.</string>
+    <string name="jr_stamp_hint_heritage">Đến %1$s và bắt đầu chuyến để nhận tem di sản.</string>
+    <string name="jr_stamp_hint_landmark">Tại %1$s, chụp %2$s để nhận tem.</string>
+    <string name="jr_ok">Đã hiểu</string>
+
+    <string name="jr_ended_title">Chuyến đã kết thúc</string>
+    <string name="jr_ended_summary">%1$s · %2$d công trình đã mở</string>
+    <string name="jr_ended_note">Chuyến đã được lưu vào Nhật ký của bạn.</string>
+    <string name="jr_ended_journal">Xem Nhật ký</string>
+    <string name="jr_ended_home">Về trang chủ</string>
+</resources>

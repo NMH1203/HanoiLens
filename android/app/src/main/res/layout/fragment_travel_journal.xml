@@ -1,15 +1,110 @@
 <?xml version="1.0" encoding="utf-8"?>
-<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="16dp">
+    android:background="@color/surface"
+    android:orientation="vertical"
+    android:paddingStart="@dimen/screen_margin"
+    android:paddingTop="@dimen/space_5"
+    android:paddingEnd="@dimen/screen_margin">
 
     <TextView
         android:id="@+id/tv_journal_title"
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
+        android:text="@string/jr_title"
         android:textAppearance="?attr/textAppearanceHeadlineMedium"
-        android:text="@string/nav_journal" />
+        android:textColor="@color/on_surface" />
 
-</FrameLayout>
+    <TextView
+        android:id="@+id/tv_journal_banner"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_2"
+        android:text="@string/jr_banner"
+        android:textColor="@color/on_surface_variant" />
+
+    <com.google.android.material.button.MaterialButton
+        android:id="@+id/btn_journal_stamps"
+        style="@style/Widget.Material3.Button.OutlinedButton"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/button_height_l"
+        android:layout_marginTop="@dimen/space_4"
+        android:text="@string/jr_stamps_button" />
+
+    <LinearLayout
+        android:id="@+id/group_journal_albums"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_5"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/jr_albums_title"
+            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:textColor="@color/on_surface" />
+
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_journal_albums"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/space_2" />
+    </LinearLayout>
+
+    <ProgressBar
+        android:id="@+id/progress_journal"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_3"
+        android:contentDescription="@string/jr_loading"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:id="@+id/group_journal_error"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_3"
+        android:background="@color/error_container"
+        android:orientation="vertical"
+        android:padding="@dimen/space_4"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/tv_journal_error"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="@color/on_error_container" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_journal_retry"
+            style="@style/Widget.Material3.Button.OutlinedButton"
+            android:layout_width="wrap_content"
+            android:layout_height="@dimen/button_height_m"
+            android:layout_marginTop="@dimen/space_3"
+            android:text="@string/jr_retry" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tv_journal_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/space_7"
+        android:gravity="center"
+        android:text="@string/jr_empty"
+        android:textColor="@color/on_surface_variant"
+        android:visibility="gone" />
+
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/rv_journal_trips"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="@dimen/space_4"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingBottom="112dp" />
+</LinearLayout>
