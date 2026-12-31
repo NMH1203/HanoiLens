@@ -110,10 +110,12 @@ public class PhotoMediaRepository {
     }
 
     private static final Gson GSON = new Gson();
+    private static volatile OkHttpClient sharedUnloggedDownloadClient;
 
     private final MediaApi mediaApi;
     private final OkHttpClient unloggedDownloadClient;
     private final ExecutorService executor;
+    private final boolean ownsExecutor;
     private final Sleeper sleeper;
     private final long[] backoffMs;
     private final int maxPollAttempts;
@@ -121,8 +123,9 @@ public class PhotoMediaRepository {
     public PhotoMediaRepository(@NonNull Context context) {
         Context app = context.getApplicationContext();
         this.mediaApi = ApiClient.getClient(app).create(MediaApi.class);
-        this.unloggedDownloadClient = buildUnloggedDownloadClient();
+        this.unloggedDownloadClient = getSharedUnloggedDownloadClient();
         this.executor = Executors.newCachedThreadPool();
+        this.ownsExecutor = true;
         this.sleeper = Thread::sleep;
         this.backoffMs = DEFAULT_BACKOFF_MS;
         this.maxPollAttempts = DEFAULT_MAX_POLL_ATTEMPTS;
@@ -139,9 +142,25 @@ public class PhotoMediaRepository {
         this.mediaApi = mediaApi;
         this.unloggedDownloadClient = unloggedDownloadClient;
         this.executor = executor;
+        this.ownsExecutor = false;
         this.sleeper = sleeper;
         this.backoffMs = backoffMs;
         this.maxPollAttempts = maxPollAttempts;
+    }
+
+    @NonNull
+    public static OkHttpClient getSharedUnloggedDownloadClient() {
+        OkHttpClient client = sharedUnloggedDownloadClient;
+        if (client == null) {
+            synchronized (PhotoMediaRepository.class) {
+                client = sharedUnloggedDownloadClient;
+                if (client == null) {
+                    client = buildUnloggedDownloadClient();
+                    sharedUnloggedDownloadClient = client;
+                }
+            }
+        }
+        return client;
     }
 
     @NonNull
@@ -151,6 +170,19 @@ public class PhotoMediaRepository {
                 .readTimeout(45, TimeUnit.SECONDS)
                 .writeTimeout(20, TimeUnit.SECONDS)
                 .build();
+    }
+
+    /** Runs local disk/EXIF/bitmap work on the repository's background executor. */
+    @NonNull
+    public Future<?> submitBackground(@NonNull Runnable task) {
+        return executor.submit(task);
+    }
+
+    /** Releases the repository-owned thread pool when its hosting ViewModel is cleared. */
+    public void shutdown() {
+        if (ownsExecutor) {
+            executor.shutdownNow();
+        }
     }
 
     @NonNull

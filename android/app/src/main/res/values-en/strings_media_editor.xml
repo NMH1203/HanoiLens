@@ -23,6 +23,9 @@
     <string name="photo_viewer_album_coming_soon">Add to journey album will be available from Travel Journal.</string>
     <string name="photo_viewer_precision_dialog_title">Photo location privacy</string>
     <string name="photo_viewer_precision_updated">Updated photo location privacy.</string>
+    <string name="photo_viewer_action_failed">Unable to complete this photo action right now. Please try again.</string>
+    <string name="photo_viewer_action_failed_offline">You are offline. Check your connection and try again.</string>
+    <string name="photo_viewer_action_failed_invalid">This action is not permitted for the photo\'s current state.</string>
 
     <!-- Location precision display labels -->
     <string name="precision_label_none">Hidden</string>
@@ -71,6 +74,25 @@
     <string name="photo_edit_draft_restored">Restored unsaved edit draft.</string>
     <string name="photo_edit_layer_hint">Drag to move · Pinch to scale or rotate</string>
     <string name="photo_edit_no_changes">Make at least one adjustment before saving.</string>
+    <string name="photo_edit_color_cream">Cream</string>
+    <string name="photo_edit_color_black">Black</string>
+    <string name="photo_edit_color_red">Red</string>
+    <string name="photo_edit_color_gold">Gold</string>
+    <string name="photo_edit_color_green">Green</string>
+    <string name="photo_edit_font_brush">Brush script</string>
+    <string name="photo_edit_font_pen">Pen script</string>
+    <string name="photo_edit_font_serif">Heritage Serif</string>
+    <string name="photo_edit_font_sans">Clean Sans</string>
+    <string name="photo_edit_font_mono">Postmark Mono</string>
+    <string name="photo_edit_sticker_type_stamp">Heritage stamp</string>
+    <string name="photo_edit_sticker_type_postmark">Postmark</string>
+    <string name="photo_edit_sticker_type_date">Date</string>
+    <string name="photo_edit_sticker_type_heart">Love Hanoi</string>
+    <string name="photo_edit_sticker_type_badge">Badge</string>
+    <string name="photo_edit_sticker_type_default">Sticker</string>
+    <string name="photo_edit_sticker_text_title">Sticker text</string>
+    <string name="photo_edit_sticker_text_hint">Optional short text…</string>
+    <string name="photo_edit_sticker_text_confirm">Add sticker</string>
 
     <!-- P39 Journey Stamp Export (Task T56) -->
     <string name="photo_export_title">Export with stamp</string>
@@ -85,6 +107,8 @@
     <string name="photo_export_ready_toast">Stamped export ready · GPS metadata stripped.</string>
     <string name="photo_export_saved_toast">Saved to Pictures/HanoiLens · GPS removed from photo.</string>
     <string name="photo_export_failed">Unable to export photo right now. Please try again.</string>
+    <string name="photo_export_error_offline">You are offline. Please try again when connected.</string>
+    <string name="photo_export_error_precision_escalation">Selected location precision exceeds the photo or visit privacy ceiling.</string>
     <string name="photo_export_share_chooser">Share Hanoi Lens photo</string>
     <string name="photo_export_style_minimalist">Minimalist</string>
     <string name="photo_export_style_postcard">Postcard</string>

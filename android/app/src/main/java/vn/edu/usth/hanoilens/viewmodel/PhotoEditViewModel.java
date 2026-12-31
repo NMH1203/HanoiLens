@@ -15,7 +15,9 @@ import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Future;
+import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.PhotoDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.AdjustmentsDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CaptionLayerDto;
@@ -151,7 +153,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> canUndo = new MutableLiveData<>(false);
     private final MutableLiveData<Boolean> canRedo = new MutableLiveData<>(false);
     private final MutableLiveData<List<StickerEntryDto>> stickersCatalogue = new MutableLiveData<>(new ArrayList<>());
-    private final MutableLiveData<EditPresetsDto> presetsCatalogue = new MutableLiveData<>(defaultPresets());
+    private final MutableLiveData<EditPresetsDto> presetsCatalogue;
     private final MutableLiveData<SaveState> saveState = new MutableLiveData<>(SaveState.IDLE);
     private final MutableLiveData<PhotoDto> savedPhoto = new MutableLiveData<>();
     private final MutableLiveData<ApiError> saveError = new MutableLiveData<>();
@@ -159,7 +161,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
 
     private final Deque<EditState> undoStack = new ArrayDeque<>();
     private final Deque<EditState> redoStack = new ArrayDeque<>();
-    private final List<Future<?>> activeTasks = new ArrayList<>();
+    private final List<Future<?>> activeTasks = new CopyOnWriteArrayList<>();
 
     private String currentPhotoId = "";
     private String activeIdempotencyKey = null;
@@ -168,6 +170,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
         super(application);
         this.repository = new PhotoMediaRepository(application);
         this.draftPrefs = application.getSharedPreferences(DRAFT_PREFS, Context.MODE_PRIVATE);
+        this.presetsCatalogue = new MutableLiveData<>(defaultPresets(application));
     }
 
     public LiveData<EditState> getEditState() {
@@ -437,18 +440,32 @@ public class PhotoEditViewModel extends AndroidViewModel {
     }
 
     @NonNull
-    private static EditPresetsDto defaultPresets() {
+    private static EditPresetsDto defaultPresets(@NonNull Context context) {
         List<PresetEntryDto> colors = new ArrayList<>();
-        colors.add(new PresetEntryDto(ImageFilterHelper.PRESET_HANOI_FILM, "Hà Nội Film", null));
-        colors.add(new PresetEntryDto(ImageFilterHelper.PRESET_SEPIA_1990, "Sepia 1990", null));
-        colors.add(new PresetEntryDto(ImageFilterHelper.PRESET_FADED_POSTCARD, "Bưu thiếp", null));
+        colors.add(new PresetEntryDto(
+                ImageFilterHelper.PRESET_HANOI_FILM,
+                context.getString(R.string.photo_edit_preset_hanoi_film),
+                null));
+        colors.add(new PresetEntryDto(
+                ImageFilterHelper.PRESET_SEPIA_1990,
+                context.getString(R.string.photo_edit_preset_sepia_1990),
+                null));
+        colors.add(new PresetEntryDto(
+                ImageFilterHelper.PRESET_FADED_POSTCARD,
+                context.getString(R.string.photo_edit_preset_faded_postcard),
+                null));
 
         List<PresetEntryDto> fonts = new ArrayList<>();
-        fonts.add(new PresetEntryDto("fnt_handwriting_brush", "Chữ tay cọ", null));
-        fonts.add(new PresetEntryDto("fnt_handwriting_pen", "Chữ tay bút", null));
-        fonts.add(new PresetEntryDto("fnt_heritage_serif", "Di sản Serif", null));
-        fonts.add(new PresetEntryDto("fnt_sans_clean", "Sans gọn", null));
-        fonts.add(new PresetEntryDto("fnt_postmark_mono", "Dấu bưu điện", null));
+        fonts.add(new PresetEntryDto(
+                "fnt_handwriting_brush", context.getString(R.string.photo_edit_font_brush), null));
+        fonts.add(new PresetEntryDto(
+                "fnt_handwriting_pen", context.getString(R.string.photo_edit_font_pen), null));
+        fonts.add(new PresetEntryDto(
+                "fnt_heritage_serif", context.getString(R.string.photo_edit_font_serif), null));
+        fonts.add(new PresetEntryDto(
+                "fnt_sans_clean", context.getString(R.string.photo_edit_font_sans), null));
+        fonts.add(new PresetEntryDto(
+                "fnt_postmark_mono", context.getString(R.string.photo_edit_font_mono), null));
         return new EditPresetsDto(colors, fonts);
     }
 
@@ -463,5 +480,6 @@ public class PhotoEditViewModel extends AndroidViewModel {
             f.cancel(true);
         }
         activeTasks.clear();
+        repository.shutdown();
     }
 }

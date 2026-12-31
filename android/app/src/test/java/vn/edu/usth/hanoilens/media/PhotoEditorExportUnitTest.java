@@ -34,6 +34,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import okhttp3.OkHttpClient;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -362,6 +363,28 @@ public class PhotoEditorExportUnitTest {
                             || source.contains("Log.i(") || source.contains("Log.e(")
                             || source.contains("Log.w("));
         }
+    }
+
+    @Test
+    public void repositorySharesDownloadClientAndPrunesStaleExportCache() throws Exception {
+        OkHttpClient first = PhotoMediaRepository.getSharedUnloggedDownloadClient();
+        OkHttpClient second = PhotoMediaRepository.getSharedUnloggedDownloadClient();
+        assertTrue("Unlogged download OkHttpClient should be shared across ViewModels", first == second);
+
+        AtomicInteger ran = new AtomicInteger(0);
+        repository.submitBackground(ran::incrementAndGet).get();
+        assertEquals(1, ran.get());
+
+        File exportDir = tempFolder.newFolder("export_cache_prune");
+        File stale = new File(exportDir, "old.jpg");
+        File fresh = new File(exportDir, "new.jpg");
+        assertTrue(stale.createNewFile());
+        assertTrue(fresh.createNewFile());
+        assertTrue(stale.setLastModified(System.currentTimeMillis() - 48L * 60L * 60L * 1000L));
+
+        SafePhotoSaver.pruneStaleExportCache(exportDir, 24L * 60L * 60L * 1000L);
+        assertFalse("Stale cached export should be pruned", stale.exists());
+        assertTrue("Fresh cached export should remain", fresh.exists());
     }
 
     // ---- Minimal local HTTP server ----

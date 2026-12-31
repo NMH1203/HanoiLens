@@ -8,9 +8,11 @@ import androidx.lifecycle.LiveData;
 import androidx.lifecycle.MutableLiveData;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Future;
 import vn.edu.usth.hanoilens.data.model.PhotoDto;
 import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository;
@@ -41,8 +43,8 @@ public class PhotoViewerViewModel extends AndroidViewModel {
     private final MutableLiveData<Boolean> deletedAndCloseEvent = new MutableLiveData<>(false);
     private final MutableLiveData<ApiError> lastError = new MutableLiveData<>();
 
-    private final Set<String> refreshedOnceIds = new HashSet<>();
-    private final List<Future<?>> activeTasks = new ArrayList<>();
+    private final Set<String> refreshedOnceIds = Collections.newSetFromMap(new ConcurrentHashMap<>());
+    private final List<Future<?>> activeTasks = new CopyOnWriteArrayList<>();
 
     public PhotoViewerViewModel(@NonNull Application application) {
         super(application);
@@ -79,6 +81,10 @@ public class PhotoViewerViewModel extends AndroidViewModel {
 
     public LiveData<ApiError> getLastError() {
         return lastError;
+    }
+
+    public void consumeLastError() {
+        lastError.setValue(null);
     }
 
     @Nullable
@@ -337,5 +343,6 @@ public class PhotoViewerViewModel extends AndroidViewModel {
             f.cancel(true);
         }
         activeTasks.clear();
+        repository.shutdown();
     }
 }

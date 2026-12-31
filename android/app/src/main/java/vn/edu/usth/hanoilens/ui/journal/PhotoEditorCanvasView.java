@@ -302,6 +302,26 @@ public class PhotoEditorCanvasView extends View {
         Bitmap bmp = stickerBitmaps.get(sticker.stickerId);
         if (bmp != null) {
             canvas.drawBitmap(bmp, null, box, null);
+            if (sticker.text != null && !sticker.text.trim().isEmpty()) {
+                Paint badgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                badgePaint.setColor(Color.argb(215, 250, 245, 234));
+                Paint textPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                textPaint.setColor(Color.parseColor("#6B2418"));
+                textPaint.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
+                textPaint.setTextAlign(Paint.Align.CENTER);
+                textPaint.setTextSize(Math.max(16f, half * 0.28f));
+                String custom = sticker.text.trim();
+                float textW = textPaint.measureText(custom);
+                float padX = 12f;
+                float bandH = textPaint.getTextSize() * 1.45f;
+                RectF pill = new RectF(
+                        -Math.min(half, textW / 2f + padX),
+                        half - bandH,
+                        Math.min(half, textW / 2f + padX),
+                        half);
+                canvas.drawRoundRect(pill, 8f, 8f, badgePaint);
+                canvas.drawText(custom, 0f, pill.bottom - textPaint.getTextSize() * 0.3f, textPaint);
+            }
         } else {
             // Heritage postage-stamp style fallback matching P35 mockup
             canvas.drawRoundRect(box, 10f, 10f, stampFillPaint);

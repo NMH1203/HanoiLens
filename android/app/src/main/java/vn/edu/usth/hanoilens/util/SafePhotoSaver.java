@@ -45,6 +45,7 @@ public final class SafePhotoSaver {
 
     private static final String EXPORTS_CACHE_SUBDIR = "exports";
     private static final String GALLERY_SUBDIR = "HanoiLens";
+    private static final long SHARE_CACHE_TTL_MS = 24L * 60L * 60L * 1000L;
 
     private SafePhotoSaver() {
     }
@@ -139,9 +140,28 @@ public final class SafePhotoSaver {
             @NonNull byte[] jpegBytes,
             @NonNull String fileName) throws IOException {
         File exportDir = new File(context.getCacheDir(), EXPORTS_CACHE_SUBDIR);
+        pruneStaleExportCache(exportDir, SHARE_CACHE_TTL_MS);
         File sanitized = writeSanitizedFile(exportDir, fileName, jpegBytes);
         String authority = context.getPackageName() + ".fileprovider";
         return FileProvider.getUriForFile(context, authority, sanitized);
+    }
+
+    /** Best-effort cleanup of stale shared export files older than {@code maxAgeMs}. */
+    public static void pruneStaleExportCache(@NonNull File exportDir, long maxAgeMs) {
+        if (!exportDir.isDirectory()) {
+            return;
+        }
+        File[] files = exportDir.listFiles();
+        if (files == null) {
+            return;
+        }
+        long cutoff = System.currentTimeMillis() - Math.max(0L, maxAgeMs);
+        for (File file : files) {
+            if (file.isFile() && file.lastModified() < cutoff) {
+                //noinspection ResultOfMethodCallIgnored
+                file.delete();
+            }
+        }
     }
 
     @NonNull

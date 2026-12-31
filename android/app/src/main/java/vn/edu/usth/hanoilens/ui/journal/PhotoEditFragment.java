@@ -4,9 +4,12 @@ import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.text.InputFilter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -24,10 +27,13 @@ import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.transition.Transition;
 import com.google.android.material.chip.Chip;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.snackbar.Snackbar;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CropDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.EditPresetsDto;
@@ -225,13 +231,10 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
                         .show();
                 return;
             }
-            if (viewModel.addSticker(entry, null)) {
-                EditState updated = viewModel.getEditState().getValue();
-                if (updated != null && !updated.stickers.isEmpty()) {
-                    selectedIsSticker = true;
-                    selectedLayerIndex = updated.stickers.size() - 1;
-                    updateRemoveLayerButtons();
-                }
+            if (entry.isAllowsText()) {
+                showStickerTextDialog(entry);
+            } else {
+                addStickerLayer(entry, null);
             }
         });
         getBinding().rvEditStickers.setLayoutManager(
@@ -258,13 +261,54 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         populateCaptionColors();
     }
 
+    private void addStickerLayer(@NonNull StickerEntryDto entry, @Nullable String customText) {
+        String cleanText = (customText == null || customText.trim().isEmpty()) ? null : customText.trim();
+        if (viewModel.addSticker(entry, cleanText)) {
+            EditState updated = viewModel.getEditState().getValue();
+            if (updated != null && !updated.stickers.isEmpty()) {
+                selectedIsSticker = true;
+                selectedLayerIndex = updated.stickers.size() - 1;
+                updateRemoveLayerButtons();
+            }
+        }
+    }
+
+    private void showStickerTextDialog(@NonNull StickerEntryDto entry) {
+        if (!isAdded()) return;
+        EditText input = new EditText(requireContext());
+        input.setHint(R.string.photo_edit_sticker_text_hint);
+        input.setSingleLine(true);
+        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
+
+        FrameLayout container = new FrameLayout(requireContext());
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad / 2, pad, 0);
+        container.addView(input);
+
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.photo_edit_sticker_text_title)
+                .setView(container)
+                .setPositiveButton(R.string.photo_edit_sticker_text_confirm, (d, which) -> {
+                    CharSequence raw = input.getText();
+                    addStickerLayer(entry, raw == null ? null : raw.toString());
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
     private void populateCaptionColors() {
-        String[] labels = {"Kem", "Đen", "Đỏ", "Vàng", "Xanh"};
+        int[] labelRes = {
+                R.string.photo_edit_color_cream,
+                R.string.photo_edit_color_black,
+                R.string.photo_edit_color_red,
+                R.string.photo_edit_color_gold,
+                R.string.photo_edit_color_green
+        };
         getBinding().chipsCaptionColors.removeAllViews();
         for (int i = 0; i < CAPTION_COLORS.length; i++) {
             final String hex = CAPTION_COLORS[i];
             Chip chip = new Chip(requireContext());
-            chip.setText(labels[i]);
+            chip.setText(getString(labelRes[i]));
             chip.setCheckable(true);
             chip.setChecked(i == 0);
             chip.setOnClickListener(v -> selectedColorHex = hex);
@@ -529,6 +573,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         }
 
         private final List<PresetEntryDto> items = new ArrayList<>();
+        private final Map<String, Bitmap> thumbCache = new HashMap<>();
         private final OnPresetClick onClick;
         private Bitmap baseBitmap;
         private String selectedPresetId = "";
@@ -538,7 +583,10 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         }
 
         void submitPresets(@NonNull List<PresetEntryDto> serverPresets, @Nullable Bitmap sourceBitmap) {
-            this.baseBitmap = sourceBitmap;
+            if (this.baseBitmap != sourceBitmap) {
+                thumbCache.clear();
+                this.baseBitmap = sourceBitmap;
+            }
             items.clear();
             items.add(new PresetEntryDto(
                     ImageFilterHelper.PRESET_NONE,
@@ -549,6 +597,9 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         }
 
         void setSelectedPresetId(@NonNull String presetId) {
+            if (this.selectedPresetId.equals(presetId)) {
+                return;
+            }
             this.selectedPresetId = presetId;
             notifyDataSetChanged();
         }
@@ -572,8 +623,12 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             holder.binding.cardPresetThumb.setStrokeWidth(selected ? 6 : 2);
 
             if (baseBitmap != null) {
-                holder.binding.ivPresetThumb.setImageBitmap(
-                        ImageFilterHelper.renderPresetThumbnail(baseBitmap, entry.getId(), 136));
+                Bitmap cached = thumbCache.get(entry.getId());
+                if (cached == null) {
+                    cached = ImageFilterHelper.renderPresetThumbnail(baseBitmap, entry.getId(), 136);
+                    thumbCache.put(entry.getId(), cached);
+                }
+                holder.binding.ivPresetThumb.setImageBitmap(cached);
             } else if (entry.getPreviewUrl() != null) {
                 Glide.with(holder.binding.ivPresetThumb).load(entry.getPreviewUrl()).centerCrop()
                         .into(holder.binding.ivPresetThumb);
@@ -648,12 +703,22 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
 
         @NonNull
         private String friendlyStickerLabel(@NonNull StickerEntryDto entry) {
-            if ("STAMP".equalsIgnoreCase(entry.getType())) return "Tem di sản";
-            if ("POSTMARK".equalsIgnoreCase(entry.getType())) return "Dấu bưu điện";
-            if ("DATE".equalsIgnoreCase(entry.getType())) return "Ngày tháng";
-            if ("HEART".equalsIgnoreCase(entry.getType())) return "Yêu Hà Nội";
-            if ("BADGE".equalsIgnoreCase(entry.getType())) return "Huy hiệu";
-            return "Nhãn";
+            if ("STAMP".equalsIgnoreCase(entry.getType())) {
+                return getString(R.string.photo_edit_sticker_type_stamp);
+            }
+            if ("POSTMARK".equalsIgnoreCase(entry.getType())) {
+                return getString(R.string.photo_edit_sticker_type_postmark);
+            }
+            if ("DATE".equalsIgnoreCase(entry.getType())) {
+                return getString(R.string.photo_edit_sticker_type_date);
+            }
+            if ("HEART".equalsIgnoreCase(entry.getType())) {
+                return getString(R.string.photo_edit_sticker_type_heart);
+            }
+            if ("BADGE".equalsIgnoreCase(entry.getType())) {
+                return getString(R.string.photo_edit_sticker_type_badge);
+            }
+            return getString(R.string.photo_edit_sticker_type_default);
         }
 
         final class StickerHolder extends RecyclerView.ViewHolder {

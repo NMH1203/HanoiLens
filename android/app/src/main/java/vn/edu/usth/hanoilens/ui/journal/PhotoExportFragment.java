@@ -27,11 +27,16 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels;
+import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository;
 import vn.edu.usth.hanoilens.databinding.FragmentPhotoExportBinding;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper;
@@ -67,6 +72,9 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
     private String destinationName;
     private String districtName;
     private String dateDisplay = "";
+    @Nullable
+    private ExecutorService previewExecutor;
+    private final AtomicLong previewRequestSeq = new AtomicLong(0);
 
     private final ActivityResultLauncher<String> storagePermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -198,8 +206,13 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
 
         viewModel.getExportError().observe(getViewLifecycleOwner(), error -> {
             if (error == null || getView() == null) return;
+            viewModel.consumeExportError();
             if (error.httpCode == 429) {
                 RateLimitFeedback.showRateLimitedSnackbar(getBinding().rootPhotoExport, error.retryAfterSeconds);
+            } else if (PhotoMediaRepository.CODE_PRECISION_ESCALATION.equalsIgnoreCase(error.code)) {
+                Snackbar.make(getBinding().rootPhotoExport, R.string.photo_export_error_precision_escalation, Snackbar.LENGTH_LONG).show();
+            } else if (error.networkError) {
+                Snackbar.make(getBinding().rootPhotoExport, R.string.photo_export_error_offline, Snackbar.LENGTH_LONG).show();
             } else {
                 Snackbar.make(getBinding().rootPhotoExport, R.string.photo_export_failed, Snackbar.LENGTH_LONG).show();
             }
@@ -227,7 +240,7 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
         Glide.with(this)
                 .asBitmap()
                 .load(photoUrl)
-                .override(1200, 1200)
+                .override(800, 800)
                 .into(new CustomTarget<Bitmap>() {
                     @Override
                     public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
@@ -247,23 +260,51 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
         if (viewModel.getExportState().getValue() == ExportUiState.READY) {
             return;
         }
-        String style = viewModel.getSelectedStyle().getValue() != null
+        final Bitmap base = sourceBitmap;
+        final String style = viewModel.getSelectedStyle().getValue() != null
                 ? viewModel.getSelectedStyle().getValue() : PhotoEditModels.STYLE_POSTCARD;
-        Set<String> fields = viewModel.getSelectedFields().getValue() != null
-                ? viewModel.getSelectedFields().getValue() : Collections.emptySet();
-        String precision = viewModel.getSelectedPrecision().getValue() != null
+        final Set<String> fields = viewModel.getSelectedFields().getValue() != null
+                ? new LinkedHashSet<>(viewModel.getSelectedFields().getValue()) : Collections.emptySet();
+        final String precision = viewModel.getSelectedPrecision().getValue() != null
                 ? viewModel.getSelectedPrecision().getValue() : PhotoEditModels.PRECISION_NONE;
+        final String weatherSample = getString(R.string.photo_export_weather_sample);
+        final long seq = previewRequestSeq.incrementAndGet();
 
-        Bitmap preview = JourneyStampRenderer.renderPreview(
-                sourceBitmap,
-                style,
-                fields,
-                precision,
-                destinationName,
-                districtName,
-                dateDisplay,
-                getString(R.string.photo_export_weather_sample));
-        getBinding().ivExportPreview.setImageBitmap(preview);
+        if (previewExecutor == null || previewExecutor.isShutdown()) {
+            previewExecutor = Executors.newSingleThreadExecutor();
+        }
+        previewExecutor.execute(() -> {
+            if (seq != previewRequestSeq.get()) {
+                return;
+            }
+            Bitmap preview = JourneyStampRenderer.renderPreview(
+                    base,
+                    style,
+                    fields,
+                    precision,
+                    destinationName,
+                    districtName,
+                    dateDisplay,
+                    weatherSample);
+            android.app.Activity activity = getActivity();
+            if (activity == null) return;
+            activity.runOnUiThread(() -> {
+                if (getView() != null
+                        && seq == previewRequestSeq.get()
+                        && viewModel.getExportState().getValue() != ExportUiState.READY) {
+                    getBinding().ivExportPreview.setImageBitmap(preview);
+                }
+            });
+        });
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (previewExecutor != null) {
+            previewExecutor.shutdownNow();
+            previewExecutor = null;
+        }
+        super.onDestroyView();
     }
 
     private void requestStorageAndSave() {

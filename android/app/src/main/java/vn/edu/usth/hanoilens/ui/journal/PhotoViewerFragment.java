@@ -203,9 +203,24 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
 
         viewModel.getLastError().observe(getViewLifecycleOwner(), error -> {
             if (error == null || getView() == null) return;
+            viewModel.consumeLastError();
             if (error.httpCode == 429) {
                 RateLimitFeedback.showRateLimitedSnackbar(getBinding().rootPhotoViewer, error.retryAfterSeconds);
+                return;
             }
+            if (viewModel.getUiState().getValue() != PhotoViewerViewModel.UiState.READY) {
+                // Full-screen StateView already explains initial-load failures.
+                return;
+            }
+            int msgRes;
+            if (error.networkError) {
+                msgRes = R.string.photo_viewer_action_failed_offline;
+            } else if (error.httpCode == 409 || error.httpCode == 422) {
+                msgRes = R.string.photo_viewer_action_failed_invalid;
+            } else {
+                msgRes = R.string.photo_viewer_action_failed;
+            }
+            Snackbar.make(getBinding().rootPhotoViewer, msgRes, Snackbar.LENGTH_LONG).show();
         });
     }
 

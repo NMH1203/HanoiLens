@@ -14,6 +14,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Future;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.ExportStatusDto;
@@ -43,6 +44,7 @@ public class PhotoExportViewModel extends AndroidViewModel {
     }
 
     private final PhotoMediaRepository repository;
+    private final boolean ownsRepository;
 
     private final MutableLiveData<String> selectedStyle = new MutableLiveData<>(PhotoEditModels.STYLE_POSTCARD);
     private final MutableLiveData<Set<String>> selectedFields = new MutableLiveData<>(new LinkedHashSet<>(Arrays.asList(
@@ -58,22 +60,24 @@ public class PhotoExportViewModel extends AndroidViewModel {
     private final MutableLiveData<String> toastEvent = new MutableLiveData<>();
     private final MutableLiveData<Uri> shareUriEvent = new MutableLiveData<>();
 
-    private final List<Future<?>> activeTasks = new ArrayList<>();
+    private final List<Future<?>> activeTasks = new CopyOnWriteArrayList<>();
     private String photoId = "";
     @Nullable
     private String sourceVariantId;
     @Nullable
-    private byte[] cachedExportBytes;
+    private volatile byte[] cachedExportBytes;
 
     public PhotoExportViewModel(@NonNull Application application) {
         super(application);
         this.repository = new PhotoMediaRepository(application);
+        this.ownsRepository = true;
     }
 
     /** Constructor for deterministic JVM unit tests. */
     public PhotoExportViewModel(@NonNull Application application, @NonNull PhotoMediaRepository repository) {
         super(application);
         this.repository = repository;
+        this.ownsRepository = false;
     }
 
     public LiveData<String> getSelectedStyle() {
@@ -102,6 +106,10 @@ public class PhotoExportViewModel extends AndroidViewModel {
 
     public LiveData<ApiError> getExportError() {
         return exportError;
+    }
+
+    public void consumeExportError() {
+        exportError.setValue(null);
     }
 
     public LiveData<String> getToastEvent() {
@@ -224,8 +232,10 @@ public class PhotoExportViewModel extends AndroidViewModel {
         }
         exportState.setValue(ExportUiState.SAVING_OR_SHARING);
         String fileName = "hanoilens_stamp_" + ready.getId() + ".jpg";
-        if (cachedExportBytes != null) {
-            saveBytesToGallery(cachedExportBytes, fileName, savedToast, failedToast);
+        byte[] cached = cachedExportBytes;
+        if (cached != null) {
+            track(repository.submitBackground(() ->
+                    saveBytesToGallery(cached, fileName, savedToast, failedToast)));
             return;
         }
         track(repository.downloadBinary(ready.getDownloadUrl(), new PhotoMediaRepository.ResultCallback<>() {
@@ -251,8 +261,10 @@ public class PhotoExportViewModel extends AndroidViewModel {
         }
         exportState.setValue(ExportUiState.SAVING_OR_SHARING);
         String fileName = "hanoilens_share_" + ready.getId() + ".jpg";
-        if (cachedExportBytes != null) {
-            prepareShare(cachedExportBytes, fileName, failedToast);
+        byte[] cached = cachedExportBytes;
+        if (cached != null) {
+            track(repository.submitBackground(() ->
+                    prepareShare(cached, fileName, failedToast)));
             return;
         }
         track(repository.downloadBinary(ready.getDownloadUrl(), new PhotoMediaRepository.ResultCallback<>() {
@@ -315,5 +327,8 @@ public class PhotoExportViewModel extends AndroidViewModel {
             f.cancel(true);
         }
         activeTasks.clear();
+        if (ownsRepository) {
+            repository.shutdown();
+        }
     }
 }
