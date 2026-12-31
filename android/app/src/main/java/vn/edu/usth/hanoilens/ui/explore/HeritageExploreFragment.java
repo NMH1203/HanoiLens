@@ -9,6 +9,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.tabs.TabLayout;
@@ -133,10 +134,27 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
         });
         viewModel.getNavigation().observe(getViewLifecycleOwner(), (ConsumableEvent<String> event) -> {
             String target = event == null ? null : event.getContentIfNotHandled();
-            if (VisitViewModel.NAV_HOME.equals(target)) {
+            if (target == null) {
+                return;
+            }
+            if (target.startsWith(VisitViewModel.NAV_ENDED_PREFIX)) {
+                openTripEnded(target.substring(VisitViewModel.NAV_ENDED_PREFIX.length()));
+            } else if (VisitViewModel.NAV_HOME.equals(target)) {
                 NavHostFragment.findNavController(this).popBackStack(R.id.nav_explore, false);
             }
         });
+    }
+
+    /** P31: the summary of the trip that just ended; the trip page cannot be reached again with Back. */
+    private void openTripEnded(String visitId) {
+        try {
+            Bundle args = new Bundle();
+            args.putString("visitId", visitId);
+            NavOptions options = new NavOptions.Builder().setPopUpTo(R.id.nav_explore, false).build();
+            NavHostFragment.findNavController(this).navigate(R.id.nav_trip_ended, args, options);
+        } catch (IllegalArgumentException destinationMissing) {
+            NavHostFragment.findNavController(this).popBackStack(R.id.nav_explore, false);   // graph without P31: go home
+        }
     }
 
     /** P26: "Tạm dừng chuyến ở {di sản}? Tiến độ được lưu, bạn tiếp tục từ trang chủ." */

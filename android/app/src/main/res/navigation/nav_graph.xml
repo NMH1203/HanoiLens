@@ -210,5 +210,21 @@
         android:name="vn.edu.usth.hanoilens.ui.events.EventMemoryFragment"
         android:label="@string/nav_events" />
 
+        <!-- Journal (T41): P33 trip detail, P15/P28 stamp collection, P31 trip ended. -->
+    <fragment
+        android:id="@+id/nav_trip_detail"
+        android:name="vn.edu.usth.hanoilens.ui.journal.TripDetailFragment"
+        android:label="@string/jr_title" />
+
+    <fragment
+        android:id="@+id/nav_stamp_collection"
+        android:name="vn.edu.usth.hanoilens.ui.journal.StampCollectionFragment"
+        android:label="@string/jr_stamps_title" />
+
+    <fragment
+        android:id="@+id/nav_trip_ended"
+        android:name="vn.edu.usth.hanoilens.ui.journal.TripEndedFragment"
+        android:label="@string/jr_ended_title" />
+
     
 </navigation>
