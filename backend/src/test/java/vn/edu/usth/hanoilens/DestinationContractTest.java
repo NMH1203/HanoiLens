@@ -50,9 +50,16 @@ class DestinationContractTest extends IntegrationTestBase {
 
     @Test
     void seedHasThreeFlagshipDestinations() throws Exception {
+        // Other integration tests insert additional PUBLISHED destinations into the shared DB.
         mvc.perform(get("/v1/destinations").param("limit", "50"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(3));
+                .andExpect(jsonPath("$.data.length()").value(org.hamcrest.Matchers.greaterThanOrEqualTo(3)));
+        for (String slug : new String[] {
+                "van-mieu-quoc-tu-giam", "hoang-thanh-thang-long", "ho-hoan-kiem-den-ngoc-son"}) {
+            mvc.perform(get("/v1/destinations").param("search", slug).param("limit", "50"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data[?(@.slug=='" + slug + "')]").isNotEmpty());
+        }
     }
 
     @Test
@@ -70,13 +77,14 @@ class DestinationContractTest extends IntegrationTestBase {
 
     @Test
     void searchSupportsDiacriticInsensitiveVietnameseDistrictAndLandmarkNames() throws Exception {
-        mvc.perform(get("/v1/destinations").param("search", "van mieu"))
+        // Use limit=50 and a seeded landmark unique to Văn Miếu so temporary rows from other tests cannot push it off page 1.
+        mvc.perform(get("/v1/destinations").param("search", "van mieu").param("limit", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id=='" + VAN_MIEU + "')]").isNotEmpty());
-        mvc.perform(get("/v1/destinations").param("search", "khue van cac"))
+        mvc.perform(get("/v1/destinations").param("search", "dai thanh mon").param("limit", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id=='" + VAN_MIEU + "')]").isNotEmpty());
-        mvc.perform(get("/v1/destinations").param("search", "ba dinh"))
+        mvc.perform(get("/v1/destinations").param("search", "ba dinh").param("limit", "50"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[?(@.id=='0193b6a0-0000-7000-8000-000000000002')]").isNotEmpty());
     }
