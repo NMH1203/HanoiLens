@@ -220,18 +220,20 @@ public class JourneyStampRenderer {
             int cardH = Math.max(48, Math.round(h * 0.14f));
             int cardW = Math.max(120, w - margin * 2);
             int cardY = h - margin - cardH;
+            int arc = Math.max(14, Math.round(cardH * 0.22f));
+            int textInset = Math.max(12, Math.round(cardH * 0.22f));
 
             g.setColor(new Color(252, 248, 240, 224));
-            g.fillRoundRect(margin, cardY, cardW, cardH, 14, 14);
+            g.fillRoundRect(margin, cardY, cardW, cardH, arc, arc);
             g.setColor(new Color(165, 42, 42, 220));
-            g.setStroke(new BasicStroke(2f));
-            g.drawRoundRect(margin, cardY, cardW, cardH, 14, 14);
+            g.setStroke(new BasicStroke(Math.max(2f, cardH * 0.028f)));
+            g.drawRoundRect(margin, cardY, cardW, cardH, arc, arc);
 
             drawStampTextBlock(
                     g,
-                    margin + 12,
+                    margin + textInset,
                     cardY + Math.max(6, cardH / 10),
-                    cardW - cardH - 16,
+                    cardW - cardH - textInset - 8,
                     cardH - Math.max(10, cardH / 6),
                     locationLine,
                     metaLine,
@@ -324,8 +326,9 @@ public class JourneyStampRenderer {
         String primary = (locationLine != null && !locationLine.isBlank()) ? locationLine : "HANOI LENS";
         String secondary = (metaLine != null && !metaLine.isBlank()) ? metaLine : "";
 
-        float primarySize = Math.max(11f, Math.min(28f, boxHeight * 0.38f));
-        float secondarySize = Math.max(9f, Math.min(20f, boxHeight * 0.27f));
+        // Scale font size proportionally to image resolution (no small 28px ceiling that breaks 3000px+ phone photos)
+        float primarySize = Math.max(12f, boxHeight * 0.34f);
+        float secondarySize = Math.max(10f, boxHeight * 0.24f);
 
         Font primaryFont = loadFont(primaryFontPath, primarySize);
         g.setFont(primaryFont);
