@@ -1,11 +1,14 @@
 package vn.edu.usth.hanoilens.ui.camera;
 
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.OvershootInterpolator;
 import android.widget.TextView;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -59,12 +62,17 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     private static final int COLOR_ZOOM_SELECTED_TEXT = Color.parseColor("#1F1B17");
     private static final int COLOR_ZOOM_UNSELECTED_TEXT = Color.WHITE;
+    private static final long SHUTTER_FLASH_IN_MS = 40L;
+    private static final long SHUTTER_FLASH_OUT_MS = 130L;
+    private static final float SHUTTER_FLASH_PEAK_ALPHA = 0.85f;
+    private static final int INSTANT_THUMB_MAX_PX = 160;
 
     private CameraCaptureViewModel cameraViewModel;
     private ExecutorService cameraExecutor;
     @Nullable private ProcessCameraProvider cameraProvider;
     @Nullable private Camera boundCamera;
     @Nullable private ImageCapture imageCapture;
+    @Nullable private Bitmap instantPreviewBitmap;
 
     private boolean hostedInExploreTab = false;
     private boolean permissionDialogShownOnce = false;
@@ -132,6 +140,12 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     @Override
     public void onDestroyView() {
+        if (getView() != null) {
+            getBinding().viewCameraShutterFlash.animate().cancel();
+            getBinding().btnCameraShutter.animate().cancel();
+            getBinding().cardCameraThumbnail.animate().cancel();
+        }
+        instantPreviewBitmap = null;
         if (cameraProvider != null) {
             cameraProvider.unbindAll();
             cameraProvider = null;
@@ -238,12 +252,20 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             }
             if (thumbnailUrl == null || thumbnailUrl.isEmpty()) {
                 Glide.with(this).clear(getBinding().ivCameraThumbnail);
-                getBinding().ivCameraThumbnail.setImageDrawable(null);
+                if (instantPreviewBitmap != null
+                        && isCaptureInFlight(cameraViewModel.getCaptureState().getValue())) {
+                    getBinding().cardCameraThumbnail.setVisibility(View.VISIBLE);
+                    getBinding().ivCameraThumbnail.setImageBitmap(instantPreviewBitmap);
+                } else {
+                    getBinding().ivCameraThumbnail.setImageDrawable(null);
+                }
                 return;
             }
             getBinding().cardCameraThumbnail.setVisibility(View.VISIBLE);
+            Drawable currentPlaceholder = getBinding().ivCameraThumbnail.getDrawable();
             Glide.with(this)
                     .load(thumbnailUrl)
+                    .placeholder(currentPlaceholder)
                     .centerCrop()
                     .listener(new RequestListener<Drawable>() {
                         @Override
@@ -263,6 +285,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                                 Target<Drawable> target,
                                 DataSource dataSource,
                                 boolean isFirstResource) {
+                            instantPreviewBitmap = null;
                             cameraViewModel.onThumbnailLoaded();
                             return false;
                         }
@@ -452,6 +475,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         ImageCapture.OutputFileOptions outputOptions =
                 new ImageCapture.OutputFileOptions.Builder(photoFile).build();
 
+        triggerShutterFeedback();
         cameraViewModel.onCaptureStarted();
         imageCapture.takePicture(
                 outputOptions,
@@ -480,6 +504,12 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         renderOverlayState(state);
 
         CaptureState safeState = state == null ? CaptureState.IDLE : state;
+        if (safeState == CaptureState.FAILED || safeState == CaptureState.NO_ACTIVE_VISIT) {
+            instantPreviewBitmap = null;
+            if (cameraViewModel.getLatestThumbnailUrl().getValue() == null) {
+                getBinding().ivCameraThumbnail.setImageDrawable(null);
+            }
+        }
         boolean busy = safeState == CaptureState.CAPTURING;
         getBinding().btnCameraShutter.setEnabled(!busy && cameraViewModel.hasActiveVisit());
 
@@ -492,6 +522,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         boolean hasPhotoCard = showProgress
                 || safeState == CaptureState.PROCESSING
                 || safeState == CaptureState.READY
+                || instantPreviewBitmap != null
                 || cameraViewModel.getLatestThumbnailUrl().getValue() != null;
         getBinding().cardCameraThumbnail.setVisibility(hasPhotoCard ? View.VISIBLE : View.GONE);
 
@@ -632,6 +663,92 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         }
         args.putString(LandmarkRecognitionFragment.ARG_DESTINATION_NAME, cameraViewModel.getActiveDestinationName());
         findNavControllerSafely().navigate(R.id.nav_landmark_recognition, args);
+    }
+
+    private void triggerShutterFeedback() {
+        if (getView() == null || !isAdded()) {
+            return;
+        }
+        View shutterBtn = getBinding().btnCameraShutter;
+        shutterBtn.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
+        shutterBtn.animate().cancel();
+        shutterBtn.animate()
+                .scaleX(0.88f)
+                .scaleY(0.88f)
+                .setDuration(55L)
+                .withEndAction(() -> {
+                    if (getView() == null) return;
+                    shutterBtn.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(120L)
+                            .setInterpolator(new OvershootInterpolator(1.6f))
+                            .start();
+                })
+                .start();
+
+        View flashOverlay = getBinding().viewCameraShutterFlash;
+        flashOverlay.animate().cancel();
+        flashOverlay.setAlpha(0f);
+        flashOverlay.setVisibility(View.VISIBLE);
+        flashOverlay.animate()
+                .alpha(SHUTTER_FLASH_PEAK_ALPHA)
+                .setDuration(SHUTTER_FLASH_IN_MS)
+                .withEndAction(() -> {
+                    if (getView() == null) return;
+                    flashOverlay.animate()
+                            .alpha(0f)
+                            .setDuration(SHUTTER_FLASH_OUT_MS)
+                            .withEndAction(() -> {
+                                if (getView() != null) {
+                                    flashOverlay.setVisibility(View.GONE);
+                                }
+                            })
+                            .start();
+                })
+                .start();
+
+        Bitmap liveSnap = getBinding().previewCameraViewfinder.getBitmap();
+        if (liveSnap != null) {
+            instantPreviewBitmap = createInstantThumbnail(liveSnap);
+            if (instantPreviewBitmap != liveSnap) {
+                liveSnap.recycle();
+            }
+            Glide.with(this).clear(getBinding().ivCameraThumbnail);
+            getBinding().ivCameraThumbnail.setImageBitmap(instantPreviewBitmap);
+            View thumbCard = getBinding().cardCameraThumbnail;
+            thumbCard.setVisibility(View.VISIBLE);
+            thumbCard.animate().cancel();
+            thumbCard.setScaleX(0.72f);
+            thumbCard.setScaleY(0.72f);
+            thumbCard.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(160L)
+                    .setInterpolator(new OvershootInterpolator(1.4f))
+                    .start();
+        }
+    }
+
+    @NonNull
+    private static Bitmap createInstantThumbnail(@NonNull Bitmap source) {
+        int w = source.getWidth();
+        int h = source.getHeight();
+        int maxEdge = Math.max(w, h);
+        if (maxEdge <= INSTANT_THUMB_MAX_PX || w <= 0 || h <= 0) {
+            return source;
+        }
+        float scale = (float) INSTANT_THUMB_MAX_PX / (float) maxEdge;
+        int dstW = Math.max(1, Math.round(w * scale));
+        int dstH = Math.max(1, Math.round(h * scale));
+        return Bitmap.createScaledBitmap(source, dstW, dstH, true);
+    }
+
+    private static boolean isCaptureInFlight(@Nullable CaptureState state) {
+        return state == CaptureState.CAPTURING
+                || state == CaptureState.UPLOADING
+                || state == CaptureState.PROCESSING
+                || state == CaptureState.QUEUED_OFFLINE;
     }
 
     private void navigateToExplore() {
