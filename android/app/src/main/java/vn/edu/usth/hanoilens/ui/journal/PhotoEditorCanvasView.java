@@ -106,6 +106,9 @@ public class PhotoEditorCanvasView extends View {
     private final Paint cropBorderPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cropGridPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint cropBracketPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cropRatioBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cropRatioStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint cropRatioTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectionBoxPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint handleDeleteFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint handleZoomFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -183,6 +186,17 @@ public class PhotoEditorCanvasView extends View {
         cropBracketPaint.setColor(Color.WHITE);
         cropBracketPaint.setStrokeWidth(3.5f * density);
         cropBracketPaint.setStrokeCap(Paint.Cap.ROUND);
+
+        cropRatioBgPaint.setStyle(Paint.Style.FILL);
+        cropRatioBgPaint.setColor(Color.argb(195, 24, 20, 17));
+
+        cropRatioStrokePaint.setStyle(Paint.Style.STROKE);
+        cropRatioStrokePaint.setColor(Color.argb(210, 242, 184, 92));
+        cropRatioStrokePaint.setStrokeWidth(1.2f * density);
+
+        cropRatioTextPaint.setTextAlign(Paint.Align.CENTER);
+        cropRatioTextPaint.setTextSize(12f * density);
+        cropRatioTextPaint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
 
         selectionBoxPaint.setStyle(Paint.Style.STROKE);
         selectionBoxPaint.setColor(Color.WHITE);
@@ -555,7 +569,71 @@ public class PhotoEditorCanvasView extends View {
             canvas.drawLine(midX - midLen, cropRect.bottom, midX + midLen, cropRect.bottom, cropBracketPaint);
             canvas.drawLine(cropRect.left, midY - midLen, cropRect.left, midY + midLen, cropBracketPaint);
             canvas.drawLine(cropRect.right, midY - midLen, cropRect.right, midY + midLen, cropBracketPaint);
+
+            // Live ratio pill right above the crop frame
+            drawCropAspectBadge(canvas, cropRect);
         }
+    }
+
+    /** Formats a live crop aspect ratio, snapping display label when matching a standard ratio. */
+    @NonNull
+    public static String formatCropAspectLabel(float ratio) {
+        String standard = matchStandardAspectLabel(ratio);
+        if (standard != null) {
+            return standard;
+        }
+        if (ratio >= 1f) {
+            return String.format(java.util.Locale.ROOT, "%.2f:1", ratio);
+        }
+        return String.format(java.util.Locale.ROOT, "1:%.2f", 1f / Math.max(0.01f, ratio));
+    }
+
+    @Nullable
+    public static String matchStandardAspectLabel(float ratio) {
+        final float tol = 0.025f;
+        if (Math.abs(ratio - 1f) <= tol) return "1:1";
+        if (Math.abs(ratio - (4f / 3f)) <= tol) return "4:3";
+        if (Math.abs(ratio - (3f / 4f)) <= tol) return "3:4";
+        if (Math.abs(ratio - 1.5f) <= tol) return "3:2";
+        if (Math.abs(ratio - (2f / 3f)) <= tol) return "2:3";
+        if (Math.abs(ratio - (16f / 9f)) <= tol) return "16:9";
+        if (Math.abs(ratio - (9f / 16f)) <= tol) return "9:16";
+        if (Math.abs(ratio - 1.25f) <= tol) return "5:4";
+        if (Math.abs(ratio - 0.8f) <= tol) return "4:5";
+        return null;
+    }
+
+    private void drawCropAspectBadge(@NonNull Canvas canvas, @NonNull RectF cropRect) {
+        float ratio = cropRect.width() / Math.max(1f, cropRect.height());
+        String standard = matchStandardAspectLabel(ratio);
+        String label = formatCropAspectLabel(ratio);
+
+        cropRatioTextPaint.setColor(standard != null ? Color.rgb(242, 184, 92) : Color.WHITE);
+        float textW = cropRatioTextPaint.measureText(label);
+        Paint.FontMetrics fm = cropRatioTextPaint.getFontMetrics();
+        float textH = fm.descent - fm.ascent;
+        float padX = 10f * density;
+        float padY = 4f * density;
+        float pillW = textW + padX * 2f;
+        float pillH = textH + padY * 2f;
+        float margin = 8f * density;
+
+        float cx = cropRect.centerX();
+        float pillBottom = cropRect.top - margin;
+        float pillTop = pillBottom - pillH;
+        // If crop frame touches the top of the canvas, keep the pill cleanly visible right inside top edge
+        if (pillTop < 4f * density) {
+            pillTop = cropRect.top + margin;
+            pillBottom = pillTop + pillH;
+        }
+        RectF pill = new RectF(cx - pillW / 2f, pillTop, cx + pillW / 2f, pillBottom);
+        float radius = pillH / 2f;
+        canvas.drawRoundRect(pill, radius, radius, cropRatioBgPaint);
+        if (standard != null) {
+            canvas.drawRoundRect(pill, radius, radius, cropRatioStrokePaint);
+        }
+        float baseline = pill.centerY() - (fm.ascent + fm.descent) / 2f;
+        canvas.drawText(label, pill.centerX(), baseline, cropRatioTextPaint);
     }
 
     private float computeStickerHalfSize(double scale) {

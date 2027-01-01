@@ -69,6 +69,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT).withZone(ZoneId.systemDefault());
 
     private static final String STATE_ACTIVE_TAB = "state_active_tab";
+    private static final String STATE_CROP_MODE = "state_crop_mode";
     private static final String STATE_SELECTED_FONT = "state_selected_font";
     private static final String STATE_SELECTED_COLOR = "state_selected_color";
     private static final String STATE_SELECTED_IS_STICKER = "state_selected_is_sticker";
@@ -76,6 +77,10 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
 
     private enum ToolTab {
         CROP, ADJUST, PRESETS, STICKERS, CAPTION
+    }
+
+    private enum CropPresetMode {
+        FULL, CUSTOM, RATIO_1_1, RATIO_4_3, RATIO_3_4
     }
 
     private static final String[] CAPTION_COLORS = {
@@ -89,6 +94,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
     private String capturedAtIso;
     private Bitmap loadedBitmap;
     private ToolTab activeTab = ToolTab.PRESETS;
+    private CropPresetMode cropPresetMode = CropPresetMode.FULL;
 
     private boolean selectedIsSticker = false;
     private int selectedLayerIndex = -1;
@@ -119,6 +125,10 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             int tabOrdinal = savedInstanceState.getInt(STATE_ACTIVE_TAB, ToolTab.PRESETS.ordinal());
             ToolTab[] tabs = ToolTab.values();
             activeTab = (tabOrdinal >= 0 && tabOrdinal < tabs.length) ? tabs[tabOrdinal] : ToolTab.PRESETS;
+            int cropOrdinal = savedInstanceState.getInt(STATE_CROP_MODE, CropPresetMode.FULL.ordinal());
+            CropPresetMode[] cropModes = CropPresetMode.values();
+            cropPresetMode = (cropOrdinal >= 0 && cropOrdinal < cropModes.length)
+                    ? cropModes[cropOrdinal] : CropPresetMode.FULL;
             selectedFontId = savedInstanceState.getString(STATE_SELECTED_FONT, selectedFontId);
             selectedColorHex = savedInstanceState.getString(STATE_SELECTED_COLOR, selectedColorHex);
             selectedIsSticker = savedInstanceState.getBoolean(STATE_SELECTED_IS_STICKER, false);
@@ -142,6 +152,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt(STATE_ACTIVE_TAB, activeTab.ordinal());
+        outState.putInt(STATE_CROP_MODE, cropPresetMode.ordinal());
         outState.putString(STATE_SELECTED_FONT, selectedFontId);
         outState.putString(STATE_SELECTED_COLOR, selectedColorHex);
         outState.putBoolean(STATE_SELECTED_IS_STICKER, selectedIsSticker);
@@ -207,13 +218,12 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
 
             @Override
             public void onCropChanged(@Nullable CropDto crop, boolean enteredCustom) {
-                if (getView() != null) {
-                    if (enteredCustom) {
-                        getBinding().chipCropCustom.setChecked(true);
-                    } else if (crop == null) {
-                        getBinding().chipCropFull.setChecked(true);
-                    }
+                if (crop == null) {
+                    cropPresetMode = CropPresetMode.FULL;
+                } else if (enteredCustom) {
+                    cropPresetMode = CropPresetMode.CUSTOM;
                 }
+                applyCropChipUiFromMode();
                 viewModel.setCrop(crop);
             }
         });
@@ -222,11 +232,13 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
     private void setupToolPanels() {
         // 1. Crop & Rotate (Full, Custom freeform, 1:1, 4:3, 3:4 + zoom/pan + 3x3 dashed grid)
         getBinding().chipCropFull.setOnClickListener(v -> {
+            cropPresetMode = CropPresetMode.FULL;
             getBinding().canvasPhotoEditor.resetCropViewport();
             getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
             viewModel.setCrop(null);
         });
         getBinding().chipCropCustom.setOnClickListener(v -> {
+            cropPresetMode = CropPresetMode.CUSTOM;
             getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
             EditState cur = viewModel.getEditState().getValue();
             if (cur == null || cur.crop == null) {
@@ -234,16 +246,19 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             }
         });
         getBinding().chipCrop11.setOnClickListener(v -> {
+            cropPresetMode = CropPresetMode.RATIO_1_1;
             getBinding().canvasPhotoEditor.resetCropViewport();
             getBinding().canvasPhotoEditor.setCropAspectRatio(1f);
             viewModel.setCrop(computeCenteredCrop(1f));
         });
         getBinding().chipCrop43.setOnClickListener(v -> {
+            cropPresetMode = CropPresetMode.RATIO_4_3;
             getBinding().canvasPhotoEditor.resetCropViewport();
             getBinding().canvasPhotoEditor.setCropAspectRatio(4f / 3f);
             viewModel.setCrop(computeCenteredCrop(4f / 3f));
         });
         getBinding().chipCrop34.setOnClickListener(v -> {
+            cropPresetMode = CropPresetMode.RATIO_3_4;
             getBinding().canvasPhotoEditor.resetCropViewport();
             getBinding().canvasPhotoEditor.setCropAspectRatio(3f / 4f);
             viewModel.setCrop(computeCenteredCrop(3f / 4f));
@@ -251,6 +266,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         getBinding().btnRotateLeft.setOnClickListener(v -> viewModel.rotateBy(-90f));
         getBinding().btnRotateRight.setOnClickListener(v -> viewModel.rotateBy(90f));
         getBinding().btnCropReset.setOnClickListener(v -> {
+            cropPresetMode = CropPresetMode.FULL;
             getBinding().canvasPhotoEditor.resetCropViewport();
             getBinding().chipCropFull.setChecked(true);
             viewModel.resetCropAndRotation();
@@ -673,32 +689,39 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
 
     private void syncCropChipSelection(@NonNull EditState state) {
         if (getView() == null) return;
-        CropDto c = state.crop;
-        if (c == null) {
-            getBinding().chipCropFull.setChecked(true);
-            getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
-            return;
+        if (state.crop == null) {
+            cropPresetMode = CropPresetMode.FULL;
+        } else if (cropPresetMode == CropPresetMode.FULL) {
+            // Restored crop (e.g., from draft or Undo) defaults to freeform Custom without auto-locking a ratio
+            cropPresetMode = CropPresetMode.CUSTOM;
         }
-        float imgAspect = 1f;
-        if (loadedBitmap != null && loadedBitmap.getWidth() > 0 && loadedBitmap.getHeight() > 0) {
-            boolean swapped = Math.abs(Math.round(state.rotationDegrees) % 180) == 90;
-            float bw = swapped ? loadedBitmap.getHeight() : loadedBitmap.getWidth();
-            float bh = swapped ? loadedBitmap.getWidth() : loadedBitmap.getHeight();
-            imgAspect = bw / Math.max(1f, bh);
-        }
-        float cropAspect = (float) ((c.width / Math.max(0.001, c.height)) * imgAspect);
-        if (Math.abs(cropAspect - 1f) < 0.03f) {
-            getBinding().chipCrop11.setChecked(true);
-            getBinding().canvasPhotoEditor.setCropAspectRatio(1f);
-        } else if (Math.abs(cropAspect - (4f / 3f)) < 0.03f) {
-            getBinding().chipCrop43.setChecked(true);
-            getBinding().canvasPhotoEditor.setCropAspectRatio(4f / 3f);
-        } else if (Math.abs(cropAspect - (3f / 4f)) < 0.03f) {
-            getBinding().chipCrop34.setChecked(true);
-            getBinding().canvasPhotoEditor.setCropAspectRatio(3f / 4f);
-        } else {
-            getBinding().chipCropCustom.setChecked(true);
-            getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
+        applyCropChipUiFromMode();
+    }
+
+    private void applyCropChipUiFromMode() {
+        if (getView() == null) return;
+        switch (cropPresetMode) {
+            case FULL:
+                getBinding().chipCropFull.setChecked(true);
+                getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
+                break;
+            case RATIO_1_1:
+                getBinding().chipCrop11.setChecked(true);
+                getBinding().canvasPhotoEditor.setCropAspectRatio(1f);
+                break;
+            case RATIO_4_3:
+                getBinding().chipCrop43.setChecked(true);
+                getBinding().canvasPhotoEditor.setCropAspectRatio(4f / 3f);
+                break;
+            case RATIO_3_4:
+                getBinding().chipCrop34.setChecked(true);
+                getBinding().canvasPhotoEditor.setCropAspectRatio(3f / 4f);
+                break;
+            case CUSTOM:
+            default:
+                getBinding().chipCropCustom.setChecked(true);
+                getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
+                break;
         }
     }
 
