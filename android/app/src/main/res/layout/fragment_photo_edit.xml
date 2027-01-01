@@ -206,7 +206,12 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="@dimen/space_2"
                     android:layout_weight="1"
-                    android:text="@string/photo_edit_rotate_left" />
+                    android:contentDescription="@string/photo_edit_rotate_left"
+                    app:icon="@drawable/ic_rotate_left"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="22dp"
+                    app:iconTint="@color/on_surface" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_rotate_right"
@@ -215,7 +220,12 @@
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="@dimen/space_2"
                     android:layout_weight="1"
-                    android:text="@string/photo_edit_rotate_right" />
+                    android:contentDescription="@string/photo_edit_rotate_right"
+                    app:icon="@drawable/ic_rotate_right"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="22dp"
+                    app:iconTint="@color/on_surface" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/btn_crop_reset"
@@ -407,20 +417,38 @@
                     app:singleSelection="true" />
             </HorizontalScrollView>
 
-            <HorizontalScrollView
+            <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/space_2"
-                android:scrollbars="none">
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
 
-                <com.google.android.material.chip.ChipGroup
-                    android:id="@+id/chips_caption_colors"
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_caption_bg_toggle"
+                    style="@style/Widget.Material3.Chip.Filter"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    app:selectionRequired="true"
-                    app:singleLine="true"
-                    app:singleSelection="true" />
-            </HorizontalScrollView>
+                    android:layout_marginEnd="@dimen/space_2"
+                    android:checkable="true"
+                    android:checked="false"
+                    android:text="@string/photo_edit_caption_bg" />
+
+                <HorizontalScrollView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:scrollbars="none">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chips_caption_colors"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:selectionRequired="true"
+                        app:singleLine="true"
+                        app:singleSelection="true" />
+                </HorizontalScrollView>
+            </LinearLayout>
         </LinearLayout>
     </FrameLayout>
 

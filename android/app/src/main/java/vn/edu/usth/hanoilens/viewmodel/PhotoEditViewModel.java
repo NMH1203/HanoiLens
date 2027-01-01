@@ -406,6 +406,14 @@ public class PhotoEditViewModel extends AndroidViewModel {
     }
 
     public boolean addCaption(@NonNull String text, @NonNull String fontId, @NonNull String colorHex) {
+        return addCaption(text, fontId, colorHex, null);
+    }
+
+    public boolean addCaption(
+            @NonNull String text,
+            @NonNull String fontId,
+            @NonNull String colorHex,
+            @Nullable String backgroundColorHex) {
         String trimmed = text.trim();
         if (trimmed.isEmpty()) return false;
         EditState cur = current();
@@ -413,7 +421,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
             return false;
         }
         List<CaptionLayerDto> next = new ArrayList<>(cur.captions);
-        next.add(new CaptionLayerDto(trimmed, fontId, colorHex, 0.5, 0.80, 1.0, 0.0));
+        next.add(new CaptionLayerDto(trimmed, fontId, colorHex, backgroundColorHex, 0.5, 0.80, 1.0, 0.0));
         pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
                 cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, next));
         return true;
@@ -424,23 +432,45 @@ public class PhotoEditViewModel extends AndroidViewModel {
         if (index < 0 || index >= cur.captions.size()) return;
         List<CaptionLayerDto> next = new ArrayList<>(cur.captions);
         CaptionLayerDto old = next.get(index);
-        next.set(index, new CaptionLayerDto(old.text, old.fontId, old.color, nx, ny, scale, rotationDeg));
+        next.set(index, new CaptionLayerDto(
+                old.text, old.fontId, old.color, old.backgroundColor, nx, ny, scale, rotationDeg));
         pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
                 cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, next));
     }
 
     public void updateCaptionStyle(int index, @Nullable String fontId, @Nullable String colorHex) {
+        updateCaptionStyle(index, fontId, colorHex, false, null);
+    }
+
+    public void updateCaptionStyle(
+            int index,
+            @Nullable String fontId,
+            @Nullable String colorHex,
+            boolean updateBackground,
+            @Nullable String backgroundColorHex) {
         EditState cur = current();
         if (index < 0 || index >= cur.captions.size()) return;
         CaptionLayerDto old = cur.captions.get(index);
         String nextFont = (fontId != null && !fontId.trim().isEmpty()) ? fontId.trim() : old.fontId;
         String nextColor = (colorHex != null && !colorHex.trim().isEmpty()) ? colorHex.trim() : old.color;
-        if (nextFont.equals(old.fontId) && nextColor.equalsIgnoreCase(old.color)) {
+        String nextBg;
+        if (updateBackground) {
+            nextBg = (backgroundColorHex != null && !backgroundColorHex.trim().isEmpty())
+                    ? backgroundColorHex.trim() : null;
+        } else if (colorHex != null && !colorHex.trim().isEmpty() && old.backgroundColor != null) {
+            // Keep backdrop paired harmoniously when the user changes text color on a caption with backdrop enabled.
+            nextBg = CaptionLayerDto.pairedBackgroundFor(nextColor);
+        } else {
+            nextBg = old.backgroundColor;
+        }
+        boolean sameBg = (nextBg == null && old.backgroundColor == null)
+                || (nextBg != null && nextBg.equalsIgnoreCase(old.backgroundColor));
+        if (nextFont.equals(old.fontId) && nextColor.equalsIgnoreCase(old.color) && sameBg) {
             return;
         }
         List<CaptionLayerDto> next = new ArrayList<>(cur.captions);
         next.set(index, new CaptionLayerDto(
-                old.text, nextFont, nextColor, old.x, old.y, old.scale, old.rotationDegrees));
+                old.text, nextFont, nextColor, nextBg, old.x, old.y, old.scale, old.rotationDegrees));
         pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
                 cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, next));
     }

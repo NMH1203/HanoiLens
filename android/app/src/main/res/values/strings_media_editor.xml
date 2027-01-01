@@ -64,6 +64,7 @@
     <string name="photo_edit_temperature">Nhiệt độ màu</string>
     <string name="photo_edit_caption_hint">Nhập dòng chữ kỷ niệm…</string>
     <string name="photo_edit_caption_add">Thêm chữ</string>
+    <string name="photo_edit_caption_bg">Nền chữ</string>
     <string name="photo_edit_sticker_locked">Mở khóa công trình này trong chuyến đi để dùng tem.</string>
     <string name="photo_edit_sticker_not_available">Tem này chưa được mở khóa trên tài khoản của bạn.</string>
     <string name="photo_edit_error_validation">Thông số chỉnh sửa chưa hợp lệ, vui lòng kiểm tra lại.</string>

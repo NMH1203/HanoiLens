@@ -7,6 +7,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
@@ -333,12 +334,37 @@ public class PhotoEditRenderer {
                     g.rotate(Math.toRadians(caption.effectiveRotationDegrees()));
                     g.setFont(font);
                     String text = caption.text().trim();
+                    FontMetrics fm = g.getFontMetrics(font);
+                    double textW = fm.stringWidth(text);
+                    double ascent = fm.getAscent();
+                    double descent = fm.getDescent();
+                    double textH = ascent + descent;
+                    double drawX = -textW / 2.0;
+                    double baselineY = (ascent - descent) / 2.0;
 
-                    // Soft shadow for legibility on bright skies or dark foliage.
-                    g.setColor(new Color(0, 0, 0, 120));
-                    g.drawString(text, 2, 2);
+                    String bgHex = caption.effectiveBackgroundColor();
+                    if (bgHex != null) {
+                        Color baseBg = parseHexColor(bgHex);
+                        Color pillColor = new Color(baseBg.getRed(), baseBg.getGreen(), baseBg.getBlue(), 242);
+                        double padX = Math.max(8.0, fontSize * 0.42);
+                        double padY = Math.max(5.0, fontSize * 0.24);
+                        double cornerRadius = Math.max(6.0, fontSize * 0.28);
+                        RoundRectangle2D pill = new RoundRectangle2D.Double(
+                                -textW / 2.0 - padX,
+                                -textH / 2.0 - padY,
+                                textW + padX * 2.0,
+                                textH + padY * 2.0,
+                                cornerRadius * 2.0,
+                                cornerRadius * 2.0);
+                        g.setColor(pillColor);
+                        g.fill(pill);
+                    } else {
+                        // Soft shadow for legibility on bright skies or dark foliage.
+                        g.setColor(new Color(0, 0, 0, 120));
+                        g.drawString(text, (float) (drawX + 2.0), (float) (baselineY + 2.0));
+                    }
                     g.setColor(textColor);
-                    g.drawString(text, 0, 0);
+                    g.drawString(text, (float) drawX, (float) baselineY);
                 } finally {
                     g.setTransform(saved);
                 }

@@ -116,6 +116,7 @@ public class PhotoEditorCanvasView extends View {
     private final Paint handleIconPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint captionTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint captionShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint captionBgPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stampFillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stampStrokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint stickerTextPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -647,8 +648,17 @@ public class PhotoEditorCanvasView extends View {
         captionTextPaint.setTypeface(tf);
         captionTextPaint.setTextSize(textSize);
         float textWidth = captionTextPaint.measureText(caption.text);
-        outHalfWH[0] = Math.max(28f * density, textWidth / 2f + 12f * density);
-        outHalfWH[1] = Math.max(18f * density, textSize * 0.72f);
+        if (caption.backgroundColor != null && !caption.backgroundColor.trim().isEmpty()) {
+            Paint.FontMetrics fm = captionTextPaint.getFontMetrics();
+            float textHeight = fm.descent - fm.ascent;
+            float padX = Math.max(8f * density, textSize * 0.42f);
+            float padY = Math.max(5f * density, textSize * 0.24f);
+            outHalfWH[0] = Math.max(28f * density, textWidth / 2f + padX + 4f * density);
+            outHalfWH[1] = Math.max(18f * density, textHeight / 2f + padY + 4f * density);
+        } else {
+            outHalfWH[0] = Math.max(28f * density, textWidth / 2f + 12f * density);
+            outHalfWH[1] = Math.max(18f * density, textSize * 0.72f);
+        }
     }
 
     private void drawStickerLayer(
@@ -743,7 +753,31 @@ public class PhotoEditorCanvasView extends View {
         canvas.rotate((float) rotDeg);
         Paint.FontMetrics fm = captionTextPaint.getFontMetrics();
         float baseline = -(fm.ascent + fm.descent) / 2f;
-        canvas.drawText(caption.text, 2f, baseline + 2f, captionShadowPaint);
+
+        boolean hasBg = caption.backgroundColor != null && !caption.backgroundColor.trim().isEmpty();
+        if (hasBg) {
+            int parsedBg;
+            try {
+                parsedBg = Color.parseColor(caption.backgroundColor.trim());
+            } catch (IllegalArgumentException ignored) {
+                parsedBg = Color.parseColor("#1F1B17");
+            }
+            captionBgPaint.setStyle(Paint.Style.FILL);
+            captionBgPaint.setColor(Color.argb(242, Color.red(parsedBg), Color.green(parsedBg), Color.blue(parsedBg)));
+            float textWidth = captionTextPaint.measureText(caption.text);
+            float textHeight = fm.descent - fm.ascent;
+            float padX = Math.max(8f * density, textSize * 0.42f);
+            float padY = Math.max(5f * density, textSize * 0.24f);
+            float cornerRadius = Math.max(6f * density, textSize * 0.28f);
+            RectF bgRect = new RectF(
+                    -textWidth / 2f - padX,
+                    -textHeight / 2f - padY,
+                    textWidth / 2f + padX,
+                    textHeight / 2f + padY);
+            canvas.drawRoundRect(bgRect, cornerRadius, cornerRadius, captionBgPaint);
+        } else {
+            canvas.drawText(caption.text, 2f, baseline + 2f, captionShadowPaint);
+        }
         canvas.drawText(caption.text, 0f, baseline, captionTextPaint);
 
         if (selected) {

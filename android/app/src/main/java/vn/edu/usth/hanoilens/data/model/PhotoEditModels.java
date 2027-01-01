@@ -358,6 +358,10 @@ public final class PhotoEditModels {
         @SerializedName("color")
         public final String color;
 
+        @SerializedName("backgroundColor")
+        @Nullable
+        public final String backgroundColor;
+
         @SerializedName("x")
         public final double x;
 
@@ -378,14 +382,56 @@ public final class PhotoEditModels {
                 double y,
                 double scale,
                 double rotationDegrees) {
+            this(text, fontId, color, null, x, y, scale, rotationDegrees);
+        }
+
+        public CaptionLayerDto(
+                @NonNull String text,
+                @NonNull String fontId,
+                @Nullable String color,
+                @Nullable String backgroundColor,
+                double x,
+                double y,
+                double scale,
+                double rotationDegrees) {
             String trimmed = text.trim();
             this.text = trimmed.length() > 80 ? trimmed.substring(0, 80) : trimmed;
             this.fontId = fontId;
             this.color = (color != null && color.matches("^#[0-9A-Fa-f]{6}$")) ? color : "#FFF8F1";
+            this.backgroundColor = (backgroundColor != null && backgroundColor.matches("^#[0-9A-Fa-f]{6}$"))
+                    ? backgroundColor : null;
             this.x = clamp(x, 0.0, 1.0);
             this.y = clamp(y, 0.0, 1.0);
             this.scale = clamp(scale, 0.2, 3.0);
             this.rotationDegrees = clamp(rotationDegrees, -180.0, 180.0);
+        }
+
+        /**
+         * Returns a curated high-contrast rounded-box backdrop hex matched to the caption text color
+         * (e.g. Cream on ink-black, Red on imperial gold, Black on warm cream).
+         */
+        @NonNull
+        public static String pairedBackgroundFor(@Nullable String textColorHex) {
+            if (textColorHex == null) {
+                return "#1F1B17";
+            }
+            String upper = textColorHex.trim().toUpperCase(java.util.Locale.ROOT);
+            switch (upper) {
+                case "#FFF8F1": // Cream -> Ink black
+                    return "#1F1B17";
+                case "#FFFFFF": // White -> Charcoal black
+                    return "#1A1A1A";
+                case "#1F1B17": // Black -> Warm cream
+                    return "#FFF8F1";
+                case "#A63A2A": // Heritage red -> Imperial gold
+                    return "#F4D37B";
+                case "#D9A441": // Gold -> Deep lacquer dark
+                    return "#231B15";
+                case "#2D6A5C": // Jade green -> Soft parchment cream
+                    return "#F6EFE2";
+                default:
+                    return "#1F1B17";
+            }
         }
     }
 

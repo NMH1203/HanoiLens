@@ -72,6 +72,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
     private static final String STATE_CROP_MODE = "state_crop_mode";
     private static final String STATE_SELECTED_FONT = "state_selected_font";
     private static final String STATE_SELECTED_COLOR = "state_selected_color";
+    private static final String STATE_CAPTION_BG_ENABLED = "state_caption_bg_enabled";
     private static final String STATE_SELECTED_IS_STICKER = "state_selected_is_sticker";
     private static final String STATE_SELECTED_LAYER_INDEX = "state_selected_layer_index";
 
@@ -100,6 +101,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
     private int selectedLayerIndex = -1;
     private String selectedFontId = "fnt_handwriting_brush";
     private String selectedColorHex = CAPTION_COLORS[0];
+    private boolean captionBgEnabled = false;
     private boolean syncingSliders = false;
 
     private PresetStripAdapter presetAdapter;
@@ -131,6 +133,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
                     ? cropModes[cropOrdinal] : CropPresetMode.FULL;
             selectedFontId = savedInstanceState.getString(STATE_SELECTED_FONT, selectedFontId);
             selectedColorHex = savedInstanceState.getString(STATE_SELECTED_COLOR, selectedColorHex);
+            captionBgEnabled = savedInstanceState.getBoolean(STATE_CAPTION_BG_ENABLED, false);
             selectedIsSticker = savedInstanceState.getBoolean(STATE_SELECTED_IS_STICKER, false);
             selectedLayerIndex = savedInstanceState.getInt(STATE_SELECTED_LAYER_INDEX, -1);
         }
@@ -155,6 +158,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         outState.putInt(STATE_CROP_MODE, cropPresetMode.ordinal());
         outState.putString(STATE_SELECTED_FONT, selectedFontId);
         outState.putString(STATE_SELECTED_COLOR, selectedColorHex);
+        outState.putBoolean(STATE_CAPTION_BG_ENABLED, captionBgEnabled);
         outState.putBoolean(STATE_SELECTED_IS_STICKER, selectedIsSticker);
         outState.putInt(STATE_SELECTED_LAYER_INDEX, selectedLayerIndex);
     }
@@ -195,6 +199,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
                         CaptionLayerDto c = cur.captions.get(index);
                         selectedFontId = c.fontId;
                         selectedColorHex = c.color;
+                        captionBgEnabled = c.backgroundColor != null && !c.backgroundColor.trim().isEmpty();
                         syncCaptionChipSelection();
                     }
                 }
@@ -346,7 +351,8 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             CharSequence raw = getBinding().etCaptionText.getText();
             String text = raw == null ? "" : raw.toString().trim();
             if (text.isEmpty()) return;
-            if (viewModel.addCaption(text, selectedFontId, selectedColorHex)) {
+            String bgHex = captionBgEnabled ? CaptionLayerDto.pairedBackgroundFor(selectedColorHex) : null;
+            if (viewModel.addCaption(text, selectedFontId, selectedColorHex, bgHex)) {
                 getBinding().etCaptionText.setText("");
                 EditState updated = viewModel.getEditState().getValue();
                 if (updated != null && !updated.captions.isEmpty()) {
@@ -354,6 +360,14 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
                     selectedLayerIndex = updated.captions.size() - 1;
                     pushStateToCanvas(updated);
                 }
+            }
+        });
+        getBinding().chipCaptionBgToggle.setChecked(captionBgEnabled);
+        getBinding().chipCaptionBgToggle.setOnClickListener(v -> {
+            captionBgEnabled = getBinding().chipCaptionBgToggle.isChecked();
+            String bgHex = captionBgEnabled ? CaptionLayerDto.pairedBackgroundFor(selectedColorHex) : null;
+            if (!selectedIsSticker && selectedLayerIndex >= 0) {
+                viewModel.updateCaptionStyle(selectedLayerIndex, null, null, true, bgHex);
             }
         });
         populateCaptionColors();
@@ -430,7 +444,8 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             chip.setOnClickListener(v -> {
                 selectedColorHex = hex;
                 if (!selectedIsSticker && selectedLayerIndex >= 0) {
-                    viewModel.updateCaptionStyle(selectedLayerIndex, null, hex);
+                    String bgHex = captionBgEnabled ? CaptionLayerDto.pairedBackgroundFor(hex) : null;
+                    viewModel.updateCaptionStyle(selectedLayerIndex, null, hex, true, bgHex);
                 }
             });
             getBinding().chipsCaptionColors.addView(chip);
@@ -463,6 +478,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
 
     private void syncCaptionChipSelection() {
         if (getView() == null) return;
+        getBinding().chipCaptionBgToggle.setChecked(captionBgEnabled);
         for (int i = 0; i < getBinding().chipsCaptionFonts.getChildCount(); i++) {
             View child = getBinding().chipsCaptionFonts.getChildAt(i);
             if (child instanceof Chip && selectedFontId.equals(child.getTag())) {

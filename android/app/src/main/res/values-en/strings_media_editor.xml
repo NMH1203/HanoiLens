@@ -64,6 +64,7 @@
     <string name="photo_edit_temperature">Temperature</string>
     <string name="photo_edit_caption_hint">Write a memory caption…</string>
     <string name="photo_edit_caption_add">Add text</string>
+    <string name="photo_edit_caption_bg">Backdrop</string>
     <string name="photo_edit_sticker_locked">Unlock this landmark during a visit to use its stamp.</string>
     <string name="photo_edit_sticker_not_available">This landmark stamp is locked on your account.</string>
     <string name="photo_edit_error_validation">Invalid edit parameters. Please review and try again.</string>
