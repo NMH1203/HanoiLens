@@ -171,6 +171,114 @@
         android:name="vn.edu.usth.hanoilens.ui.journal.TravelJournalFragment"
         android:label="@string/nav_album" />
 
+    <!-- P34 Photo Viewer (Task T56) -->
+    <fragment
+        android:id="@+id/nav_photo_viewer"
+        android:name="vn.edu.usth.hanoilens.ui.journal.PhotoViewerFragment"
+        android:label="@string/photo_viewer_title">
+        <argument
+            android:name="photoId"
+            app:argType="string" />
+        <argument
+            android:name="visitId"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="destinationId"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="destinationName"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="districtName"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="landmarkName"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <action
+            android:id="@+id/action_photo_viewer_to_edit"
+            app:destination="@id/nav_photo_edit" />
+        <action
+            android:id="@+id/action_photo_viewer_to_export"
+            app:destination="@id/nav_photo_export" />
+        <action
+            android:id="@+id/action_photo_viewer_to_recognition"
+            app:destination="@id/nav_landmark_recognition" />
+    </fragment>
+
+    <!-- P35 Photo Editor (Task T56) -->
+    <fragment
+        android:id="@+id/nav_photo_edit"
+        android:name="vn.edu.usth.hanoilens.ui.journal.PhotoEditFragment"
+        android:label="@string/photo_edit_title">
+        <argument
+            android:name="photoId"
+            app:argType="string" />
+        <argument
+            android:name="photoUrl"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="destinationName"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="capturedAt"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
+
+    <!-- P39 Journey Stamp Photo Export (Task T56) -->
+    <fragment
+        android:id="@+id/nav_photo_export"
+        android:name="vn.edu.usth.hanoilens.ui.journal.PhotoExportFragment"
+        android:label="@string/photo_export_title">
+        <argument
+            android:name="photoId"
+            app:argType="string" />
+        <argument
+            android:name="photoUrl"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="sourceVariantId"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="photoPrecision"
+            android:defaultValue="DESTINATION"
+            app:argType="string" />
+        <argument
+            android:name="capturedAt"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="destinationName"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+        <argument
+            android:name="districtName"
+            android:defaultValue="@null"
+            app:argType="string"
+            app:nullable="true" />
+    </fragment>
+
     <fragment
         android:id="@+id/nav_profile"
         android:name="vn.edu.usth.hanoilens.ui.auth.ProfileFragment"

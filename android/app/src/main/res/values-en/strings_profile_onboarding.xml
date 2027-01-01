@@ -85,7 +85,7 @@
     <string name="settings_notifications_heading">Notifications</string>
     <string name="settings_notifications_sub">Notify when a heritage site unlocks</string>
     <string name="settings_terms_title">Terms and Privacy Policy</string>
-    <string name="settings_terms_dialog_body">Hanoi Lens follows Privacy-by-Design (ADR 011 / ADR 013): no movement routes are stored, exact coordinates are discarded immediately after arrival checks, and GPS EXIF metadata is stripped before export.</string>
+    <string name="settings_terms_dialog_body">Hanoi Lens protects your privacy: no movement routes are stored, exact coordinates are discarded immediately after arrival checks, and hidden GPS location is removed before export.</string>
     <string name="settings_version_heading">Version</string>
     <string name="settings_version_format">%1$s (MVP)</string>
     <string name="settings_debug_badge">Debug build only</string>

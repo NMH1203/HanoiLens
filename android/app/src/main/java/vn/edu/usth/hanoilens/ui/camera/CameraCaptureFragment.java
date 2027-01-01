@@ -67,6 +67,7 @@ import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper.PermissionKind;
 import vn.edu.usth.hanoilens.ui.explore.HeritageExploreFragment;
+import vn.edu.usth.hanoilens.ui.journal.PhotoViewerFragment;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.CaptureState;
 import vn.edu.usth.hanoilens.viewmodel.VisitViewModel;
@@ -287,7 +288,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
                 cameraViewModel.refreshLatestPhotoStatus();
             } else {
-                launchRecognitionIfReady();
+                openLatestPhotoViewer();
             }
         });
         getBinding().btnCameraRecognize.setOnClickListener(v -> launchRecognitionIfReady());
@@ -1179,6 +1180,25 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             return R.string.camera_error_capture;
         }
         return R.string.camera_status_failed;
+    }
+
+    private void openLatestPhotoViewer() {
+        String photoId = cameraViewModel.getLatestPhotoId().getValue();
+        if (photoId == null || photoId.trim().isEmpty()) {
+            return;
+        }
+        Bundle args = new Bundle();
+        args.putString(PhotoViewerFragment.ARG_PHOTO_ID, photoId);
+        if (cameraViewModel.getActiveVisitId() != null) {
+            args.putString(PhotoViewerFragment.ARG_VISIT_ID, cameraViewModel.getActiveVisitId());
+        }
+        if (cameraViewModel.getActiveDestinationId() != null) {
+            args.putString(PhotoViewerFragment.ARG_DESTINATION_ID, cameraViewModel.getActiveDestinationId());
+        }
+        if (cameraViewModel.getActiveDestinationName() != null) {
+            args.putString(PhotoViewerFragment.ARG_DESTINATION_NAME, cameraViewModel.getActiveDestinationName());
+        }
+        findNavControllerSafely().navigate(R.id.nav_photo_viewer, args);
     }
 
     private void launchRecognitionIfReady() {

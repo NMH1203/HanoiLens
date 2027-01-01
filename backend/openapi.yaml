@@ -2259,6 +2259,7 @@ components:
         text: { type: string, maxLength: 80 }
         fontId: { type: string }
         color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        backgroundColor: { type: string, pattern: '^#[0-9A-Fa-f]{6}$', nullable: true }
         x: { type: number, minimum: 0, maximum: 1 }
         y: { type: number, minimum: 0, maximum: 1 }
         scale: { type: number, minimum: 0.2, maximum: 3, default: 1 }

@@ -1,0 +1,610 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root_photo_edit"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface">
+
+    <!-- Top bar matching P35 mockup: X + "Sửa ảnh" + Undo + Redo + Terracotta Save pill -->
+    <LinearLayout
+        android:id="@+id/layout_edit_topbar"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/top_bar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_3"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageButton
+            android:id="@+id/btn_edit_close"
+            android:layout_width="@dimen/touch_min"
+            android:layout_height="@dimen/touch_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/photo_edit_close_desc"
+            android:src="@drawable/ic_close"
+            app:tint="@color/on_surface" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_2"
+            android:layout_weight="1"
+            android:text="@string/photo_edit_title"
+            android:textAppearance="@style/TextAppearance.HanoiLens.TitleM"
+            android:textColor="@color/on_surface" />
+
+        <ImageButton
+            android:id="@+id/btn_edit_undo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/photo_edit_undo_desc"
+            android:enabled="false"
+            android:src="@drawable/ic_undo"
+            app:tint="@color/on_surface" />
+
+        <ImageButton
+            android:id="@+id/btn_edit_redo"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="@dimen/space_2"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/photo_edit_redo_desc"
+            android:enabled="false"
+            android:src="@drawable/ic_redo"
+            app:tint="@color/on_surface" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_edit_save"
+            style="@style/Widget.HanoiLens.Button.Small"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minWidth="72dp"
+            android:text="@string/photo_edit_save" />
+    </LinearLayout>
+
+    <!-- Non-destructive reassurance note -->
+    <TextView
+        android:id="@+id/tv_edit_original_note"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:gravity="center"
+        android:paddingBottom="@dimen/space_2"
+        android:text="@string/photo_edit_original_preserved"
+        android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+        android:textColor="@color/on_surface_variant"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layout_edit_topbar" />
+
+    <!-- Main interactive photo canvas -->
+    <vn.edu.usth.hanoilens.ui.journal.PhotoEditorCanvasView
+        android:id="@+id/canvas_photo_editor"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@color/surface_container_low"
+        app:layout_constraintBottom_toTopOf="@id/container_edit_tool_tray"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/tv_edit_original_note" />
+
+    <!-- Saving / polling overlay (L7/L8) -->
+    <LinearLayout
+        android:id="@+id/overlay_edit_saving"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_camera_pill_dark"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_5"
+        android:paddingVertical="@dimen/space_3"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="@id/canvas_photo_editor"
+        app:layout_constraintEnd_toEndOf="@id/canvas_photo_editor"
+        app:layout_constraintStart_toStartOf="@id/canvas_photo_editor"
+        app:layout_constraintTop_toTopOf="@id/canvas_photo_editor">
+
+        <ProgressBar
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:indeterminateTint="@color/on_scrim" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_3"
+            android:text="@string/photo_edit_saving"
+            android:textAppearance="@style/TextAppearance.HanoiLens.LabelM"
+            android:textColor="@color/on_scrim" />
+    </LinearLayout>
+
+    <!-- Contextual tool tray (switches per selected bottom tab) -->
+    <FrameLayout
+        android:id="@+id/container_edit_tool_tray"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/surface"
+        android:minHeight="112dp"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:paddingVertical="@dimen/space_3"
+        app:layout_constraintBottom_toTopOf="@id/layout_edit_bottom_tabs"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- 1. Crop & Rotate Panel -->
+        <LinearLayout
+            android:id="@+id/panel_edit_crop"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chips_crop_ratios"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleLine="true"
+                    app:singleSelection="true">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_crop_full"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:checked="true"
+                        android:text="@string/photo_edit_crop_full" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_crop_custom"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/photo_edit_crop_custom" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_crop_1_1"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/photo_edit_crop_square" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_crop_4_3"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/photo_edit_crop_4_3" />
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/chip_crop_3_4"
+                        style="@style/Widget.Material3.Chip.Filter"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/photo_edit_crop_3_4" />
+                </com.google.android.material.chip.ChipGroup>
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:orientation="horizontal">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_rotate_left"
+                    style="@style/Widget.HanoiLens.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/space_2"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/photo_edit_rotate_left"
+                    app:icon="@drawable/ic_rotate_left"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="22dp"
+                    app:iconTint="@color/on_surface" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_rotate_right"
+                    style="@style/Widget.HanoiLens.Button.Outlined"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/space_2"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/photo_edit_rotate_right"
+                    app:icon="@drawable/ic_rotate_right"
+                    app:iconGravity="textStart"
+                    app:iconPadding="0dp"
+                    app:iconSize="22dp"
+                    app:iconTint="@color/on_surface" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_crop_reset"
+                    style="@style/Widget.HanoiLens.Button.Text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_edit_reset" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- 2. Tone Adjustments Panel -->
+        <LinearLayout
+            android:id="@+id/panel_edit_adjust"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="86dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_edit_exposure"
+                    android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                    android:textColor="@color/on_surface" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_exposure"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:value="0.0"
+                    android:valueFrom="-1.0"
+                    android:valueTo="1.0" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="86dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_edit_highlights"
+                    android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                    android:textColor="@color/on_surface" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_highlights"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:value="0.0"
+                    android:valueFrom="-1.0"
+                    android:valueTo="1.0" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="86dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_edit_shadows"
+                    android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                    android:textColor="@color/on_surface" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_shadows"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:value="0.0"
+                    android:valueFrom="-1.0"
+                    android:valueTo="1.0" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:layout_width="86dp"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_edit_temperature"
+                    android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                    android:textColor="@color/on_surface" />
+
+                <com.google.android.material.slider.Slider
+                    android:id="@+id/slider_temperature"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:value="0.0"
+                    android:valueFrom="-1.0"
+                    android:valueTo="1.0" />
+            </LinearLayout>
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_adjust_reset"
+                style="@style/Widget.HanoiLens.Button.Text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="end"
+                android:text="@string/photo_edit_reset" />
+        </LinearLayout>
+
+        <!-- 3. Nostalgic Presets Strip (default active matching P35 mockup) -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rv_edit_presets"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipToPadding="false"
+            android:orientation="horizontal" />
+
+        <!-- 4. Stickers Panel -->
+        <LinearLayout
+            android:id="@+id/panel_edit_stickers"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_edit_stickers"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clipToPadding="false"
+                android:orientation="horizontal" />
+        </LinearLayout>
+
+        <!-- 5. Handwriting Caption Panel -->
+        <LinearLayout
+            android:id="@+id/panel_edit_caption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/et_caption_text"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:hint="@string/photo_edit_caption_hint"
+                    android:maxLength="80"
+                    android:singleLine="true"
+                    android:textAppearance="@style/TextAppearance.HanoiLens.BodyM" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_add_caption"
+                    style="@style/Widget.HanoiLens.Button.Small"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/space_2"
+                    android:text="@string/photo_edit_caption_add" />
+            </LinearLayout>
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:scrollbars="none">
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/chips_caption_fonts"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:selectionRequired="true"
+                    app:singleLine="true"
+                    app:singleSelection="true" />
+            </HorizontalScrollView>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_caption_bg_toggle"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="@dimen/space_2"
+                    android:checkable="true"
+                    android:checked="false"
+                    android:text="@string/photo_edit_caption_bg" />
+
+                <HorizontalScrollView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:scrollbars="none">
+
+                    <com.google.android.material.chip.ChipGroup
+                        android:id="@+id/chips_caption_colors"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        app:selectionRequired="true"
+                        app:singleLine="true"
+                        app:singleSelection="true" />
+                </HorizontalScrollView>
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 5-item bottom tool bar matching P35 mockup (Cắt, Chỉnh, Hoài niệm, Sticker, Chữ tay) -->
+    <LinearLayout
+        android:id="@+id/layout_edit_bottom_tabs"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_container_low"
+        android:baselineAligned="false"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_2"
+        android:paddingVertical="@dimen/space_3"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <LinearLayout
+            android:id="@+id/tab_edit_crop"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="@dimen/space_1">
+
+            <ImageView
+                android:id="@+id/iv_tab_crop"
+                android:layout_width="48dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:padding="4dp"
+                android:src="@drawable/ic_crop"
+                app:tint="@color/on_surface_variant" />
+
+            <TextView
+                android:id="@+id/tv_tab_crop"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/photo_edit_tab_crop"
+                android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                android:textColor="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tab_edit_adjust"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="@dimen/space_1">
+
+            <ImageView
+                android:id="@+id/iv_tab_adjust"
+                android:layout_width="48dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:padding="4dp"
+                android:src="@drawable/ic_tune"
+                app:tint="@color/on_surface_variant" />
+
+            <TextView
+                android:id="@+id/tv_tab_adjust"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/photo_edit_tab_adjust"
+                android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                android:textColor="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tab_edit_presets"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="@dimen/space_1">
+
+            <ImageView
+                android:id="@+id/iv_tab_presets"
+                android:layout_width="48dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:padding="4dp"
+                android:src="@drawable/ic_palette"
+                app:tint="@color/on_surface" />
+
+            <TextView
+                android:id="@+id/tv_tab_presets"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/photo_edit_tab_presets"
+                android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                android:textColor="@color/primary" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tab_edit_stickers"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="@dimen/space_1">
+
+            <ImageView
+                android:id="@+id/iv_tab_stickers"
+                android:layout_width="48dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:padding="4dp"
+                android:src="@drawable/ic_approval"
+                app:tint="@color/on_surface_variant" />
+
+            <TextView
+                android:id="@+id/tv_tab_stickers"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/photo_edit_tab_stickers"
+                android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                android:textColor="@color/on_surface_variant" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/tab_edit_caption"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingVertical="@dimen/space_1">
+
+            <ImageView
+                android:id="@+id/iv_tab_caption"
+                android:layout_width="48dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:padding="4dp"
+                android:src="@drawable/ic_text_fields"
+                app:tint="@color/on_surface_variant" />
+
+            <TextView
+                android:id="@+id/tv_tab_caption"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:text="@string/photo_edit_tab_caption"
+                android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                android:textColor="@color/on_surface_variant" />
+        </LinearLayout>
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

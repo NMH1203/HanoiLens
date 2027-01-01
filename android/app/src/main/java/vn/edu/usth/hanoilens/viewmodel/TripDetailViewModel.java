@@ -71,6 +71,21 @@ public class TripDetailViewModel extends BaseViewModel {
         load(visitId);
     }
 
+    /** Refreshes the trip's photo grid silently (e.g. after returning from P34 edit/delete). */
+    public void refreshPhotos(@NonNull String visitId) {
+        repository.getPhotos(visitId, new JournalRepository.Result<JournalRepository.Page<JournalPhotoDto>>() {
+            @Override
+            public void onSuccess(JournalRepository.Page<JournalPhotoDto> page) {
+                photos.setValue(page.items);
+            }
+
+            @Override
+            public void onError(String code) {
+                // Keep currently displayed photos when silent refresh fails.
+            }
+        });
+    }
+
     private void loadExtras(String visitId, final String destinationId) {
         repository.getLandmarks(destinationId, new JournalRepository.Result<List<LandmarkDto>>() {
             @Override

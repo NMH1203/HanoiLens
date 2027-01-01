@@ -1,0 +1,300 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/root_photo_export"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface">
+
+    <!-- Top bar matching P39 mockup -->
+    <LinearLayout
+        android:id="@+id/layout_export_topbar"
+        android:layout_width="0dp"
+        android:layout_height="@dimen/top_bar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="@dimen/space_3"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <ImageButton
+            android:id="@+id/btn_export_back"
+            android:layout_width="@dimen/touch_min"
+            android:layout_height="@dimen/touch_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/action_back"
+            android:src="@drawable/ic_arrow_back"
+            app:tint="@color/on_surface" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="@dimen/space_2"
+            android:layout_weight="1"
+            android:text="@string/photo_export_title"
+            android:textAppearance="@style/TextAppearance.HanoiLens.TitleM"
+            android:textColor="@color/on_surface" />
+    </LinearLayout>
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clipToPadding="false"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:paddingBottom="@dimen/space_6"
+        app:layout_constraintBottom_toTopOf="@id/layout_export_footer"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/layout_export_topbar">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Rounded preview card with live Journey Stamp overlay (matches P39 mockup) -->
+            <com.google.android.material.card.MaterialCardView
+                android:layout_width="match_parent"
+                android:layout_height="310dp"
+                app:cardBackgroundColor="@color/surface_container_low"
+                app:cardCornerRadius="@dimen/radius_lg"
+                app:cardElevation="0dp"
+                app:strokeWidth="0dp">
+
+                <ImageView
+                    android:id="@+id/iv_export_preview"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/photo_export_title"
+                    android:scaleType="fitCenter" />
+
+                <LinearLayout
+                    android:id="@+id/overlay_export_progress"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:background="@drawable/bg_camera_pill_dark"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="@dimen/space_5"
+                    android:paddingVertical="@dimen/space_3"
+                    android:visibility="gone">
+
+                    <ProgressBar
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:indeterminateTint="@color/on_scrim" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="@dimen/space_3"
+                        android:text="@string/photo_export_processing"
+                        android:textAppearance="@style/TextAppearance.HanoiLens.LabelM"
+                        android:textColor="@color/on_scrim" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Section 1: Stamp Style -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_5"
+                android:text="@string/photo_export_section_style"
+                android:textAppearance="@style/TextAppearance.HanoiLens.TitleS"
+                android:textColor="@color/on_surface" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chips_export_styles"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_3"
+                app:chipSpacingHorizontal="@dimen/space_2"
+                app:chipSpacingVertical="@dimen/space_2"
+                app:selectionRequired="true"
+                app:singleSelection="true">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_style_minimalist"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_export_style_minimalist" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_style_postcard"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="@string/photo_export_style_postcard" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_style_film_border"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_export_style_film_border" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_style_monogram"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_export_style_heritage_monogram" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_style_map_stamp"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_export_style_map_stamp" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_style_weather"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_export_style_weather" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <!-- Section 2: Displayed fields -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_5"
+                android:text="@string/photo_export_section_fields"
+                android:textAppearance="@style/TextAppearance.HanoiLens.TitleS"
+                android:textColor="@color/on_surface" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chips_export_fields"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_3"
+                app:chipSpacingHorizontal="@dimen/space_2"
+                app:chipSpacingVertical="@dimen/space_2">
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_field_destination"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="@string/photo_export_field_destination" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_field_district"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/photo_export_field_district" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_field_captured_at"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="@string/photo_export_field_captured_at" />
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/chip_field_weather"
+                    style="@style/Widget.Material3.Chip.Filter"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:checked="true"
+                    android:text="@string/photo_export_field_weather" />
+            </com.google.android.material.chip.ChipGroup>
+
+            <!-- Section 3: Location Precision (strictly capped <= photo.locationPrecision) -->
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_5"
+                android:text="@string/photo_export_section_precision"
+                android:textAppearance="@style/TextAppearance.HanoiLens.TitleS"
+                android:textColor="@color/on_surface" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_1"
+                android:text="@string/photo_export_precision_capped_hint"
+                android:textAppearance="@style/TextAppearance.HanoiLens.BodyS"
+                android:textColor="@color/on_surface_variant" />
+
+            <com.google.android.material.chip.ChipGroup
+                android:id="@+id/chips_export_precision"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_3"
+                app:chipSpacingHorizontal="@dimen/space_2"
+                app:chipSpacingVertical="@dimen/space_2"
+                app:selectionRequired="true"
+                app:singleSelection="true" />
+
+            <!-- Inline Privacy Banner (reuses view_inline_privacy_banner.xml matching P39 mockup) -->
+            <include
+                android:id="@+id/include_export_privacy_banner"
+                layout="@layout/view_inline_privacy_banner"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_5" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- Bottom CTA bar: "Xuất ảnh" -> switches to "Lưu về máy" + "Chia sẻ" when READY -->
+    <LinearLayout
+        android:id="@+id/layout_export_footer"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:background="@color/surface"
+        android:orientation="vertical"
+        android:paddingHorizontal="@dimen/screen_margin"
+        android:paddingVertical="@dimen/space_4"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_start_export"
+            style="@style/Widget.HanoiLens.Button.Large"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/photo_export_action_export"
+            app:icon="@drawable/ic_approval"
+            app:iconGravity="textStart" />
+
+        <LinearLayout
+            android:id="@+id/layout_export_ready_actions"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_export_save_gallery"
+                style="@style/Widget.HanoiLens.Button"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="@dimen/space_3"
+                android:layout_weight="1"
+                android:text="@string/photo_export_action_save"
+                app:icon="@drawable/ic_download"
+                app:iconGravity="textStart" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btn_export_share"
+                style="@style/Widget.HanoiLens.Button.Tonal"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/photo_export_action_share"
+                app:icon="@drawable/ic_share"
+                app:iconGravity="textStart" />
+        </LinearLayout>
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>
