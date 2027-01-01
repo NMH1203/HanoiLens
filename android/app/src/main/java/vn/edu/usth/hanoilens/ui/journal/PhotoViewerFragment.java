@@ -4,6 +4,9 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.RadioGroup;
+import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -16,6 +19,7 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.viewpager2.widget.ViewPager2;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.radiobutton.MaterialRadioButton;
 import com.google.android.material.snackbar.Snackbar;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -410,27 +414,93 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
         if (allowed.size() <= 1) {
             return;
         }
-        String[] labels = new String[allowed.size()];
-        int checked = 0;
+        float density = getResources().getDisplayMetrics().density;
+        int padH = Math.round(24 * density);
+        int padTop = Math.round(12 * density);
+        int padBottom = Math.round(4 * density);
+
+        LinearLayout container = new LinearLayout(requireContext());
+        container.setOrientation(LinearLayout.VERTICAL);
+        container.setPadding(padH, padTop, padH, padBottom);
+
+        RadioGroup radioGroup = new RadioGroup(requireContext());
+        radioGroup.setOrientation(RadioGroup.VERTICAL);
+
+        final int[] selected = {0};
         for (int i = 0; i < allowed.size(); i++) {
             String p = allowed.get(i);
-            labels[i] = precisionLabel(p) + " (" + p + ")";
+            MaterialRadioButton radio = new MaterialRadioButton(requireContext());
+            radio.setId(View.generateViewId());
+            radio.setText(precisionLabel(p) + " (" + p + ")");
+            radio.setTag(i);
+            int verticalPad = Math.round(6 * density);
+            radio.setPadding(Math.round(8 * density), verticalPad, 0, verticalPad);
+            radioGroup.addView(radio);
             if (p.equalsIgnoreCase(current.getLocationPrecision())) {
-                checked = i;
+                selected[0] = i;
+                radio.setChecked(true);
             }
         }
-        final int[] selected = {checked};
+        container.addView(radioGroup);
+
+        TextView noteView = new TextView(requireContext());
+        LinearLayout.LayoutParams noteLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        noteLp.topMargin = Math.round(10 * density);
+        noteView.setLayoutParams(noteLp);
+        noteView.setTextSize(13f);
+        noteView.setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.error));
+        noteView.setVisibility(View.GONE);
+        container.addView(noteView);
+
+        Runnable refreshNote = () -> {
+            String chosen = allowed.get(selected[0]);
+            if (PhotoEditModels.PRECISION_NONE.equalsIgnoreCase(chosen)) {
+                noteView.setText(R.string.photo_viewer_precision_note_none);
+                noteView.setVisibility(View.VISIBLE);
+            } else if (PhotoEditModels.PRECISION_DISTRICT.equalsIgnoreCase(chosen)) {
+                noteView.setText(R.string.photo_viewer_precision_note_district);
+                noteView.setVisibility(View.VISIBLE);
+            } else {
+                noteView.setVisibility(View.GONE);
+            }
+        };
+        refreshNote.run();
+
+        radioGroup.setOnCheckedChangeListener((group, checkedId) -> {
+            View rb = group.findViewById(checkedId);
+            if (rb != null && rb.getTag() instanceof Integer) {
+                selected[0] = (Integer) rb.getTag();
+                refreshNote.run();
+            }
+        });
+
         new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(R.string.photo_viewer_precision_dialog_title)
-                .setSingleChoiceItems(labels, checked, (dialog, which) -> selected[0] = which)
+                .setView(container)
                 .setNegativeButton(R.string.sys_action_cancel, null)
                 .setPositiveButton(R.string.photo_edit_save, (dialog, which) -> {
                     String chosen = allowed.get(selected[0]);
                     if (!chosen.equalsIgnoreCase(current.getLocationPrecision())) {
-                        viewModel.updateCurrentPhotoPrecision(
-                                chosen, getString(R.string.photo_viewer_precision_updated));
+                        showPrecisionConfirmDialog(chosen);
                     }
                 })
+                .show();
+    }
+
+    private void showPrecisionConfirmDialog(@NonNull String chosenPrecision) {
+        if (!isAdded()) return;
+        String message = getString(
+                R.string.photo_viewer_precision_confirm_message,
+                precisionLabel(chosenPrecision),
+                chosenPrecision);
+        new MaterialAlertDialogBuilder(requireContext())
+                .setTitle(R.string.photo_viewer_precision_confirm_title)
+                .setMessage(message)
+                .setNegativeButton(R.string.sys_action_cancel, null)
+                .setPositiveButton(R.string.photo_viewer_precision_confirm_action, (d, which) ->
+                        viewModel.updateCurrentPhotoPrecision(
+                                chosenPrecision, getString(R.string.photo_viewer_precision_updated)))
                 .show();
     }
 

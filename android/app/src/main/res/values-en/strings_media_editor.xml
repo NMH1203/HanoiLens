@@ -20,6 +20,11 @@
     <string name="photo_viewer_status_failed">Photo processing failed</string>
     <string name="photo_viewer_not_ready_for_edit">Photo is still processing. Wait until it is ready to edit or export.</string>
     <string name="photo_viewer_precision_dialog_title">Photo location privacy</string>
+    <string name="photo_viewer_precision_note_district">Note: Lowering to District hides the heritage name and cannot be undone. To hide temporarily when sharing, adjust it in Stamp export.</string>
+    <string name="photo_viewer_precision_note_none">Note: Selecting Hidden removes all location info from this photo and cannot be undone after confirming.</string>
+    <string name="photo_viewer_precision_confirm_title">Confirm privacy change?</string>
+    <string name="photo_viewer_precision_confirm_message">Lower this photo\'s location privacy to %1$s (%2$s)? This change is one-way and precision cannot be increased again.</string>
+    <string name="photo_viewer_precision_confirm_action">Confirm</string>
     <string name="photo_viewer_precision_updated">Updated photo location privacy.</string>
     <string name="photo_viewer_action_failed">Unable to complete this photo action right now. Please try again.</string>
     <string name="photo_viewer_action_failed_offline">You are offline. Check your connection and try again.</string>
@@ -100,7 +105,7 @@
     <string name="photo_export_action_export">Export photo</string>
     <string name="photo_export_action_save">Save to device</string>
     <string name="photo_export_action_share">Share</string>
-    <string name="photo_export_processing">Rendering stamp and stripping EXIF…</string>
+    <string name="photo_export_processing">Creating stamped photo…</string>
     <string name="photo_export_ready_toast">Stamped export ready · GPS metadata stripped.</string>
     <string name="photo_export_saved_toast">Saved to Pictures/HanoiLens · GPS removed from photo.</string>
     <string name="photo_export_failed">Unable to export photo right now. Please try again.</string>

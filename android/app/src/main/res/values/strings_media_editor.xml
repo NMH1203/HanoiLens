@@ -20,6 +20,11 @@
     <string name="photo_viewer_status_failed">Ảnh xử lý thất bại</string>
     <string name="photo_viewer_not_ready_for_edit">Ảnh đang xử lý, vui lòng đợi hoàn tất trước khi sửa hoặc xuất.</string>
     <string name="photo_viewer_precision_dialog_title">Mức hiển thị vị trí của ảnh</string>
+    <string name="photo_viewer_precision_note_district">Lưu ý: Hạ xuống Quận sẽ ẩn tên di sản và không thể tăng ngược lại. Nếu chỉ muốn ẩn tạm khi chia sẻ, hãy chỉnh trong mục Xuất dấu ấn.</string>
+    <string name="photo_viewer_precision_note_none">Lưu ý: Chọn Không hiện sẽ ẩn toàn bộ vị trí của ảnh và không thể hoàn tác sau khi xác nhận.</string>
+    <string name="photo_viewer_precision_confirm_title">Xác nhận giảm độ chi tiết vị trí?</string>
+    <string name="photo_viewer_precision_confirm_message">Đổi mức hiển thị vị trí của ảnh sang %1$s (%2$s)? Thao tác này chỉ đi một chiều và không thể tăng độ chi tiết trở lại.</string>
+    <string name="photo_viewer_precision_confirm_action">Xác nhận</string>
     <string name="photo_viewer_precision_updated">Đã cập nhật mức riêng tư vị trí của ảnh.</string>
     <string name="photo_viewer_action_failed">Không thể thực hiện thao tác với ảnh lúc này. Vui lòng thử lại.</string>
     <string name="photo_viewer_action_failed_offline">Mất kết nối mạng. Vui lòng kiểm tra kết nối và thử lại.</string>
@@ -100,7 +105,7 @@
     <string name="photo_export_action_export">Xuất ảnh</string>
     <string name="photo_export_action_save">Lưu về máy</string>
     <string name="photo_export_action_share">Chia sẻ</string>
-    <string name="photo_export_processing">Đang đóng dấu ấn và xóa EXIF…</string>
+    <string name="photo_export_processing">Đang tạo ảnh có dấu ấn…</string>
     <string name="photo_export_ready_toast">Ảnh dấu ấn đã sẵn sàng · Đã xóa sạch GPS.</string>
     <string name="photo_export_saved_toast">Đã lưu ảnh dấu ấn vào Pictures/HanoiLens · Đã xóa GPS khỏi ảnh.</string>
     <string name="photo_export_failed">Không thể xuất ảnh lúc này. Vui lòng thử lại.</string>
