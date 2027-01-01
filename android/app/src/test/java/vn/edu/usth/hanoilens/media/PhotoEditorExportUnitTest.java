@@ -59,6 +59,7 @@ import vn.edu.usth.hanoilens.data.repository.PhotoMediaRepository.ApiError;
 import vn.edu.usth.hanoilens.ui.journal.PhotoEditorCanvasView;
 import vn.edu.usth.hanoilens.util.JourneyStampRenderer;
 import vn.edu.usth.hanoilens.util.SafePhotoSaver;
+import vn.edu.usth.hanoilens.viewmodel.PhotoEditViewModel;
 
 /**
  * JVM unit tests for Task T56 (P34 Photo Viewer, P35 Photo Editor, P39 Journey Stamp Export):
@@ -505,6 +506,49 @@ public class PhotoEditorExportUnitTest {
         assertEquals("https://cdn.example/orig-preview.jpg", dto.resolvePreviewUrl());
         assertEquals("https://cdn.example/edit-2.jpg", dto.resolveDisplayUrl());
         assertEquals("v-edit-2", dto.resolveSourceVariantIdForExport());
+    }
+
+    @Test
+    public void rotatedCrop_computesTrueAspectAndMapsCleanlyToBackendUnrotatedSpace() {
+        // Portrait 900x1200 photo rotated +90 deg becomes landscape 1200x900 (aspect 4:3)
+        CropDto square = PhotoEditViewModel.computeCenteredCrop(900, 1200, 90f, 1f);
+        assertEquals(0.75, square.width, 0.001);
+        assertEquals(1.0, square.height, 0.001);
+        assertEquals(0.125, square.x, 0.001);
+        assertEquals(0.0, square.y, 0.001);
+
+        CropDto fourByThree = PhotoEditViewModel.computeCenteredCrop(900, 1200, 90f, 4f / 3f);
+        assertEquals(1.0, fourByThree.width, 0.001);
+        assertEquals(1.0, fourByThree.height, 0.001);
+
+        CropDto threeByFour = PhotoEditViewModel.computeCenteredCrop(900, 1200, 90f, 3f / 4f);
+        // On 1200x900 canvas, 3:4 full-height crop is 675x900 -> width = 675/1200 = 0.5625, height = 1.0
+        assertEquals(0.5625, threeByFour.width, 0.001);
+        assertEquals(1.0, threeByFour.height, 0.001);
+
+        // Verify EditState.toRequest() converts rotated crop into unrotated space for backend (crop-then-rotate)
+        PhotoEditViewModel.EditState state = new PhotoEditViewModel.EditState(
+                square, 90f, 0f, 0f, 0f, 0f, "", Collections.emptyList(), Collections.emptyList());
+        PhotoEditRequest req = state.toRequest();
+        assertNotNull(req.crop);
+        // Unrotated 900x1200 cropped by (x=0, y=0.125, w=1.0, h=0.75) -> 900x900 square!
+        assertEquals(0.0, req.crop.x, 0.001);
+        assertEquals(0.125, req.crop.y, 0.001);
+        assertEquals(1.0, req.crop.width, 0.001);
+        assertEquals(0.75, req.crop.height, 0.001);
+
+        // Round-trip through fromRequest() restores the exact UI crop
+        PhotoEditViewModel.EditState restored = PhotoEditViewModel.EditState.fromRequest(req);
+        assertNotNull(restored.crop);
+        assertEquals(square.x, restored.crop.x, 0.001);
+        assertEquals(square.y, restored.crop.y, 0.001);
+        assertEquals(square.width, restored.crop.width, 0.001);
+        assertEquals(square.height, restored.crop.height, 0.001);
+
+        // Check crop ratio formatting pill helper
+        assertEquals("1:1", PhotoEditorCanvasView.formatCropAspectLabel(1.01f));
+        assertEquals("4:3", PhotoEditorCanvasView.formatCropAspectLabel(4f / 3f));
+        assertEquals("3:4", PhotoEditorCanvasView.formatCropAspectLabel(3f / 4f));
     }
 
     // ---- Minimal local HTTP server ----

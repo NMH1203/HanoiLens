@@ -111,8 +111,10 @@ public class PhotoEditViewModel extends AndroidViewModel {
                     ? new AdjustmentsDto((double) exposure, (double) highlights, (double) shadows, (double) temperature)
                     : null;
             Double rot = Math.abs(rotationDegrees) > 0.01f ? (double) rotationDegrees : null;
+            // Backend PhotoEditRenderer applies crop before rotation; convert rotated UI crop to unrotated space
+            CropDto serverCrop = crop == null ? null : cropToUnrotatedSpace(crop, rotationDegrees);
             return new PhotoEditRequest(
-                    crop,
+                    serverCrop,
                     rot,
                     adj,
                     colorPreset.isEmpty() ? null : colorPreset,
@@ -127,8 +129,9 @@ public class PhotoEditViewModel extends AndroidViewModel {
             float hi = req.adjustments != null && req.adjustments.highlights != null ? req.adjustments.highlights.floatValue() : 0f;
             float sh = req.adjustments != null && req.adjustments.shadows != null ? req.adjustments.shadows.floatValue() : 0f;
             float tmp = req.adjustments != null && req.adjustments.temperature != null ? req.adjustments.temperature.floatValue() : 0f;
+            CropDto uiCrop = req.crop == null ? null : cropToRotatedSpace(req.crop, rot);
             return new EditState(
-                    req.crop,
+                    uiCrop,
                     rot,
                     exp,
                     hi,
@@ -279,9 +282,81 @@ public class PhotoEditViewModel extends AndroidViewModel {
 
     public void rotateBy(float deltaDegrees) {
         EditState cur = current();
-        float next = ((cur.rotationDegrees + deltaDegrees + 180f) % 360f + 360f) % 360f - 180f;
-        pushState(new EditState(cur.crop, next, cur.exposure, cur.highlights,
+        float next = normalizeRotation(cur.rotationDegrees + deltaDegrees);
+        CropDto rotatedCrop = cur.crop == null ? null : cropToRotatedSpace(cur.crop, deltaDegrees);
+        pushState(new EditState(rotatedCrop, next, cur.exposure, cur.highlights,
                 cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, cur.captions));
+    }
+
+    /** Atomically rotates and updates the crop rectangle (e.g., keeping a locked aspect ratio valid). */
+    public void rotateByWithCrop(float deltaDegrees, @Nullable CropDto newCrop) {
+        EditState cur = current();
+        float next = normalizeRotation(cur.rotationDegrees + deltaDegrees);
+        pushState(new EditState(newCrop, next, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, cur.captions));
+    }
+
+    public static float normalizeRotation(float degrees) {
+        float norm = ((degrees + 180f) % 360f + 360f) % 360f - 180f;
+        return Math.abs(norm + 180f) < 0.01f ? 180f : norm;
+    }
+
+    /** Maps a normalized crop rect from rotated UI coordinates to unrotated photo coordinates for backend. */
+    @NonNull
+    public static CropDto cropToUnrotatedSpace(@NonNull CropDto crop, float rotationDegrees) {
+        int q = Math.floorMod(Math.round(rotationDegrees / 90f), 4);
+        switch (q) {
+            case 1: // +90 CW inverse
+                return new CropDto(crop.y, 1.0 - crop.x - crop.width, crop.height, crop.width);
+            case 2: // 180 inverse
+                return new CropDto(1.0 - crop.x - crop.width, 1.0 - crop.y - crop.height, crop.width, crop.height);
+            case 3: // -90 (270 CW) inverse
+                return new CropDto(1.0 - crop.y - crop.height, crop.x, crop.height, crop.width);
+            case 0:
+            default:
+                return crop;
+        }
+    }
+
+    /** Maps a normalized crop rect from unrotated photo coordinates into rotated UI coordinates. */
+    @NonNull
+    public static CropDto cropToRotatedSpace(@NonNull CropDto crop, float rotationDegrees) {
+        int q = Math.floorMod(Math.round(rotationDegrees / 90f), 4);
+        switch (q) {
+            case 1: // +90 CW forward
+                return new CropDto(1.0 - crop.y - crop.height, crop.x, crop.height, crop.width);
+            case 2: // 180 forward
+                return new CropDto(1.0 - crop.x - crop.width, 1.0 - crop.y - crop.height, crop.width, crop.height);
+            case 3: // -90 (270 CW) forward
+                return new CropDto(crop.y, 1.0 - crop.x - crop.width, crop.height, crop.width);
+            case 0:
+            default:
+                return crop;
+        }
+    }
+
+    /** Computes a centered normalized crop rect for {@code targetAspect} on a photo rotated by {@code rotationDegrees}. */
+    @NonNull
+    public static CropDto computeCenteredCrop(int bitmapWidth, int bitmapHeight, float rotationDegrees, float targetAspect) {
+        if (bitmapWidth <= 0 || bitmapHeight <= 0 || targetAspect <= 0f) {
+            return new CropDto(0.1, 0.1, 0.8, 0.8);
+        }
+        boolean swapped = Math.abs(Math.round(rotationDegrees) % 180) == 90;
+        float bw = swapped ? bitmapHeight : bitmapWidth;
+        float bh = swapped ? bitmapWidth : bitmapHeight;
+        float imgAspect = bw / Math.max(1f, bh);
+        double w;
+        double h;
+        if (imgAspect > targetAspect) {
+            h = 1.0;
+            w = Math.min(1.0, targetAspect / imgAspect);
+        } else {
+            w = 1.0;
+            h = Math.min(1.0, imgAspect / targetAspect);
+        }
+        double x = (1.0 - w) / 2.0;
+        double y = (1.0 - h) / 2.0;
+        return new CropDto(x, y, w, h);
     }
 
     public void setAdjustments(float exposure, float highlights, float shadows, float temperature) {

@@ -263,8 +263,8 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             getBinding().canvasPhotoEditor.setCropAspectRatio(3f / 4f);
             viewModel.setCrop(computeCenteredCrop(3f / 4f));
         });
-        getBinding().btnRotateLeft.setOnClickListener(v -> viewModel.rotateBy(-90f));
-        getBinding().btnRotateRight.setOnClickListener(v -> viewModel.rotateBy(90f));
+        getBinding().btnRotateLeft.setOnClickListener(v -> handleRotate(-90f));
+        getBinding().btnRotateRight.setOnClickListener(v -> handleRotate(90f));
         getBinding().btnCropReset.setOnClickListener(v -> {
             cropPresetMode = CropPresetMode.FULL;
             getBinding().canvasPhotoEditor.resetCropViewport();
@@ -725,24 +725,46 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         }
     }
 
+    private void handleRotate(float deltaDegrees) {
+        EditState cur = viewModel.getEditState().getValue();
+        float currentRot = cur == null ? 0f : cur.rotationDegrees;
+        float nextRot = PhotoEditViewModel.normalizeRotation(currentRot + deltaDegrees);
+        float lockedAspect = lockedAspectForCurrentMode();
+        if (lockedAspect > 0f) {
+            CropDto updated = computeCenteredCropForRotation(lockedAspect, nextRot);
+            viewModel.rotateByWithCrop(deltaDegrees, updated);
+        } else {
+            viewModel.rotateBy(deltaDegrees);
+        }
+    }
+
+    private float lockedAspectForCurrentMode() {
+        switch (cropPresetMode) {
+            case RATIO_1_1:
+                return 1f;
+            case RATIO_4_3:
+                return 4f / 3f;
+            case RATIO_3_4:
+                return 3f / 4f;
+            default:
+                return 0f;
+        }
+    }
+
     @NonNull
     private CropDto computeCenteredCrop(float targetAspect) {
+        EditState cur = viewModel.getEditState().getValue();
+        float rot = cur == null ? 0f : cur.rotationDegrees;
+        return computeCenteredCropForRotation(targetAspect, rot);
+    }
+
+    @NonNull
+    private CropDto computeCenteredCropForRotation(float targetAspect, float rotationDegrees) {
         if (loadedBitmap == null || loadedBitmap.getWidth() <= 0 || loadedBitmap.getHeight() <= 0) {
             return new CropDto(0.1, 0.1, 0.8, 0.8);
         }
-        float imgAspect = (float) loadedBitmap.getWidth() / loadedBitmap.getHeight();
-        double w;
-        double h;
-        if (imgAspect > targetAspect) {
-            h = 1.0;
-            w = Math.min(1.0, targetAspect / imgAspect);
-        } else {
-            w = 1.0;
-            h = Math.min(1.0, imgAspect / targetAspect);
-        }
-        double x = (1.0 - w) / 2.0;
-        double y = (1.0 - h) / 2.0;
-        return new CropDto(x, y, w, h);
+        return PhotoEditViewModel.computeCenteredCrop(
+                loadedBitmap.getWidth(), loadedBitmap.getHeight(), rotationDegrees, targetAspect);
     }
 
     // ---- Preset Strip Adapter ----
