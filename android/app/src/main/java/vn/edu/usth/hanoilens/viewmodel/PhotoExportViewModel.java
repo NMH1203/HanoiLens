@@ -65,7 +65,7 @@ public class PhotoExportViewModel extends AndroidViewModel {
     @Nullable
     private String sourceVariantId;
     @Nullable
-    private String activeIdempotencyKey;
+    private volatile String activeIdempotencyKey;
     private boolean initialized = false;
     @Nullable
     private volatile byte[] cachedExportBytes;

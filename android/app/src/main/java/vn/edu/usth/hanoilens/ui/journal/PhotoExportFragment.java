@@ -63,8 +63,8 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
     public static final String ARG_DISTRICT_NAME = "districtName";
 
     private static final DateTimeFormatter STAMP_DATE_FORMAT =
-            DateTimeFormatter.ofPattern("dd · MM · yyyy", Locale.forLanguageTag("vi-VN"))
-                    .withZone(ZoneId.systemDefault());
+            DateTimeFormatter.ofPattern("dd · MM · yyyy  HH:mm", Locale.ROOT)
+                    .withZone(ZoneId.of("Asia/Ho_Chi_Minh"));
 
     private PhotoExportViewModel viewModel;
     private Bitmap sourceBitmap;
@@ -306,7 +306,8 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
                 ? new LinkedHashSet<>(viewModel.getSelectedFields().getValue()) : Collections.emptySet();
         final String precision = viewModel.getSelectedPrecision().getValue() != null
                 ? viewModel.getSelectedPrecision().getValue() : PhotoEditModels.PRECISION_NONE;
-        final String weatherSample = getString(R.string.photo_export_weather_sample);
+        final String weatherSample = "Hà Nội";
+        final android.content.Context appContext = requireContext().getApplicationContext();
         final long seq = previewRequestSeq.incrementAndGet();
 
         if (previewExecutor == null || previewExecutor.isShutdown()) {
@@ -317,6 +318,7 @@ public class PhotoExportFragment extends BaseFragment<FragmentPhotoExportBinding
                 return;
             }
             Bitmap preview = JourneyStampRenderer.renderPreview(
+                    appContext,
                     base,
                     style,
                     fields,

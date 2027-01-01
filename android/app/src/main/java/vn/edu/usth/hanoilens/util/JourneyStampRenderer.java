@@ -1,24 +1,33 @@
 package vn.edu.usth.hanoilens.util;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.graphics.Typeface;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import java.util.Collection;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels;
+import vn.edu.usth.hanoilens.ui.journal.PhotoEditorCanvasView;
 
 /**
  * Client-side live Journey Stamp preview renderer for P39 Export (Task T56).
  *
- * <p>Strictly mirrors server-side privacy redaction: when {@code locationPrecision} is
- * {@code NONE}, no destination name, district, city, weather city label, or coordinates are drawn.
+ * <p>Mirrors backend {@code JourneyStampRenderer} geometry, palette, bundled typography,
+ * postmark seal, and privacy redaction 1-to-1 across all 6 stamp styles so the preview matches
+ * the authoritative server-rendered JPEG export.
  */
 public final class JourneyStampRenderer {
+
+    private static final String FONT_SERIF = "fnt_heritage_serif";
+    private static final String FONT_SANS = "fnt_sans_clean";
+    private static final String FONT_MONO = "fnt_postmark_mono";
 
     private JourneyStampRenderer() {
     }
@@ -53,11 +62,7 @@ public final class JourneyStampRenderer {
         return district.isEmpty() ? "" : district + ", Hà Nội";
     }
 
-    /**
-     * Renders a non-destructive preview bitmap with the selected Journey Stamp overlay.
-     * The actual authoritative export JPEG is always generated on the backend via
-     * {@code POST /v1/photos/{photoId}/exports}.
-     */
+    /** Backwards-compatible overload (JVM unit tests without Context). */
     @NonNull
     public static Bitmap renderPreview(
             @NonNull Bitmap source,
@@ -68,181 +73,374 @@ public final class JourneyStampRenderer {
             @Nullable String districtName,
             @Nullable String dateDisplay,
             @Nullable String weatherDisplay) {
-        int srcW = Math.max(1, source.getWidth());
-        int srcH = Math.max(1, source.getHeight());
+        return renderPreview(
+                null, source, style, fields, locationPrecision,
+                destinationName, districtName, dateDisplay, weatherDisplay);
+    }
 
-        boolean framed = PhotoEditModels.STYLE_POSTCARD.equalsIgnoreCase(style)
-                || PhotoEditModels.STYLE_FILM_BORDER.equalsIgnoreCase(style);
-
-        int pad = framed ? Math.max(18, Math.round(srcW * 0.04f)) : 0;
-        int footerH = framed ? Math.max(76, Math.round(srcH * 0.16f)) : 0;
-        int outW = srcW + pad * 2;
-        int outH = srcH + pad + footerH + (framed ? pad : 0);
-
-        Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
-        Canvas canvas = new Canvas(out);
-
-        if (PhotoEditModels.STYLE_FILM_BORDER.equalsIgnoreCase(style)) {
-            canvas.drawColor(Color.parseColor("#1D1916"));
-        } else if (PhotoEditModels.STYLE_POSTCARD.equalsIgnoreCase(style)) {
-            canvas.drawColor(Color.parseColor("#FFF8F1"));
-        }
-
-        Paint bitmapPaint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-        canvas.drawBitmap(source, new Rect(0, 0, srcW, srcH), new Rect(pad, pad, pad + srcW, pad + srcH), bitmapPaint);
-
-        String primaryLine = formatPreviewLocation(locationPrecision, fields, destinationName, districtName);
+    /**
+     * Renders a non-destructive preview bitmap matching backend {@code JourneyStampRenderer} across
+     * all 6 stamp styles ({@code POSTCARD}, {@code FILM_BORDER}, {@code HERITAGE_MONOGRAM},
+     * {@code MAP_STAMP}, {@code WEATHER}, {@code MINIMALIST}).
+     */
+    @NonNull
+    public static Bitmap renderPreview(
+            @Nullable Context context,
+            @NonNull Bitmap source,
+            @NonNull String style,
+            @NonNull Collection<String> fields,
+            @NonNull String locationPrecision,
+            @Nullable String destinationName,
+            @Nullable String districtName,
+            @Nullable String dateDisplay,
+            @Nullable String weatherDisplay) {
+        String locationLine = formatPreviewLocation(locationPrecision, fields, destinationName, districtName);
         StringBuilder meta = new StringBuilder();
-        if (fields.contains(PhotoEditModels.FIELD_CAPTURED_AT) && dateDisplay != null && !dateDisplay.trim().isEmpty()) {
+        if (fields.contains(PhotoEditModels.FIELD_CAPTURED_AT)
+                && dateDisplay != null && !dateDisplay.trim().isEmpty()) {
             meta.append(dateDisplay.trim());
         }
         // Mirror backend T40 privacy rule: omit WEATHER label when locationPrecision == NONE
         if (!PhotoEditModels.PRECISION_NONE.equalsIgnoreCase(locationPrecision)
                 && fields.contains(PhotoEditModels.FIELD_WEATHER)
-                && weatherDisplay != null
-                && !weatherDisplay.trim().isEmpty()) {
+                && weatherDisplay != null && !weatherDisplay.trim().isEmpty()) {
             if (meta.length() > 0) {
                 meta.append(" · ");
             }
             meta.append(weatherDisplay.trim());
         }
-        String secondaryLine = meta.toString();
+        String metaLine = meta.toString();
 
-        if (PhotoEditModels.STYLE_FILM_BORDER.equalsIgnoreCase(style)) {
-            drawFilmFooter(canvas, outW, outH, pad, footerH, primaryLine, secondaryLine);
-        } else if (PhotoEditModels.STYLE_POSTCARD.equalsIgnoreCase(style)) {
-            drawPostcardOverlayPill(canvas, pad, pad + srcH, srcW, primaryLine, secondaryLine, true);
-        } else {
-            drawTranslucentStampCard(canvas, srcW, srcH, style, primaryLine, secondaryLine);
+        String normalized = style.trim().toUpperCase(java.util.Locale.ROOT);
+        if (PhotoEditModels.STYLE_POSTCARD.equals(normalized) || "VINTAGE".equals(normalized)) {
+            return renderPostcardFrame(context, source, locationLine, metaLine);
         }
+        if (PhotoEditModels.STYLE_FILM_BORDER.equals(normalized)) {
+            return renderFilmBorder(context, source, locationLine, metaLine);
+        }
+        if (PhotoEditModels.STYLE_HERITAGE_MONOGRAM.equals(normalized) || "HERITAGE".equals(normalized)) {
+            return renderHeritageMonogram(context, source, locationLine, metaLine);
+        }
+        if (PhotoEditModels.STYLE_MAP_STAMP.equals(normalized)) {
+            return renderMapStamp(context, source, locationLine, metaLine);
+        }
+        if (PhotoEditModels.STYLE_WEATHER.equals(normalized)) {
+            return renderWeatherBanner(context, source, locationLine, metaLine);
+        }
+        return renderMinimalistOverlay(context, source, locationLine, metaLine);
+    }
+
+    private static Bitmap renderPostcardFrame(
+            @Nullable Context context, Bitmap src, String locationLine, String metaLine) {
+        int w = Math.max(1, src.getWidth());
+        int h = Math.max(1, src.getHeight());
+        int pad = Math.max(12, Math.round(Math.min(w, h) * 0.035f));
+        int footerH = Math.max(54, Math.round(h * 0.14f));
+        int outW = w + pad * 2;
+        int outH = h + pad + footerH;
+
+        Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        canvas.drawColor(Color.rgb(250, 245, 236));
+        drawSource(canvas, src, pad, pad, w, h);
+
+        int footerTop = pad + h;
+        Paint rulePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        rulePaint.setColor(Color.rgb(172, 42, 42));
+        rulePaint.setStrokeWidth(Math.max(1.5f, pad * 0.12f));
+        float ruleY = footerTop + Math.max(6, footerH / 10);
+        canvas.drawLine(pad, ruleY, outW - pad, ruleY, rulePaint);
+
+        drawStampTextBlock(
+                context, canvas,
+                pad + 4,
+                footerTop + Math.max(12, footerH / 6),
+                outW - pad * 2 - footerH,
+                footerH - Math.max(14, footerH / 5),
+                locationLine, metaLine,
+                FONT_SERIF, FONT_SANS,
+                Color.rgb(44, 34, 30),
+                Color.rgb(110, 92, 82));
+
+        drawPostmarkSeal(
+                context, canvas,
+                outW - pad - footerH / 2f,
+                footerTop + footerH / 2f,
+                Math.max(18f, footerH * 0.36f),
+                Color.rgb(172, 42, 42));
         return out;
     }
 
-    private static void drawFilmFooter(
-            @NonNull Canvas canvas,
-            int outW,
-            int outH,
-            int pad,
-            int footerH,
-            @NonNull String primary,
-            @NonNull String secondary) {
-        Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        titlePaint.setColor(Color.parseColor("#F5DFC6"));
-        titlePaint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
-        titlePaint.setTextSize(Math.max(22f, outW * 0.036f));
+    private static Bitmap renderFilmBorder(
+            @Nullable Context context, Bitmap src, String locationLine, String metaLine) {
+        int w = Math.max(1, src.getWidth());
+        int h = Math.max(1, src.getHeight());
+        int side = Math.max(12, Math.round(Math.min(w, h) * 0.04f));
+        int footerH = Math.max(48, Math.round(h * 0.12f));
+        int outW = w + side * 2;
+        int outH = h + side + footerH;
 
-        Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        subPaint.setColor(Color.parseColor("#C7B49E"));
-        subPaint.setTypeface(Typeface.MONOSPACE);
-        subPaint.setTextSize(Math.max(16f, outW * 0.025f));
+        Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        canvas.drawColor(Color.rgb(22, 20, 19));
+        drawSource(canvas, src, side, side, w, h);
 
-        float baseY = outH - pad - footerH * 0.45f;
-        String headline = primary.isEmpty() ? "HANOI LENS · 35MM" : primary;
-        canvas.drawText(headline, pad + 12f, baseY, titlePaint);
-        if (!secondary.isEmpty()) {
-            canvas.drawText(secondary, pad + 12f, baseY + subPaint.getTextSize() * 1.35f, subPaint);
-        }
+        drawStampTextBlock(
+                context, canvas,
+                side,
+                side + h + Math.max(6, footerH / 8),
+                w,
+                footerH - Math.max(10, footerH / 6),
+                locationLine, metaLine,
+                FONT_MONO, FONT_MONO,
+                Color.rgb(242, 184, 92),
+                Color.rgb(210, 165, 100));
+        return out;
     }
 
-    private static void drawPostcardOverlayPill(
-            @NonNull Canvas canvas,
-            int left,
-            int photoBottom,
-            int photoW,
-            @NonNull String primary,
-            @NonNull String secondary,
-            boolean warmCard) {
-        drawStampCard(canvas, left + photoW * 0.04f, photoBottom - Math.max(92f, photoW * 0.16f),
-                photoW * 0.78f, Math.max(78f, photoW * 0.135f), primary, secondary,
-                warmCard ? Color.argb(238, 255, 248, 241) : Color.argb(228, 255, 252, 248),
-                Color.parseColor("#1F1B17"), Color.parseColor("#51453A"));
+    private static Bitmap renderHeritageMonogram(
+            @Nullable Context context, Bitmap src, String locationLine, String metaLine) {
+        int w = Math.max(1, src.getWidth());
+        int h = Math.max(1, src.getHeight());
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        drawSource(canvas, src, 0, 0, w, h);
+
+        int inset = Math.max(8, Math.round(Math.min(w, h) * 0.025f));
+        Paint framePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        framePaint.setStyle(Paint.Style.STROKE);
+        framePaint.setColor(Color.argb(210, 218, 178, 92));
+        framePaint.setStrokeWidth(Math.max(2f, inset * 0.25f));
+        canvas.drawRect(inset, inset, w - inset, h - inset, framePaint);
+
+        int barH = Math.max(46, Math.round(h * 0.14f));
+        Paint gradPaint = new Paint();
+        gradPaint.setShader(new LinearGradient(
+                0, h - barH, 0, h,
+                Color.argb(20, 25, 18, 14),
+                Color.argb(205, 25, 18, 14),
+                Shader.TileMode.CLAMP));
+        canvas.drawRect(0, h - barH, w, h, gradPaint);
+
+        drawStampTextBlock(
+                context, canvas,
+                inset * 2,
+                h - barH + Math.max(6, barH / 8),
+                w - inset * 4 - barH,
+                barH - Math.max(10, barH / 6),
+                locationLine, metaLine,
+                FONT_SERIF, FONT_SANS,
+                Color.rgb(255, 246, 228),
+                Color.rgb(226, 206, 172));
+
+        drawPostmarkSeal(
+                context, canvas,
+                w - inset * 2 - barH / 3f,
+                h - barH / 2f,
+                Math.max(16f, barH * 0.34f),
+                Color.rgb(220, 178, 92));
+        return out;
     }
 
-    private static void drawTranslucentStampCard(
-            @NonNull Canvas canvas,
-            int w,
-            int h,
-            @NonNull String style,
-            @NonNull String primary,
-            @NonNull String secondary) {
-        float cardW = w * 0.78f;
-        float cardH = Math.max(82f, w * 0.14f);
-        float x = w * 0.045f;
-        float y = h - cardH - h * 0.04f;
+    private static Bitmap renderMapStamp(
+            @Nullable Context context, Bitmap src, String locationLine, String metaLine) {
+        int w = Math.max(1, src.getWidth());
+        int h = Math.max(1, src.getHeight());
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        drawSource(canvas, src, 0, 0, w, h);
 
-        int bgColor;
-        int fgPrimary;
-        int fgSecondary;
-        if (PhotoEditModels.STYLE_MINIMALIST.equalsIgnoreCase(style)) {
-            bgColor = Color.argb(175, 24, 20, 17);
-            fgPrimary = Color.WHITE;
-            fgSecondary = Color.parseColor("#E3D8CC");
-        } else if (PhotoEditModels.STYLE_HERITAGE_MONOGRAM.equalsIgnoreCase(style)) {
-            bgColor = Color.argb(235, 251, 242, 234);
-            fgPrimary = Color.parseColor("#7A2E3A");
-            fgSecondary = Color.parseColor("#51453A");
-        } else if (PhotoEditModels.STYLE_WEATHER.equalsIgnoreCase(style)) {
-            bgColor = Color.argb(228, 235, 247, 244);
-            fgPrimary = Color.parseColor("#0F3D33");
-            fgSecondary = Color.parseColor("#2D6A5C");
-        } else {
-            bgColor = Color.argb(236, 255, 248, 241);
-            fgPrimary = Color.parseColor("#1F1B17");
-            fgSecondary = Color.parseColor("#51453A");
-        }
-        drawStampCard(canvas, x, y, cardW, cardH, primary, secondary, bgColor, fgPrimary, fgSecondary);
-    }
+        int margin = Math.max(10, Math.round(Math.min(w, h) * 0.03f));
+        int cardH = Math.max(48, Math.round(h * 0.14f));
+        int cardW = Math.max(120, w - margin * 2);
+        int cardY = h - margin - cardH;
+        float radius = Math.max(7f, cardH * 0.11f);
+        int textInset = Math.max(12, Math.round(cardH * 0.22f));
 
-    private static void drawStampCard(
-            @NonNull Canvas canvas,
-            float x,
-            float y,
-            float cardW,
-            float cardH,
-            @NonNull String primary,
-            @NonNull String secondary,
-            int bgColor,
-            int fgPrimary,
-            int fgSecondary) {
-        RectF rect = new RectF(x, y, x + cardW, y + cardH);
+        RectF rect = new RectF(margin, cardY, margin + cardW, cardY + cardH);
         Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
-        bg.setColor(bgColor);
-        float radius = cardH * 0.22f;
+        bg.setColor(Color.argb(224, 252, 248, 240));
         canvas.drawRoundRect(rect, radius, radius, bg);
 
-        // Circular heritage seal badge on left of stamp card (matches P39 mockup)
-        float sealRadius = cardH * 0.30f;
-        float sealCx = x + cardH * 0.50f;
-        float sealCy = y + cardH * 0.50f;
-        Paint sealRing = new Paint(Paint.ANTI_ALIAS_FLAG);
-        sealRing.setStyle(Paint.Style.STROKE);
-        sealRing.setStrokeWidth(Math.max(2f, cardH * 0.028f));
-        sealRing.setColor(Color.parseColor("#A63A2A"));
-        canvas.drawCircle(sealCx, sealCy, sealRadius, sealRing);
+        Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+        border.setStyle(Paint.Style.STROKE);
+        border.setColor(Color.argb(220, 165, 42, 42));
+        border.setStrokeWidth(Math.max(2f, cardH * 0.028f));
+        canvas.drawRoundRect(rect, radius, radius, border);
 
-        Paint sealText = new Paint(Paint.ANTI_ALIAS_FLAG);
-        sealText.setColor(Color.parseColor("#A63A2A"));
-        sealText.setTypeface(Typeface.create(Typeface.SERIF, Typeface.BOLD));
-        sealText.setTextSize(sealRadius * 0.85f);
-        sealText.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText("HL", sealCx, sealCy + sealText.getTextSize() * 0.34f, sealText);
+        drawStampTextBlock(
+                context, canvas,
+                margin + textInset,
+                cardY + Math.max(6, cardH / 10),
+                cardW - cardH - textInset - 8,
+                cardH - Math.max(10, cardH / 6),
+                locationLine, metaLine,
+                FONT_MONO, FONT_SANS,
+                Color.rgb(42, 32, 28),
+                Color.rgb(115, 46, 42));
 
-        float textX = x + cardH * 0.94f;
-        Paint titlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        titlePaint.setColor(fgPrimary);
-        titlePaint.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
-        titlePaint.setTextSize(Math.max(18f, cardH * 0.27f));
+        drawPostmarkSeal(
+                context, canvas,
+                margin + cardW - cardH / 2f,
+                cardY + cardH / 2f,
+                Math.max(16f, cardH * 0.36f),
+                Color.rgb(165, 42, 42));
+        return out;
+    }
 
-        Paint subPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        subPaint.setColor(fgSecondary);
-        subPaint.setTextSize(Math.max(14f, cardH * 0.21f));
+    private static Bitmap renderWeatherBanner(
+            @Nullable Context context, Bitmap src, String locationLine, String metaLine) {
+        int w = Math.max(1, src.getWidth());
+        int h = Math.max(1, src.getHeight());
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        drawSource(canvas, src, 0, 0, w, h);
 
-        String headline = primary.isEmpty() ? "Hanoi Lens" : primary;
+        int barH = Math.max(46, Math.round(h * 0.13f));
+        Paint gradPaint = new Paint();
+        gradPaint.setShader(new LinearGradient(
+                0, h - barH, 0, h,
+                Color.argb(35, 18, 34, 52),
+                Color.argb(210, 18, 34, 52),
+                Shader.TileMode.CLAMP));
+        canvas.drawRect(0, h - barH, w, h, gradPaint);
+
+        int pad = Math.max(12, Math.round(w * 0.035f));
+        drawStampTextBlock(
+                context, canvas,
+                pad,
+                h - barH + Math.max(6, barH / 8),
+                w - pad * 2,
+                barH - Math.max(10, barH / 6),
+                locationLine, metaLine,
+                FONT_SANS, FONT_MONO,
+                Color.rgb(248, 250, 255),
+                Color.rgb(195, 220, 245));
+        return out;
+    }
+
+    private static Bitmap renderMinimalistOverlay(
+            @Nullable Context context, Bitmap src, String locationLine, String metaLine) {
+        int w = Math.max(1, src.getWidth());
+        int h = Math.max(1, src.getHeight());
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(out);
+        drawSource(canvas, src, 0, 0, w, h);
+
+        int barH = Math.max(42, Math.round(h * 0.12f));
+        Paint gradPaint = new Paint();
+        gradPaint.setShader(new LinearGradient(
+                0, h - barH, 0, h,
+                Color.argb(0, 0, 0, 0),
+                Color.argb(185, 0, 0, 0),
+                Shader.TileMode.CLAMP));
+        canvas.drawRect(0, h - barH, w, h, gradPaint);
+
+        int pad = Math.max(12, Math.round(w * 0.035f));
+        drawStampTextBlock(
+                context, canvas,
+                pad,
+                h - barH + Math.max(6, barH / 8),
+                w - pad * 2,
+                barH - Math.max(10, barH / 6),
+                locationLine, metaLine,
+                FONT_SANS, FONT_SANS,
+                Color.WHITE,
+                Color.rgb(220, 220, 220));
+        return out;
+    }
+
+    private static void drawSource(Canvas canvas, Bitmap src, int left, int top, int w, int h) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        canvas.drawBitmap(src, new Rect(0, 0, src.getWidth(), src.getHeight()),
+                new Rect(left, top, left + w, top + h), p);
+    }
+
+    private static void drawStampTextBlock(
+            @Nullable Context context,
+            @NonNull Canvas canvas,
+            int x,
+            int y,
+            int maxWidth,
+            int boxHeight,
+            @NonNull String locationLine,
+            @NonNull String metaLine,
+            @NonNull String primaryFontId,
+            @NonNull String secondaryFontId,
+            int primaryColor,
+            int secondaryColor) {
+        int safeWidth = Math.max(40, maxWidth);
+        String primary = !locationLine.trim().isEmpty() ? locationLine.trim() : "HANOI LENS";
+        String secondary = !metaLine.trim().isEmpty() ? metaLine.trim() : "";
+
+        float primarySize = Math.max(12f, boxHeight * 0.34f);
+        float secondarySize = Math.max(10f, boxHeight * 0.24f);
+
+        Paint primaryPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        primaryPaint.setColor(primaryColor);
+        primaryPaint.setTypeface(PhotoEditorCanvasView.resolveFontTypeface(context, primaryFontId));
+        primaryPaint.setTextSize(primarySize);
+
+        Paint.FontMetrics pfm = primaryPaint.getFontMetrics();
+        float pAscent = -pfm.ascent;
+        float pDescent = pfm.descent;
+        String fittedPrimary = truncateToWidth(primary, primaryPaint, safeWidth);
+
         if (secondary.isEmpty()) {
-            canvas.drawText(headline, textX, y + cardH * 0.58f, titlePaint);
+            float baseline = y + (boxHeight + pAscent - pDescent) / 2f;
+            canvas.drawText(fittedPrimary, x, baseline, primaryPaint);
         } else {
-            canvas.drawText(headline, textX, y + cardH * 0.44f, titlePaint);
-            canvas.drawText(secondary, textX, y + cardH * 0.76f, subPaint);
+            float primaryBaseline = y + Math.max(pAscent, boxHeight * 0.44f);
+            canvas.drawText(fittedPrimary, x, primaryBaseline, primaryPaint);
+
+            Paint secondaryPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            secondaryPaint.setColor(secondaryColor);
+            secondaryPaint.setTypeface(PhotoEditorCanvasView.resolveFontTypeface(context, secondaryFontId));
+            secondaryPaint.setTextSize(secondarySize);
+            Paint.FontMetrics sfm = secondaryPaint.getFontMetrics();
+            float sAscent = -sfm.ascent;
+            String fittedSecondary = truncateToWidth(secondary, secondaryPaint, safeWidth);
+            float secondaryBaseline = primaryBaseline + Math.max(sAscent + 2f, boxHeight * 0.36f);
+            canvas.drawText(fittedSecondary, x, Math.min(y + boxHeight, secondaryBaseline), secondaryPaint);
         }
+    }
+
+    private static void drawPostmarkSeal(
+            @Nullable Context context,
+            @NonNull Canvas canvas,
+            float cx,
+            float cy,
+            float radius,
+            int color) {
+        Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+        ring.setStyle(Paint.Style.STROKE);
+        ring.setColor(color);
+        ring.setStrokeWidth(Math.max(1.5f, radius * 0.09f));
+        canvas.drawCircle(cx, cy, radius, ring);
+
+        float inner = radius * 0.78f;
+        ring.setStrokeWidth(Math.max(1f, radius * 0.04f));
+        canvas.drawCircle(cx, cy, inner, ring);
+
+        Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        labelPaint.setColor(color);
+        labelPaint.setTypeface(PhotoEditorCanvasView.resolveFontTypeface(context, FONT_MONO));
+        labelPaint.setTextSize(Math.max(7f, radius * 0.34f));
+        labelPaint.setTextAlign(Paint.Align.CENTER);
+        Paint.FontMetrics fm = labelPaint.getFontMetrics();
+        float baseline = cy - (fm.ascent + fm.descent) / 2f;
+        canvas.drawText("HN", cx, baseline, labelPaint);
+    }
+
+    @NonNull
+    private static String truncateToWidth(@NonNull String text, @NonNull Paint paint, float maxWidth) {
+        if (paint.measureText(text) <= maxWidth || text.length() <= 3) {
+            return text;
+        }
+        StringBuilder sb = new StringBuilder(text);
+        while (sb.length() > 3 && paint.measureText(sb + "…") > maxWidth) {
+            sb.setLength(sb.length() - 1);
+        }
+        return sb + "…";
     }
 }

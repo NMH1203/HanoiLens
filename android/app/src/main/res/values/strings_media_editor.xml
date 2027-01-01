@@ -7,7 +7,6 @@
     <string name="photo_viewer_action_edit">Sửa</string>
     <string name="photo_viewer_action_export">Xuất dấu ấn</string>
     <string name="photo_viewer_action_recognize">Nhận diện</string>
-    <string name="photo_viewer_action_album">Thêm album</string>
     <string name="photo_viewer_action_delete">Xóa ảnh</string>
     <string name="photo_viewer_privacy_note">Ảnh tải về đã xóa GPS và thông tin thiết bị.</string>
     <string name="photo_viewer_downloaded_toast">Đã lưu ảnh vào máy · Đã xóa GPS khỏi ảnh.</string>
@@ -20,7 +19,6 @@
     <string name="photo_viewer_status_processing">Đang xử lý ảnh…</string>
     <string name="photo_viewer_status_failed">Ảnh xử lý thất bại</string>
     <string name="photo_viewer_not_ready_for_edit">Ảnh đang xử lý, vui lòng đợi hoàn tất trước khi sửa hoặc xuất.</string>
-    <string name="photo_viewer_album_coming_soon">Tính năng thêm vào album hành trình sẽ mở trong Nhật ký.</string>
     <string name="photo_viewer_precision_dialog_title">Mức hiển thị vị trí của ảnh</string>
     <string name="photo_viewer_precision_updated">Đã cập nhật mức riêng tư vị trí của ảnh.</string>
     <string name="photo_viewer_action_failed">Không thể thực hiện thao tác với ảnh lúc này. Vui lòng thử lại.</string>
@@ -53,6 +51,7 @@
     <string name="photo_edit_preset_sepia_1990">Sepia 1990</string>
     <string name="photo_edit_preset_faded_postcard">Bưu thiếp</string>
     <string name="photo_edit_crop_full">Gốc</string>
+    <string name="photo_edit_crop_custom">Tự do</string>
     <string name="photo_edit_crop_square">1:1</string>
     <string name="photo_edit_crop_4_3">4:3</string>
     <string name="photo_edit_crop_3_4">3:4</string>
@@ -65,7 +64,6 @@
     <string name="photo_edit_temperature">Nhiệt độ màu</string>
     <string name="photo_edit_caption_hint">Nhập dòng chữ kỷ niệm…</string>
     <string name="photo_edit_caption_add">Thêm chữ</string>
-    <string name="photo_edit_caption_remove">Xóa lớp đang chọn</string>
     <string name="photo_edit_sticker_locked">Mở khóa công trình này trong chuyến đi để dùng tem.</string>
     <string name="photo_edit_sticker_not_available">Tem này chưa được mở khóa trên tài khoản của bạn.</string>
     <string name="photo_edit_error_validation">Thông số chỉnh sửa chưa hợp lệ, vui lòng kiểm tra lại.</string>
@@ -73,9 +71,9 @@
     <string name="photo_edit_error_timeout">Quá thời gian chờ xử lý bản sửa. Hãy thử lưu lại sau giây lát.</string>
     <string name="photo_edit_error_failed">Không thể tạo bản sửa ảnh lúc này. Vui lòng thử lại.</string>
     <string name="photo_edit_draft_restored">Đã khôi phục bản nháp chỉnh sửa chưa lưu.</string>
-    <string name="photo_edit_layer_hint">Kéo để di chuyển · Chụm để phóng/thu hoặc xoay</string>
     <string name="photo_edit_no_changes">Hãy thực hiện ít nhất một chỉnh sửa trước khi lưu.</string>
     <string name="photo_edit_color_cream">Kem</string>
+    <string name="photo_edit_color_white">Trắng</string>
     <string name="photo_edit_color_black">Đen</string>
     <string name="photo_edit_color_red">Đỏ</string>
     <string name="photo_edit_color_gold">Vàng</string>
@@ -91,9 +89,6 @@
     <string name="photo_edit_sticker_type_heart">Yêu Hà Nội</string>
     <string name="photo_edit_sticker_type_badge">Huy hiệu</string>
     <string name="photo_edit_sticker_type_default">Nhãn</string>
-    <string name="photo_edit_sticker_text_title">Chữ trên sticker</string>
-    <string name="photo_edit_sticker_text_hint">Nhập nội dung ngắn (tùy chọn)…</string>
-    <string name="photo_edit_sticker_text_confirm">Thêm sticker</string>
 
     <!-- P39 Journey Stamp Export (Task T56) -->
     <string name="photo_export_title">Xuất ảnh có dấu ấn</string>
@@ -123,8 +118,4 @@
     <string name="photo_export_field_captured_at">Ngày giờ</string>
     <string name="photo_export_field_weather">Thời tiết</string>
     <string name="photo_export_precision_capped_hint">Chỉ hiển thị các mức riêng tư không vượt quá ảnh gốc.</string>
-    <string name="photo_export_weather_sample">Nắng nhẹ 24°C</string>
-
-    <!-- Post-capture action label (P21 -> P34/P35) -->
-    <string name="camera_action_view_photo">Xem &amp; sửa ảnh</string>
 </resources>

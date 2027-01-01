@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Set;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.DestinationStampsDto;
+import vn.edu.usth.hanoilens.data.model.JournalPhotoDto;
 import vn.edu.usth.hanoilens.data.model.LandmarkDto;
 import vn.edu.usth.hanoilens.data.model.VisitDetailDto;
 import vn.edu.usth.hanoilens.data.model.VisitDto;
@@ -31,7 +32,7 @@ public class TripDetailFragment extends BaseFragment<FragmentTripDetailBinding> 
     public static final String ARG_VISIT_ID = "visitId";
 
     private TripDetailViewModel viewModel;
-    private final PhotoAdapter photos = new PhotoAdapter();
+    private PhotoAdapter photos;
 
     @Override
     protected FragmentTripDetailBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -47,6 +48,7 @@ public class TripDetailFragment extends BaseFragment<FragmentTripDetailBinding> 
             return;
         }
         viewModel = new ViewModelProvider(this).get(TripDetailViewModel.class);
+        photos = new PhotoAdapter(photo -> openPhotoViewer(visitId, photo));
 
         getBinding().btnTripBack.setOnClickListener(v -> NavHostFragment.findNavController(this).popBackStack());
         getBinding().btnTripRetry.setOnClickListener(v -> viewModel.retry(visitId));
@@ -76,6 +78,30 @@ public class TripDetailFragment extends BaseFragment<FragmentTripDetailBinding> 
         });
         viewModel.getStamps().observe(getViewLifecycleOwner(), this::showStamps);
         viewModel.load(visitId);
+    }
+
+    private void openPhotoViewer(@NonNull String visitId, @NonNull JournalPhotoDto photo) {
+        if (!isAdded() || photo.getId() == null || photo.getId().trim().isEmpty()) {
+            return;
+        }
+        androidx.navigation.NavController nav = NavHostFragment.findNavController(this);
+        if (nav.getCurrentDestination() != null && nav.getCurrentDestination().getId() != R.id.nav_trip_detail) {
+            return;
+        }
+        Bundle args = new Bundle();
+        args.putString(PhotoViewerFragment.ARG_PHOTO_ID, photo.getId());
+        args.putString(PhotoViewerFragment.ARG_VISIT_ID, visitId);
+        VisitDetailDto visit = viewModel.getVisit().getValue();
+        if (visit != null) {
+            if (visit.getDestination() != null && visit.getDestination().getId() != null) {
+                args.putString(PhotoViewerFragment.ARG_DESTINATION_ID, visit.getDestination().getId());
+            }
+            String destName = JournalFormat.heritageName(requireContext(), visit);
+            if (!destName.trim().isEmpty()) {
+                args.putString(PhotoViewerFragment.ARG_DESTINATION_NAME, destName);
+            }
+        }
+        nav.navigate(R.id.nav_photo_viewer, args);
     }
 
     private void showVisit(@Nullable VisitDetailDto visit) {

@@ -178,26 +178,6 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
     }
 
     @Override
-    public void onStart() {
-        super.onStart();
-        setBottomNavVisible(false);          // the heritage tab bar replaces the bottom nav (UI_DESIGN §11.2)
-    }
-
-    @Override
-    public void onStop() {
-        setBottomNavVisible(true);
-        super.onStop();
-    }
-
-    private void setBottomNavVisible(boolean visible) {
-        int navId = getResources().getIdentifier("card_bottom_nav", "id", requireContext().getPackageName());
-        View nav = navId == 0 ? null : requireActivity().findViewById(navId);
-        if (nav != null) {
-            nav.setVisibility(visible ? View.VISIBLE : View.GONE);
-        }
-    }
-
-    @Override
     public void onSaveInstanceState(@NonNull Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putInt(STATE_TAB, selectedTab);

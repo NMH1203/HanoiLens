@@ -184,7 +184,17 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
             renderCurrentPhotoMeta();
         });
 
-        viewModel.getCurrentIndex().observe(getViewLifecycleOwner(), idx -> renderCurrentPhotoMeta());
+        viewModel.getCurrentIndex().observe(getViewLifecycleOwner(), idx -> {
+            if (getView() == null || idx == null) return;
+            int count = pagerAdapter.getItemCount();
+            if (count > 0) {
+                int safeIdx = Math.max(0, Math.min(idx, count - 1));
+                if (getBinding().pagerPhotos.getCurrentItem() != safeIdx) {
+                    getBinding().pagerPhotos.setCurrentItem(safeIdx, false);
+                }
+            }
+            renderCurrentPhotoMeta();
+        });
 
         viewModel.getBusyAction().observe(getViewLifecycleOwner(), busy -> {
             if (getView() == null) return;
@@ -329,7 +339,8 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
         args.putString(PhotoEditFragment.ARG_PHOTO_URL,
                 editSourceUrl != null ? editSourceUrl : current.resolveDisplayUrl());
         args.putString(PhotoEditFragment.ARG_DESTINATION_NAME, destinationName);
-        NavHostFragment.findNavController(this).navigate(R.id.nav_photo_edit, args);
+        args.putString(PhotoEditFragment.ARG_CAPTURED_AT, current.getCapturedAt());
+        navigateFromViewerSafely(R.id.nav_photo_edit, args);
     }
 
     private void openPhotoExport() {
@@ -350,7 +361,7 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
         args.putString(PhotoExportFragment.ARG_CAPTURED_AT, current.getCapturedAt());
         args.putString(PhotoExportFragment.ARG_DESTINATION_NAME, destinationName);
         args.putString(PhotoExportFragment.ARG_DISTRICT_NAME, districtName);
-        NavHostFragment.findNavController(this).navigate(R.id.nav_photo_export, args);
+        navigateFromViewerSafely(R.id.nav_photo_export, args);
     }
 
     private void openLandmarkRecognition() {
@@ -370,7 +381,15 @@ public class PhotoViewerFragment extends BaseFragment<FragmentPhotoViewerBinding
         if (destinationName != null) {
             args.putString(LandmarkRecognitionFragment.ARG_DESTINATION_NAME, destinationName);
         }
-        NavHostFragment.findNavController(this).navigate(R.id.nav_landmark_recognition, args);
+        navigateFromViewerSafely(R.id.nav_landmark_recognition, args);
+    }
+
+    private void navigateFromViewerSafely(int destinationId, @NonNull Bundle args) {
+        if (!isAdded()) return;
+        androidx.navigation.NavController nav = NavHostFragment.findNavController(this);
+        if (nav.getCurrentDestination() != null && nav.getCurrentDestination().getId() == R.id.nav_photo_viewer) {
+            nav.navigate(destinationId, args);
+        }
     }
 
     private void showDeleteConfirmDialog() {

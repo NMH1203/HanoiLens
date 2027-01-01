@@ -164,7 +164,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
     private final List<Future<?>> activeTasks = new CopyOnWriteArrayList<>();
 
     private String currentPhotoId = "";
-    private String activeIdempotencyKey = null;
+    private volatile String activeIdempotencyKey = null;
     private boolean initialized = false;
 
     public PhotoEditViewModel(@NonNull Application application) {
@@ -296,6 +296,18 @@ public class PhotoEditViewModel extends AndroidViewModel {
                 cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, cur.captions));
     }
 
+    public void resetAdjustments() {
+        EditState cur = current();
+        if (Math.abs(cur.exposure) < 0.001f
+                && Math.abs(cur.highlights) < 0.001f
+                && Math.abs(cur.shadows) < 0.001f
+                && Math.abs(cur.temperature) < 0.001f) {
+            return;
+        }
+        pushState(new EditState(cur.crop, cur.rotationDegrees, 0f, 0f,
+                0f, 0f, cur.colorPreset, cur.stickers, cur.captions));
+    }
+
     public boolean addSticker(@NonNull StickerEntryDto entry, @Nullable String optionalText) {
         EditState cur = current();
         if (cur.stickers.size() >= MAX_STICKERS) {
@@ -342,6 +354,22 @@ public class PhotoEditViewModel extends AndroidViewModel {
                 cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, next));
     }
 
+    public void updateCaptionStyle(int index, @Nullable String fontId, @Nullable String colorHex) {
+        EditState cur = current();
+        if (index < 0 || index >= cur.captions.size()) return;
+        CaptionLayerDto old = cur.captions.get(index);
+        String nextFont = (fontId != null && !fontId.trim().isEmpty()) ? fontId.trim() : old.fontId;
+        String nextColor = (colorHex != null && !colorHex.trim().isEmpty()) ? colorHex.trim() : old.color;
+        if (nextFont.equals(old.fontId) && nextColor.equalsIgnoreCase(old.color)) {
+            return;
+        }
+        List<CaptionLayerDto> next = new ArrayList<>(cur.captions);
+        next.set(index, new CaptionLayerDto(
+                old.text, nextFont, nextColor, old.x, old.y, old.scale, old.rotationDegrees));
+        pushState(new EditState(cur.crop, cur.rotationDegrees, cur.exposure, cur.highlights,
+                cur.shadows, cur.temperature, cur.colorPreset, cur.stickers, next));
+    }
+
     public void removeLayer(boolean isSticker, int index) {
         EditState cur = current();
         if (isSticker) {
@@ -364,7 +392,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
         redoStack.push(current());
         EditState prev = undoStack.pop();
         editState.setValue(prev);
-        activeIdempotencyKey = null;
+        invalidateActiveKey();
         updateHistoryFlags();
     }
 
@@ -373,7 +401,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
         undoStack.push(current());
         EditState next = redoStack.pop();
         editState.setValue(next);
-        activeIdempotencyKey = null;
+        invalidateActiveKey();
         updateHistoryFlags();
     }
 
@@ -413,7 +441,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
                                 || PhotoMediaRepository.CODE_POLL_TIMEOUT.equalsIgnoreCase(error.code);
                         if (!retryable) {
                             activeIdempotencyKey = null;
-                            draftPrefs.edit().remove("key_" + submittedPhotoId).apply();
+                            clearDraft(submittedPhotoId);
                         }
                         saveError.postValue(error);
                         saveState.postValue(SaveState.ERROR);
@@ -425,8 +453,15 @@ public class PhotoEditViewModel extends AndroidViewModel {
         undoStack.push(current());
         redoStack.clear();
         editState.setValue(next);
-        activeIdempotencyKey = null;
+        invalidateActiveKey();
         updateHistoryFlags();
+    }
+
+    private void invalidateActiveKey() {
+        activeIdempotencyKey = null;
+        if (!currentPhotoId.isEmpty()) {
+            draftPrefs.edit().remove("key_" + currentPhotoId).apply();
+        }
     }
 
     @NonNull

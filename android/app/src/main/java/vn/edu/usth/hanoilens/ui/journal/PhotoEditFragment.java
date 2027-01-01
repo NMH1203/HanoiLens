@@ -1,15 +1,13 @@
 package vn.edu.usth.hanoilens.ui.journal;
 
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.text.InputFilter;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -27,14 +25,18 @@ import com.bumptech.glide.Glide;
 import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.transition.Transition;
 import com.google.android.material.chip.Chip;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.slider.Slider;
 import com.google.android.material.snackbar.Snackbar;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import vn.edu.usth.hanoilens.R;
+import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CaptionLayerDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.CropDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.EditPresetsDto;
 import vn.edu.usth.hanoilens.data.model.PhotoEditModels.PresetEntryDto;
@@ -61,6 +63,10 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
     public static final String ARG_PHOTO_ID = "photoId";
     public static final String ARG_PHOTO_URL = "photoUrl";
     public static final String ARG_DESTINATION_NAME = "destinationName";
+    public static final String ARG_CAPTURED_AT = "capturedAt";
+
+    private static final DateTimeFormatter DATE_STICKER_FORMAT =
+            DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT).withZone(ZoneId.systemDefault());
 
     private static final String STATE_ACTIVE_TAB = "state_active_tab";
     private static final String STATE_SELECTED_FONT = "state_selected_font";
@@ -73,12 +79,14 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
     }
 
     private static final String[] CAPTION_COLORS = {
-            "#FFF8F1", "#1F1B17", "#A63A2A", "#D9A441", "#2D6A5C"
+            "#FFF8F1", "#FFFFFF", "#1F1B17", "#A63A2A", "#D9A441", "#2D6A5C"
     };
 
     private PhotoEditViewModel viewModel;
     private String photoId = "";
     private String photoUrl;
+    @Nullable
+    private String capturedAtIso;
     private Bitmap loadedBitmap;
     private ToolTab activeTab = ToolTab.PRESETS;
 
@@ -105,6 +113,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         Bundle args = getArguments() == null ? new Bundle() : getArguments();
         photoId = args.getString(ARG_PHOTO_ID, "");
         photoUrl = args.getString(ARG_PHOTO_URL, null);
+        capturedAtIso = args.getString(ARG_CAPTURED_AT, null);
 
         if (savedInstanceState != null) {
             int tabOrdinal = savedInstanceState.getInt(STATE_ACTIVE_TAB, ToolTab.PRESETS.ordinal());
@@ -169,7 +178,21 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             public void onLayerSelected(boolean isSticker, int index) {
                 selectedIsSticker = isSticker;
                 selectedLayerIndex = index;
-                updateRemoveLayerButtons();
+                if (!isSticker && index >= 0) {
+                    EditState cur = viewModel.getEditState().getValue();
+                    if (cur != null && index < cur.captions.size()) {
+                        CaptionLayerDto c = cur.captions.get(index);
+                        selectedFontId = c.fontId;
+                        selectedColorHex = c.color;
+                        syncCaptionChipSelection();
+                    }
+                }
+            }
+
+            @Override
+            public void onLayerRemoved(boolean isSticker, int index) {
+                selectedLayerIndex = -1;
+                viewModel.removeLayer(isSticker, index);
             }
 
             @Override
@@ -181,23 +204,59 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             public void onCaptionTransformed(int index, double nx, double ny, double scale, double rotationDeg) {
                 viewModel.updateCaptionTransform(index, nx, ny, scale, rotationDeg);
             }
+
+            @Override
+            public void onCropChanged(@Nullable CropDto crop, boolean enteredCustom) {
+                if (getView() != null) {
+                    if (enteredCustom) {
+                        getBinding().chipCropCustom.setChecked(true);
+                    } else if (crop == null) {
+                        getBinding().chipCropFull.setChecked(true);
+                    }
+                }
+                viewModel.setCrop(crop);
+            }
         });
     }
 
     private void setupToolPanels() {
-        // 1. Crop & Rotate
-        getBinding().chipCropFull.setOnClickListener(v -> viewModel.setCrop(null));
-        getBinding().chipCrop11.setOnClickListener(v -> viewModel.setCrop(computeCenteredCrop(1f)));
-        getBinding().chipCrop43.setOnClickListener(v -> viewModel.setCrop(computeCenteredCrop(4f / 3f)));
-        getBinding().chipCrop34.setOnClickListener(v -> viewModel.setCrop(computeCenteredCrop(3f / 4f)));
+        // 1. Crop & Rotate (Full, Custom freeform, 1:1, 4:3, 3:4 + zoom/pan + 3x3 dashed grid)
+        getBinding().chipCropFull.setOnClickListener(v -> {
+            getBinding().canvasPhotoEditor.resetCropViewport();
+            getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
+            viewModel.setCrop(null);
+        });
+        getBinding().chipCropCustom.setOnClickListener(v -> {
+            getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
+            EditState cur = viewModel.getEditState().getValue();
+            if (cur == null || cur.crop == null) {
+                viewModel.setCrop(new CropDto(0.08, 0.08, 0.84, 0.84));
+            }
+        });
+        getBinding().chipCrop11.setOnClickListener(v -> {
+            getBinding().canvasPhotoEditor.resetCropViewport();
+            getBinding().canvasPhotoEditor.setCropAspectRatio(1f);
+            viewModel.setCrop(computeCenteredCrop(1f));
+        });
+        getBinding().chipCrop43.setOnClickListener(v -> {
+            getBinding().canvasPhotoEditor.resetCropViewport();
+            getBinding().canvasPhotoEditor.setCropAspectRatio(4f / 3f);
+            viewModel.setCrop(computeCenteredCrop(4f / 3f));
+        });
+        getBinding().chipCrop34.setOnClickListener(v -> {
+            getBinding().canvasPhotoEditor.resetCropViewport();
+            getBinding().canvasPhotoEditor.setCropAspectRatio(3f / 4f);
+            viewModel.setCrop(computeCenteredCrop(3f / 4f));
+        });
         getBinding().btnRotateLeft.setOnClickListener(v -> viewModel.rotateBy(-90f));
         getBinding().btnRotateRight.setOnClickListener(v -> viewModel.rotateBy(90f));
         getBinding().btnCropReset.setOnClickListener(v -> {
+            getBinding().canvasPhotoEditor.resetCropViewport();
             getBinding().chipCropFull.setChecked(true);
             viewModel.resetCropAndRotation();
         });
 
-        // 2. Tone adjustment sliders
+        // 2. Tone adjustment sliders + Reset button
         Slider.OnSliderTouchListener sliderTouchCommit = new Slider.OnSliderTouchListener() {
             @Override
             public void onStartTrackingTouch(@NonNull Slider slider) {
@@ -241,6 +300,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             s.addOnSliderTouchListener(sliderTouchCommit);
             s.addOnChangeListener(livePreviewChange);
         }
+        getBinding().btnAdjustReset.setOnClickListener(v -> viewModel.resetAdjustments());
 
         // 3. Nostalgic Presets RecyclerView
         presetAdapter = new PresetStripAdapter(presetId -> viewModel.setColorPreset(presetId));
@@ -248,15 +308,15 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
                 new LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false));
         getBinding().rvEditPresets.setAdapter(presetAdapter);
 
-        // 4. Stickers RecyclerView
+        // 4. Stickers RecyclerView (Date auto-fills photo/today date; generic TEXT sticker hidden)
         stickerAdapter = new StickerStripAdapter(entry -> {
             if (!entry.isAvailable()) {
                 Snackbar.make(getBinding().rootPhotoEdit, R.string.photo_edit_sticker_locked, Snackbar.LENGTH_LONG)
                         .show();
                 return;
             }
-            if (entry.isAllowsText()) {
-                showStickerTextDialog(entry);
+            if ("DATE".equalsIgnoreCase(entry.getType()) || "stk_date".equals(entry.getId())) {
+                addStickerLayer(entry, resolveDateStickerText());
             } else {
                 addStickerLayer(entry, null);
             }
@@ -264,7 +324,6 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         getBinding().rvEditStickers.setLayoutManager(
                 new LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false));
         getBinding().rvEditStickers.setAdapter(stickerAdapter);
-        getBinding().btnRemoveSelectedSticker.setOnClickListener(v -> removeSelectedLayer());
 
         // 5. Captions panel
         getBinding().btnAddCaption.setOnClickListener(v -> {
@@ -277,12 +336,23 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
                 if (updated != null && !updated.captions.isEmpty()) {
                     selectedIsSticker = false;
                     selectedLayerIndex = updated.captions.size() - 1;
-                    updateRemoveLayerButtons();
+                    pushStateToCanvas(updated);
                 }
             }
         });
-        getBinding().btnRemoveSelectedCaption.setOnClickListener(v -> removeSelectedLayer());
         populateCaptionColors();
+    }
+
+    @NonNull
+    private String resolveDateStickerText() {
+        if (capturedAtIso != null && !capturedAtIso.trim().isEmpty()) {
+            try {
+                return DATE_STICKER_FORMAT.format(Instant.parse(capturedAtIso.trim()));
+            } catch (Exception ignored) {
+                // Fall back to today's date
+            }
+        }
+        return DATE_STICKER_FORMAT.format(Instant.now());
     }
 
     private void addStickerLayer(@NonNull StickerEntryDto entry, @Nullable String customText) {
@@ -292,50 +362,61 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             if (updated != null && !updated.stickers.isEmpty()) {
                 selectedIsSticker = true;
                 selectedLayerIndex = updated.stickers.size() - 1;
-                updateRemoveLayerButtons();
+                pushStateToCanvas(updated);
             }
         }
     }
 
-    private void showStickerTextDialog(@NonNull StickerEntryDto entry) {
-        if (!isAdded()) return;
-        EditText input = new EditText(requireContext());
-        input.setHint(R.string.photo_edit_sticker_text_hint);
-        input.setSingleLine(true);
-        input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(40)});
-
-        FrameLayout container = new FrameLayout(requireContext());
-        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
-        container.setPadding(pad, pad / 2, pad, 0);
-        container.addView(input);
-
-        new MaterialAlertDialogBuilder(requireContext())
-                .setTitle(R.string.photo_edit_sticker_text_title)
-                .setView(container)
-                .setPositiveButton(R.string.photo_edit_sticker_text_confirm, (d, which) -> {
-                    CharSequence raw = input.getText();
-                    addStickerLayer(entry, raw == null ? null : raw.toString());
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
+    private void pushStateToCanvas(@NonNull EditState state) {
+        if (getView() == null) return;
+        getBinding().canvasPhotoEditor.updateState(
+                state.colorPreset,
+                state.exposure,
+                state.highlights,
+                state.shadows,
+                state.temperature,
+                state.rotationDegrees,
+                state.crop,
+                state.stickers,
+                state.captions,
+                selectedIsSticker,
+                selectedLayerIndex);
     }
 
     private void populateCaptionColors() {
         int[] labelRes = {
                 R.string.photo_edit_color_cream,
+                R.string.photo_edit_color_white,
                 R.string.photo_edit_color_black,
                 R.string.photo_edit_color_red,
                 R.string.photo_edit_color_gold,
                 R.string.photo_edit_color_green
         };
+        int swatchPx = Math.round(14 * getResources().getDisplayMetrics().density);
         getBinding().chipsCaptionColors.removeAllViews();
         for (int i = 0; i < CAPTION_COLORS.length; i++) {
             final String hex = CAPTION_COLORS[i];
             Chip chip = new Chip(requireContext());
             chip.setText(getString(labelRes[i]));
+            chip.setTag(hex);
             chip.setCheckable(true);
             chip.setChecked(hex.equalsIgnoreCase(selectedColorHex));
-            chip.setOnClickListener(v -> selectedColorHex = hex);
+
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setSize(swatchPx, swatchPx);
+            dot.setColor(Color.parseColor(hex));
+            dot.setStroke(Math.max(1, Math.round(getResources().getDisplayMetrics().density)),
+                    Color.argb(110, 0, 0, 0));
+            chip.setChipIcon(dot);
+            chip.setChipIconVisible(true);
+
+            chip.setOnClickListener(v -> {
+                selectedColorHex = hex;
+                if (!selectedIsSticker && selectedLayerIndex >= 0) {
+                    viewModel.updateCaptionStyle(selectedLayerIndex, null, hex);
+                }
+            });
             getBinding().chipsCaptionColors.addView(chip);
         }
     }
@@ -346,14 +427,40 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             PresetEntryDto font = fonts.get(i);
             Chip chip = new Chip(requireContext());
             chip.setText(font.getName());
+            chip.setTag(font.getId());
+            chip.setTypeface(PhotoEditorCanvasView.resolveFontTypeface(requireContext(), font.getId()));
             chip.setCheckable(true);
             boolean isSelected = font.getId().equals(selectedFontId) || (i == 0 && selectedFontId.isEmpty());
             chip.setChecked(isSelected);
             if (isSelected) {
                 selectedFontId = font.getId();
             }
-            chip.setOnClickListener(v -> selectedFontId = font.getId());
+            chip.setOnClickListener(v -> {
+                selectedFontId = font.getId();
+                if (!selectedIsSticker && selectedLayerIndex >= 0) {
+                    viewModel.updateCaptionStyle(selectedLayerIndex, font.getId(), null);
+                }
+            });
             getBinding().chipsCaptionFonts.addView(chip);
+        }
+    }
+
+    private void syncCaptionChipSelection() {
+        if (getView() == null) return;
+        for (int i = 0; i < getBinding().chipsCaptionFonts.getChildCount(); i++) {
+            View child = getBinding().chipsCaptionFonts.getChildAt(i);
+            if (child instanceof Chip && selectedFontId.equals(child.getTag())) {
+                ((Chip) child).setChecked(true);
+                break;
+            }
+        }
+        for (int i = 0; i < getBinding().chipsCaptionColors.getChildCount(); i++) {
+            View child = getBinding().chipsCaptionColors.getChildAt(i);
+            if (child instanceof Chip && child.getTag() instanceof String
+                    && selectedColorHex.equalsIgnoreCase((String) child.getTag())) {
+                ((Chip) child).setChecked(true);
+                break;
+            }
         }
     }
 
@@ -367,6 +474,7 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
 
     private void selectToolTab(@NonNull ToolTab tab) {
         activeTab = tab;
+        getBinding().canvasPhotoEditor.setCropMode(tab == ToolTab.CROP);
         getBinding().panelEditCrop.setVisibility(tab == ToolTab.CROP ? View.VISIBLE : View.GONE);
         getBinding().panelEditAdjust.setVisibility(tab == ToolTab.ADJUST ? View.VISIBLE : View.GONE);
         getBinding().rvEditPresets.setVisibility(tab == ToolTab.PRESETS ? View.VISIBLE : View.GONE);
@@ -410,21 +518,10 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
             } else if (!selectedIsSticker && selectedLayerIndex >= state.captions.size()) {
                 selectedLayerIndex = -1;
             }
-            updateRemoveLayerButtons();
 
             presetAdapter.setSelectedPresetId(state.colorPreset);
-            getBinding().canvasPhotoEditor.updateState(
-                    state.colorPreset,
-                    state.exposure,
-                    state.highlights,
-                    state.shadows,
-                    state.temperature,
-                    state.rotationDegrees,
-                    state.crop,
-                    state.stickers,
-                    state.captions,
-                    selectedIsSticker,
-                    selectedLayerIndex);
+            syncCropChipSelection(state);
+            pushStateToCanvas(state);
         });
 
         viewModel.getCanUndo().observe(getViewLifecycleOwner(), enabled -> {
@@ -449,8 +546,16 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
 
         viewModel.getStickersCatalogue().observe(getViewLifecycleOwner(), stickers -> {
             if (getView() == null || stickers == null) return;
-            stickerAdapter.submitStickers(stickers);
-            prefetchStickerBitmaps(stickers);
+            // Filter out generic TEXT ("Sticker") placeholder per UX feedback
+            List<StickerEntryDto> filtered = new ArrayList<>();
+            for (StickerEntryDto entry : stickers) {
+                if ("TEXT".equalsIgnoreCase(entry.getType()) || "stk_text_hanoi_heart".equals(entry.getId())) {
+                    continue;
+                }
+                filtered.add(entry);
+            }
+            stickerAdapter.submitStickers(filtered);
+            prefetchStickerBitmaps(filtered);
         });
 
         viewModel.getDraftRestoredEvent().observe(getViewLifecycleOwner(), restored -> {
@@ -528,6 +633,10 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
                         if (presets != null) {
                             presetAdapter.submitPresets(presets.getColorPresets(), resource);
                         }
+                        EditState cur = viewModel.getEditState().getValue();
+                        if (cur != null) {
+                            syncCropChipSelection(cur);
+                        }
                     }
 
                     @Override
@@ -562,6 +671,37 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         }
     }
 
+    private void syncCropChipSelection(@NonNull EditState state) {
+        if (getView() == null) return;
+        CropDto c = state.crop;
+        if (c == null) {
+            getBinding().chipCropFull.setChecked(true);
+            getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
+            return;
+        }
+        float imgAspect = 1f;
+        if (loadedBitmap != null && loadedBitmap.getWidth() > 0 && loadedBitmap.getHeight() > 0) {
+            boolean swapped = Math.abs(Math.round(state.rotationDegrees) % 180) == 90;
+            float bw = swapped ? loadedBitmap.getHeight() : loadedBitmap.getWidth();
+            float bh = swapped ? loadedBitmap.getWidth() : loadedBitmap.getHeight();
+            imgAspect = bw / Math.max(1f, bh);
+        }
+        float cropAspect = (float) ((c.width / Math.max(0.001, c.height)) * imgAspect);
+        if (Math.abs(cropAspect - 1f) < 0.03f) {
+            getBinding().chipCrop11.setChecked(true);
+            getBinding().canvasPhotoEditor.setCropAspectRatio(1f);
+        } else if (Math.abs(cropAspect - (4f / 3f)) < 0.03f) {
+            getBinding().chipCrop43.setChecked(true);
+            getBinding().canvasPhotoEditor.setCropAspectRatio(4f / 3f);
+        } else if (Math.abs(cropAspect - (3f / 4f)) < 0.03f) {
+            getBinding().chipCrop34.setChecked(true);
+            getBinding().canvasPhotoEditor.setCropAspectRatio(3f / 4f);
+        } else {
+            getBinding().chipCropCustom.setChecked(true);
+            getBinding().canvasPhotoEditor.setCropAspectRatio(0f);
+        }
+    }
+
     @NonNull
     private CropDto computeCenteredCrop(float targetAspect) {
         if (loadedBitmap == null || loadedBitmap.getWidth() <= 0 || loadedBitmap.getHeight() <= 0) {
@@ -580,22 +720,6 @@ public class PhotoEditFragment extends BaseFragment<FragmentPhotoEditBinding> {
         double x = (1.0 - w) / 2.0;
         double y = (1.0 - h) / 2.0;
         return new CropDto(x, y, w, h);
-    }
-
-    private void removeSelectedLayer() {
-        if (selectedLayerIndex >= 0) {
-            viewModel.removeLayer(selectedIsSticker, selectedLayerIndex);
-            selectedLayerIndex = -1;
-            updateRemoveLayerButtons();
-        }
-    }
-
-    private void updateRemoveLayerButtons() {
-        if (getView() == null) return;
-        getBinding().btnRemoveSelectedSticker.setVisibility(
-                selectedIsSticker && selectedLayerIndex >= 0 ? View.VISIBLE : View.GONE);
-        getBinding().btnRemoveSelectedCaption.setVisibility(
-                !selectedIsSticker && selectedLayerIndex >= 0 ? View.VISIBLE : View.GONE);
     }
 
     // ---- Preset Strip Adapter ----
