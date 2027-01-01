@@ -551,6 +551,40 @@ public class PhotoEditorExportUnitTest {
         assertEquals("3:4", PhotoEditorCanvasView.formatCropAspectLabel(3f / 4f));
     }
 
+    @Test
+    public void savedEditRecipe_roundTripsFullStateForLightroomStyleReEditing() {
+        List<StickerLayerDto> stickers = Arrays.asList(
+                new StickerLayerDto("stk_date", 0.25, 0.2, 1.2, -5.0, "01.01.2027"),
+                new StickerLayerDto("stk_postmark_hanoi", 0.8, 0.25, 0.9, 12.0, null));
+        List<CaptionLayerDto> captions = Collections.singletonList(
+                new CaptionLayerDto("Chùa Một Cột", "fnt_handwriting_brush", "#A63A2A", 0.5, 0.82, 1.1, 0.0));
+        CropDto uiCrop = new CropDto(0.1, 0.05, 0.8, 0.9);
+        PhotoEditViewModel.EditState original = new PhotoEditViewModel.EditState(
+                uiCrop, -90f, 0.25f, -0.15f, 0.30f, 0.20f, "SEPIA_1990", stickers, captions);
+
+        String json = new GsonBuilder().create().toJson(original.toRequest());
+        PhotoEditRequest deserialized = new GsonBuilder().create().fromJson(json, PhotoEditRequest.class);
+        PhotoEditViewModel.EditState reloaded = PhotoEditViewModel.EditState.fromRequest(deserialized);
+
+        assertEquals(-90f, reloaded.rotationDegrees, 0.01f);
+        assertEquals("SEPIA_1990", reloaded.colorPreset);
+        assertEquals(0.25f, reloaded.exposure, 0.01f);
+        assertEquals(-0.15f, reloaded.highlights, 0.01f);
+        assertEquals(0.30f, reloaded.shadows, 0.01f);
+        assertEquals(0.20f, reloaded.temperature, 0.01f);
+        assertNotNull(reloaded.crop);
+        assertEquals(uiCrop.x, reloaded.crop.x, 0.001);
+        assertEquals(uiCrop.y, reloaded.crop.y, 0.001);
+        assertEquals(uiCrop.width, reloaded.crop.width, 0.001);
+        assertEquals(uiCrop.height, reloaded.crop.height, 0.001);
+        assertEquals(2, reloaded.stickers.size());
+        assertEquals("01.01.2027", reloaded.stickers.get(0).text);
+        assertEquals(1, reloaded.captions.size());
+        assertEquals("Chùa Một Cột", reloaded.captions.get(0).text);
+        assertEquals("fnt_handwriting_brush", reloaded.captions.get(0).fontId);
+        assertEquals("#A63A2A", reloaded.captions.get(0).color);
+    }
+
     // ---- Minimal local HTTP server ----
 
     private void acceptLoop() {

@@ -33,21 +33,32 @@ public class JournalPhotoDto {
         return variants == null ? new ArrayList<>() : variants;
     }
 
-    /** The image to show in a grid: a ready THUMBNAIL, else a ready PREVIEW, else null (still processing). */
+    /**
+     * The image to show in a grid: prefers the latest {@code READY} {@code EDIT} variant so edited
+     * photos reflect saved changes immediately, then falls back to {@code THUMBNAIL}, then
+     * {@code PREVIEW}, or {@code null} while still processing.
+     */
     @Nullable
     public String thumbnailUrl() {
+        String latestReadyEdit = null;
+        String thumb = null;
         String preview = null;
         for (Variant v : getVariants()) {
-            if (v.getUrl() == null || v.getUrl().isEmpty()) {
+            if (v == null || v.getUrl() == null || v.getUrl().trim().isEmpty()) {
                 continue;
             }
-            if ("THUMBNAIL".equals(v.getKind())) {
-                return v.getUrl();
-            }
-            if ("PREVIEW".equals(v.getKind())) {
+            String kind = v.getKind();
+            if ("EDIT".equalsIgnoreCase(kind) && "READY".equalsIgnoreCase(v.getStatus())) {
+                latestReadyEdit = v.getUrl();
+            } else if ("THUMBNAIL".equalsIgnoreCase(kind) && thumb == null) {
+                thumb = v.getUrl();
+            } else if ("PREVIEW".equalsIgnoreCase(kind) && preview == null) {
                 preview = v.getUrl();
             }
         }
-        return preview;
+        if (latestReadyEdit != null) {
+            return latestReadyEdit;
+        }
+        return thumb != null ? thumb : preview;
     }
 }

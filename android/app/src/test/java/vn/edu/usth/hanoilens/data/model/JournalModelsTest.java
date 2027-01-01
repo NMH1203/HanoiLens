@@ -55,6 +55,20 @@ public class JournalModelsTest {
     }
 
     @Test
+    public void thePhotoGridPrefersLatestReadyEditOverOriginalThumbnail() {
+        JournalPhotoDto edited = gson.fromJson("""
+                {"id":"p","variants":[
+                  {"kind":"THUMBNAIL","status":"READY","url":"https://x/thumb-orig"},
+                  {"kind":"PREVIEW","status":"READY","url":"https://x/preview-orig"},
+                  {"kind":"EDIT","status":"READY","url":"https://x/edit-1"},
+                  {"kind":"EDIT","status":"READY","url":"https://x/edit-2"},
+                  {"kind":"EDIT","status":"PROCESSING","url":"https://x/edit-pending"}
+                ]}
+                """, JournalPhotoDto.class);
+        assertEquals("https://x/edit-2", edited.thumbnailUrl());
+    }
+
+    @Test
     public void unlockedLandmarkIdsComeFromTheVisitDetail() {
         VisitDetailDto visit = gson.fromJson("""
                 {"id":"v","status":"ENDED","unlockedLandmarkCount":2,

@@ -251,6 +251,7 @@ public class PhotoViewerViewModel extends AndroidViewModel {
         track(repository.deletePhoto(photoId, new PhotoMediaRepository.ResultCallback<>() {
             @Override
             public void onSuccess(@NonNull Boolean deleted) {
+                PhotoEditViewModel.clearStoredRecipesForPhoto(getApplication(), photoId);
                 busyAction.postValue(false);
                 toastEvent.postValue(deletedToast);
                 List<PhotoDto> currentList = photos.getValue();

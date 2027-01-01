@@ -33,6 +33,8 @@ public class TripDetailFragment extends BaseFragment<FragmentTripDetailBinding> 
 
     private TripDetailViewModel viewModel;
     private PhotoAdapter photos;
+    @Nullable
+    private String currentVisitId;
 
     @Override
     protected FragmentTripDetailBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -47,6 +49,7 @@ public class TripDetailFragment extends BaseFragment<FragmentTripDetailBinding> 
             NavHostFragment.findNavController(this).popBackStack();
             return;
         }
+        currentVisitId = visitId;
         viewModel = new ViewModelProvider(this).get(TripDetailViewModel.class);
         photos = new PhotoAdapter(photo -> openPhotoViewer(visitId, photo));
 
@@ -78,6 +81,16 @@ public class TripDetailFragment extends BaseFragment<FragmentTripDetailBinding> 
         });
         viewModel.getStamps().observe(getViewLifecycleOwner(), this::showStamps);
         viewModel.load(visitId);
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // On initial load visit is null (load() fetches photos once visit arrives); on return from P34/P35
+        // visit is already cached, so refreshPhotos() immediately pulls newly edited or deleted thumbnails.
+        if (currentVisitId != null && viewModel != null && viewModel.getVisit().getValue() != null) {
+            viewModel.refreshPhotos(currentVisitId);
+        }
     }
 
     private void openPhotoViewer(@NonNull String visitId, @NonNull JournalPhotoDto photo) {

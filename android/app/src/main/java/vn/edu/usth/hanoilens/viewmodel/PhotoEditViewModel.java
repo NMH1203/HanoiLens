@@ -504,6 +504,7 @@ public class PhotoEditViewModel extends AndroidViewModel {
 
                     @Override
                     public void onReady(@NonNull PhotoDto result) {
+                        persistSavedRecipe(submittedPhotoId, request);
                         clearDraft(submittedPhotoId);
                         activeIdempotencyKey = null;
                         savedPhoto.postValue(result);
@@ -559,20 +560,49 @@ public class PhotoEditViewModel extends AndroidViewModel {
         draftPrefs.edit().remove("draft_" + photoId).remove("key_" + photoId).apply();
     }
 
+    private void persistSavedRecipe(@NonNull String photoId, @NonNull PhotoEditRequest request) {
+        draftPrefs.edit().putString("saved_recipe_" + photoId, GSON.toJson(request)).apply();
+    }
+
+    /** Clears locally cached edit draft and last saved recipe when a photo is deleted. */
+    public static void clearStoredRecipesForPhoto(@NonNull Context context, @NonNull String photoId) {
+        context.getApplicationContext()
+                .getSharedPreferences(DRAFT_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .remove("draft_" + photoId)
+                .remove("key_" + photoId)
+                .remove("saved_recipe_" + photoId)
+                .apply();
+    }
+
     private void restoreDraftIfPresent(@NonNull String photoId) {
-        String raw = draftPrefs.getString("draft_" + photoId, null);
-        if (raw == null || raw.trim().isEmpty()) {
+        // 1. Prefer an unsaved offline/timeout draft if present
+        String rawDraft = draftPrefs.getString("draft_" + photoId, null);
+        if (rawDraft != null && !rawDraft.trim().isEmpty()) {
+            try {
+                PhotoEditRequest restored = GSON.fromJson(rawDraft, PhotoEditRequest.class);
+                if (restored != null) {
+                    activeIdempotencyKey = draftPrefs.getString("key_" + photoId, null);
+                    editState.setValue(EditState.fromRequest(restored));
+                    draftRestoredEvent.setValue(true);
+                    return;
+                }
+            } catch (Exception ignored) {
+                clearDraft(photoId);
+            }
+        }
+        // 2. Otherwise reload the last saved non-destructive edit recipe (Lightroom-style re-edit)
+        String rawSaved = draftPrefs.getString("saved_recipe_" + photoId, null);
+        if (rawSaved == null || rawSaved.trim().isEmpty()) {
             return;
         }
         try {
-            PhotoEditRequest restored = GSON.fromJson(raw, PhotoEditRequest.class);
-            if (restored != null) {
-                activeIdempotencyKey = draftPrefs.getString("key_" + photoId, null);
-                editState.setValue(EditState.fromRequest(restored));
-                draftRestoredEvent.setValue(true);
+            PhotoEditRequest saved = GSON.fromJson(rawSaved, PhotoEditRequest.class);
+            if (saved != null) {
+                editState.setValue(EditState.fromRequest(saved));
             }
         } catch (Exception ignored) {
-            clearDraft(photoId);
+            draftPrefs.edit().remove("saved_recipe_" + photoId).apply();
         }
     }
 
