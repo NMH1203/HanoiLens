@@ -85,7 +85,7 @@
     <string name="settings_notifications_heading">Thông báo</string>
     <string name="settings_notifications_sub">Báo khi mở khóa di sản</string>
     <string name="settings_terms_title">Điều khoản và chính sách riêng tư</string>
-    <string name="settings_terms_dialog_body">Hanoi Lens áp dụng kiến trúc Privacy-by-Design (ADR 011 / ADR 013): không lưu lộ trình di chuyển, xóa tọa độ chính xác ngay sau khi kiểm tra khu vực và xóa EXIF GPS trước khi xuất ảnh.</string>
+    <string name="settings_terms_dialog_body">Hanoi Lens bảo vệ quyền riêng tư của bạn: không lưu lộ trình di chuyển, xóa tọa độ chính xác ngay sau khi kiểm tra khu vực và tự động ẩn vị trí GPS trước khi xuất ảnh.</string>
     <string name="settings_version_heading">Phiên bản</string>
     <string name="settings_version_format">%1$s (MVP)</string>
     <string name="settings_debug_badge">Chỉ bản debug</string>

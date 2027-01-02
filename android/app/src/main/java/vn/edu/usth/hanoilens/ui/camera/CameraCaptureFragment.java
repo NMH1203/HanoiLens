@@ -2,12 +2,29 @@ package vn.edu.usth.hanoilens.ui.camera;
 
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
+import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.hardware.camera2.CameraCharacteristics;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
+import android.util.SizeF;
+import android.view.HapticFeedbackConstants;
 import android.view.LayoutInflater;
+import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.OvershootInterpolator;
+import android.widget.ImageView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
@@ -15,13 +32,17 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.camera.camera2.interop.Camera2CameraInfo;
+import androidx.camera.camera2.interop.ExperimentalCamera2Interop;
 import androidx.camera.core.Camera;
+import androidx.camera.core.CameraInfo;
 import androidx.camera.core.CameraSelector;
 import androidx.camera.core.ImageCapture;
 import androidx.camera.core.ImageCaptureException;
 import androidx.camera.core.Preview;
 import androidx.camera.core.ZoomState;
 import androidx.camera.lifecycle.ProcessCameraProvider;
+import androidx.camera.view.PreviewView;
 import androidx.core.content.ContextCompat;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -33,6 +54,9 @@ import androidx.navigation.fragment.NavHostFragment;
 import com.bumptech.glide.Glide;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import vn.edu.usth.hanoilens.R;
@@ -64,6 +88,19 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     private static final int COLOR_ZOOM_UNSELECTED_TEXT = Color.WHITE;
     private static final int COLOR_LIVE_DOT_NORMAL = Color.parseColor("#FF9E70");
     private static final int COLOR_LIVE_DOT_SLOW = Color.parseColor("#D98A21");
+    private static final long SHUTTER_FLASH_IN_MS = 40L;
+    private static final long SHUTTER_FLASH_OUT_MS = 130L;
+    private static final float SHUTTER_FLASH_PEAK_ALPHA = 0.85f;
+    private static final float SEPARATE_UW_BOUNDARY = 0.99f;
+    private static final long LENS_SWITCH_COOLDOWN_MS = 450L;
+    private static final long ZOOM_INDICATOR_HIDE_DELAY_MS = 1100L;
+    private static final int LENS_BLUR_MAX_EDGE_PX = 120;
+    private static final int LENS_BLUR_RADIUS = 4;
+    private static final long LENS_TRANSITION_SETTLE_MS = 70L;
+    private static final long LENS_TRANSITION_FADE_MS = 200L;
+    private static final long LENS_TRANSITION_TIMEOUT_MS = 1200L;
+    private static final long SHUTTER_VIBRATE_DURATION_MS = 28L;
+    private static final int SHUTTER_VIBRATE_AMPLITUDE = 200;
 
     private CameraCaptureViewModel cameraViewModel;
     private ExecutorService cameraExecutor;
@@ -72,6 +109,33 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     @Nullable private ImageCapture imageCapture;
     @Nullable private ObjectAnimator liveDotAnimator;
     @Nullable private String loadedPreviewSource;
+    @Nullable private Bitmap lensTransitionBitmap;
+    @Nullable private ScaleGestureDetector scaleGestureDetector;
+    @Nullable private String mainBackCameraId;
+    @Nullable private String ultraWideBackCameraId;
+    private boolean nativeUltraWideSupported = false;
+    private boolean usingSeparateUltraWideLens = false;
+    private boolean awaitingLensTransitionStream = false;
+    private boolean sawStreamIdleAfterLensSwitch = false;
+    private float mainBackMaxZoom = 8.0f;
+    private long lastLensSwitchUptimeMs = 0L;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final Runnable hideZoomIndicatorRunnable = () -> {
+        if (getView() == null) {
+            return;
+        }
+        TextView indicator = getBinding().tvCameraZoomIndicator;
+        indicator.animate()
+                .alpha(0f)
+                .setDuration(180L)
+                .withEndAction(() -> {
+                    if (getView() != null) {
+                        indicator.setVisibility(View.GONE);
+                    }
+                })
+                .start();
+    };
+    private final Runnable lensTransitionDismissRunnable = this::fadeOutLensTransitionOverlay;
 
     private boolean hostedInExploreTab = false;
     private boolean permissionDialogShownOnce = false;
@@ -115,6 +179,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
         applyWindowInsets();
         bindClickListeners();
+        setupPinchToZoom();
         observeViewModel();
         requireActivity().getOnBackPressedDispatcher()
                 .addCallback(getViewLifecycleOwner(), cancelWaitBackCallback);
@@ -152,12 +217,27 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     public void onDestroyView() {
         stopScannerAnimations();
         loadedPreviewSource = null;
+        uiHandler.removeCallbacks(hideZoomIndicatorRunnable);
+        uiHandler.removeCallbacks(lensTransitionDismissRunnable);
+        if (getView() != null) {
+            getBinding().viewCameraShutterFlash.animate().cancel();
+            getBinding().btnCameraShutter.animate().cancel();
+            getBinding().tvCameraZoomIndicator.animate().cancel();
+            getBinding().btnCameraSwitch.animate().cancel();
+            getBinding().ivCameraLensTransition.animate().cancel();
+            getBinding().ivCameraLensTransition.setImageDrawable(null);
+        }
+        lensTransitionBitmap = null;
+        awaitingLensTransitionStream = false;
+        sawStreamIdleAfterLensSwitch = false;
+        scaleGestureDetector = null;
         if (cameraProvider != null) {
             cameraProvider.unbindAll();
             cameraProvider = null;
         }
         boundCamera = null;
         imageCapture = null;
+        usingSeparateUltraWideLens = false;
         if (cameraExecutor != null) {
             cameraExecutor.shutdown();
             cameraExecutor = null;
@@ -219,7 +299,10 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     private void bindClickListeners() {
         getBinding().btnCameraShutter.setOnClickListener(v -> capturePhoto());
         getBinding().btnCameraFlash.setOnClickListener(v -> cameraViewModel.cycleFlashMode());
-        getBinding().btnCameraSwitch.setOnClickListener(v -> cameraViewModel.toggleCameraLens());
+        getBinding().btnCameraSwitch.setOnClickListener(v -> {
+            v.animate().rotationBy(180f).setDuration(260L).start();
+            cameraViewModel.toggleCameraLens();
+        });
 
         getBinding().btnZoom05x.setOnClickListener(v ->
                 cameraViewModel.selectZoomRatio(CameraCaptureViewModel.ZOOM_ULTRA_WIDE));
@@ -272,6 +355,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             if (getView() == null || lens == null) {
                 return;
             }
+            usingSeparateUltraWideLens = false;
+            updateUltraWidePillVisibility(lens);
             if (PermissionRationaleHelper.isGranted(requireContext(), PermissionKind.CAMERA)
                     && cameraProvider != null) {
                 bindCameraUseCases();
@@ -331,6 +416,75 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             }
             findNavControllerSafely().navigate(R.id.action_global_unlocked, args);
         });
+
+        getBinding().previewCameraViewfinder.getPreviewStreamState().observe(
+                getViewLifecycleOwner(),
+                streamState -> {
+                    if (!awaitingLensTransitionStream) {
+                        return;
+                    }
+                    if (streamState == PreviewView.StreamState.IDLE) {
+                        sawStreamIdleAfterLensSwitch = true;
+                    } else if (streamState == PreviewView.StreamState.STREAMING && sawStreamIdleAfterLensSwitch) {
+                        uiHandler.removeCallbacks(lensTransitionDismissRunnable);
+                        uiHandler.postDelayed(lensTransitionDismissRunnable, LENS_TRANSITION_SETTLE_MS);
+                    }
+                });
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void setupPinchToZoom() {
+        scaleGestureDetector = new ScaleGestureDetector(
+                requireContext(),
+                new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(@NonNull ScaleGestureDetector detector) {
+                        if (boundCamera == null) {
+                            return false;
+                        }
+                        if (awaitingLensTransitionStream) {
+                            return true;
+                        }
+                        float scaleFactor = detector.getScaleFactor();
+                        if (Float.isNaN(scaleFactor) || Float.isInfinite(scaleFactor) || scaleFactor <= 0f) {
+                            return false;
+                        }
+                        Float currentObj = cameraViewModel.getSelectedZoomRatio().getValue();
+                        float current = currentObj == null ? CameraCaptureViewModel.ZOOM_DEFAULT : currentObj;
+                        float minZoom = getEffectiveMinZoom();
+                        float maxZoom = getEffectiveMaxZoom();
+                        float target = Math.max(minZoom, Math.min(current * scaleFactor, maxZoom));
+
+                        // Guard rapid lens bouncing across the 1.0x boundary on separate ultra-wide devices.
+                        if (usesSeparateUltraWideLens()) {
+                            boolean wantsUw = target < SEPARATE_UW_BOUNDARY;
+                            if (wantsUw != usingSeparateUltraWideLens) {
+                                long now = SystemClock.uptimeMillis();
+                                if (now - lastLensSwitchUptimeMs < LENS_SWITCH_COOLDOWN_MS) {
+                                    target = usingSeparateUltraWideLens ? 0.98f : CameraCaptureViewModel.ZOOM_DEFAULT;
+                                } else {
+                                    lastLensSwitchUptimeMs = now;
+                                }
+                            }
+                        }
+
+                        if (Math.abs(target - current) >= 0.01f) {
+                            cameraViewModel.selectZoomRatio(target);
+                        }
+                        showLiveZoomIndicator(target);
+                        return true;
+                    }
+                });
+
+        getBinding().previewCameraViewfinder.setOnTouchListener((v, event) -> {
+            if (scaleGestureDetector != null) {
+                scaleGestureDetector.onTouchEvent(event);
+            }
+            if (event.getAction() == MotionEvent.ACTION_UP) {
+                v.performClick();
+            }
+            return true;
+        });
     }
 
     private void checkPermissionAndStartCamera(boolean requestIfMissing) {
@@ -379,6 +533,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             }
             try {
                 cameraProvider = future.get();
+                discoverBackCameraCapabilities(cameraProvider);
                 bindCameraUseCases();
             } catch (Exception ignored) {
                 cameraViewModel.onCaptureFailed();
@@ -390,11 +545,37 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         if (cameraProvider == null || getView() == null || !isAdded()) {
             return;
         }
+        if (boundCamera != null) {
+            showLensTransitionBlurOverlay();
+            getBinding().previewCameraViewfinder.post(this::performBindCameraUseCases);
+        } else {
+            performBindCameraUseCases();
+        }
+    }
+
+    private void performBindCameraUseCases() {
+        if (cameraProvider == null || getView() == null || !isAdded()) {
+            return;
+        }
         Integer desiredLensObj = cameraViewModel.getLensFacing().getValue();
         int desiredLens = desiredLensObj == null ? CameraSelector.LENS_FACING_BACK : desiredLensObj;
+        Float desiredZoomObj = cameraViewModel.getSelectedZoomRatio().getValue();
+        float desiredZoom = desiredZoomObj == null ? CameraCaptureViewModel.ZOOM_DEFAULT : desiredZoomObj;
 
-        CameraSelector selector = resolveAvailableSelector(cameraProvider, desiredLens);
+        boolean bindSeparateUltraWide = desiredLens == CameraSelector.LENS_FACING_BACK
+                && !nativeUltraWideSupported
+                && ultraWideBackCameraId != null
+                && desiredZoom < SEPARATE_UW_BOUNDARY;
+        usingSeparateUltraWideLens = bindSeparateUltraWide;
+        updateUltraWidePillVisibility(desiredLens);
+
+        CameraSelector selector = bindSeparateUltraWide
+                ? buildCameraIdSelector(ultraWideBackCameraId, CameraSelector.LENS_FACING_BACK)
+                : (desiredLens == CameraSelector.LENS_FACING_BACK && mainBackCameraId != null)
+                        ? buildCameraIdSelector(mainBackCameraId, CameraSelector.LENS_FACING_BACK)
+                        : resolveAvailableSelector(cameraProvider, desiredLens);
         if (selector == null) {
+            fadeOutLensTransitionOverlay();
             return;
         }
 
@@ -413,13 +594,328 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             boundCamera = cameraProvider.bindToLifecycle(
                     getViewLifecycleOwner(), selector, preview, imageCapture);
 
-            Float zoom = cameraViewModel.getSelectedZoomRatio().getValue();
-            applyZoomToCamera(zoom == null ? CameraCaptureViewModel.ZOOM_DEFAULT : zoom);
+            if (!bindSeparateUltraWide && desiredLens == CameraSelector.LENS_FACING_BACK) {
+                ZoomState zs = boundCamera.getCameraInfo().getZoomState().getValue();
+                if (zs != null && zs.getMaxZoomRatio() > 1.0f) {
+                    mainBackMaxZoom = zs.getMaxZoomRatio();
+                }
+            }
+            applyPhysicalZoom(desiredZoom);
         } catch (Exception ignored) {
             boundCamera = null;
             imageCapture = null;
+            fadeOutLensTransitionOverlay();
             cameraViewModel.onCaptureFailed();
         }
+    }
+
+    private void showLensTransitionBlurOverlay() {
+        if (getView() == null) {
+            return;
+        }
+        ImageView overlay = getBinding().ivCameraLensTransition;
+        if (awaitingLensTransitionStream && overlay.getVisibility() == View.VISIBLE) {
+            uiHandler.removeCallbacks(lensTransitionDismissRunnable);
+            uiHandler.postDelayed(lensTransitionDismissRunnable, LENS_TRANSITION_TIMEOUT_MS);
+            return;
+        }
+        Bitmap liveFrame = getBinding().previewCameraViewfinder.getBitmap();
+        if (liveFrame == null) {
+            return;
+        }
+        Bitmap blurred = createBlurredSnapshot(liveFrame);
+        if (blurred != liveFrame) {
+            liveFrame.recycle();
+        }
+        lensTransitionBitmap = blurred;
+        overlay.animate().cancel();
+        overlay.setImageBitmap(blurred);
+        overlay.setAlpha(1f);
+        overlay.setVisibility(View.VISIBLE);
+
+        awaitingLensTransitionStream = true;
+        sawStreamIdleAfterLensSwitch = false;
+        uiHandler.removeCallbacks(lensTransitionDismissRunnable);
+        uiHandler.postDelayed(lensTransitionDismissRunnable, LENS_TRANSITION_TIMEOUT_MS);
+    }
+
+    private void fadeOutLensTransitionOverlay() {
+        uiHandler.removeCallbacks(lensTransitionDismissRunnable);
+        awaitingLensTransitionStream = false;
+        sawStreamIdleAfterLensSwitch = false;
+        if (getView() == null) {
+            lensTransitionBitmap = null;
+            return;
+        }
+        ImageView overlay = getBinding().ivCameraLensTransition;
+        if (overlay.getVisibility() != View.VISIBLE) {
+            return;
+        }
+        overlay.animate().cancel();
+        overlay.animate()
+                .alpha(0f)
+                .setDuration(LENS_TRANSITION_FADE_MS)
+                .withEndAction(() -> {
+                    if (getView() != null) {
+                        overlay.setVisibility(View.GONE);
+                        overlay.setImageDrawable(null);
+                    }
+                    lensTransitionBitmap = null;
+                })
+                .start();
+    }
+
+    @NonNull
+    private static Bitmap createBlurredSnapshot(@NonNull Bitmap source) {
+        int srcW = source.getWidth();
+        int srcH = source.getHeight();
+        if (srcW <= 0 || srcH <= 0) {
+            return source;
+        }
+        int maxEdge = Math.max(srcW, srcH);
+        float scale = maxEdge > LENS_BLUR_MAX_EDGE_PX
+                ? (float) LENS_BLUR_MAX_EDGE_PX / (float) maxEdge
+                : 1f;
+        int w = Math.max(1, Math.round(srcW * scale));
+        int h = Math.max(1, Math.round(srcH * scale));
+        Bitmap scaled = Bitmap.createScaledBitmap(source, w, h, true);
+        Bitmap out = scaled.isMutable()
+                ? scaled
+                : scaled.copy(Bitmap.Config.ARGB_8888, true);
+        if (out != scaled) {
+            scaled.recycle();
+        }
+        if (out == null) {
+            return source;
+        }
+
+        int[] pixels = new int[w * h];
+        int[] temp = new int[w * h];
+        out.getPixels(pixels, 0, w, 0, 0, w, h);
+        // Two fast separable box-blur passes produce a smooth frosted-glass transition (< 2ms).
+        for (int pass = 0; pass < 2; pass++) {
+            boxBlurHorizontal(pixels, temp, w, h, LENS_BLUR_RADIUS);
+            boxBlurVertical(temp, pixels, w, h, LENS_BLUR_RADIUS);
+        }
+        out.setPixels(pixels, 0, w, 0, 0, w, h);
+        return out;
+    }
+
+    private static void boxBlurHorizontal(int[] src, int[] dst, int w, int h, int radius) {
+        for (int y = 0; y < h; y++) {
+            int row = y * w;
+            for (int x = 0; x < w; x++) {
+                int xStart = Math.max(0, x - radius);
+                int xEnd = Math.min(w - 1, x + radius);
+                int count = xEnd - xStart + 1;
+                int rSum = 0;
+                int gSum = 0;
+                int bSum = 0;
+                for (int ix = xStart; ix <= xEnd; ix++) {
+                    int p = src[row + ix];
+                    rSum += (p >> 16) & 0xFF;
+                    gSum += (p >> 8) & 0xFF;
+                    bSum += p & 0xFF;
+                }
+                dst[row + x] = 0xFF000000 | ((rSum / count) << 16) | ((gSum / count) << 8) | (bSum / count);
+            }
+        }
+    }
+
+    private static void boxBlurVertical(int[] src, int[] dst, int w, int h, int radius) {
+        for (int x = 0; x < w; x++) {
+            for (int y = 0; y < h; y++) {
+                int yStart = Math.max(0, y - radius);
+                int yEnd = Math.min(h - 1, y + radius);
+                int count = yEnd - yStart + 1;
+                int rSum = 0;
+                int gSum = 0;
+                int bSum = 0;
+                for (int iy = yStart; iy <= yEnd; iy++) {
+                    int p = src[iy * w + x];
+                    rSum += (p >> 16) & 0xFF;
+                    gSum += (p >> 8) & 0xFF;
+                    bSum += p & 0xFF;
+                }
+                dst[y * w + x] = 0xFF000000 | ((rSum / count) << 16) | ((gSum / count) << 8) | (bSum / count);
+            }
+        }
+    }
+
+    @SuppressLint("UnsafeOptInUsageError")
+    @ExperimentalCamera2Interop
+    private void discoverBackCameraCapabilities(@NonNull ProcessCameraProvider provider) {
+        mainBackCameraId = null;
+        ultraWideBackCameraId = null;
+        nativeUltraWideSupported = false;
+        mainBackMaxZoom = 8.0f;
+
+        List<CameraInfo> allInfos = provider.getAvailableCameraInfos();
+        CameraInfo mainBackInfo = null;
+        float mainFocalLength = -1f;
+        float mainFovScore = -1f;
+
+        for (CameraInfo info : allInfos) {
+            try {
+                Camera2CameraInfo c2 = Camera2CameraInfo.from(info);
+                Integer facing = c2.getCameraCharacteristic(CameraCharacteristics.LENS_FACING);
+                if (facing == null || facing != CameraCharacteristics.LENS_FACING_BACK) {
+                    continue;
+                }
+                if (mainBackInfo == null) {
+                    mainBackInfo = info;
+                    mainBackCameraId = c2.getCameraId();
+                    mainFocalLength = readMinFocalLength(c2);
+                    mainFovScore = readHorizontalFovScore(c2, mainFocalLength);
+                    ZoomState zs = info.getZoomState().getValue();
+                    if (zs != null) {
+                        if (zs.getMinZoomRatio() <= 0.85f) {
+                            nativeUltraWideSupported = true;
+                        }
+                        if (zs.getMaxZoomRatio() > 1.0f) {
+                            mainBackMaxZoom = zs.getMaxZoomRatio();
+                        }
+                    }
+                    break;
+                }
+            } catch (Exception ignored) {
+                // ignore camera info that cannot be inspected via Camera2 interop
+            }
+        }
+
+        if (mainBackInfo == null || nativeUltraWideSupported) {
+            return;
+        }
+
+        // On Samsung and similar OEMs, the ultra-wide lens is exposed as a separate BACK camera ID
+        // with a significantly wider horizontal FOV / shorter focal length than the main lens.
+        String bestUwId = null;
+        float bestFovScore = mainFovScore;
+        float bestFocalLength = mainFocalLength;
+
+        for (CameraInfo info : allInfos) {
+            try {
+                Camera2CameraInfo c2 = Camera2CameraInfo.from(info);
+                Integer facing = c2.getCameraCharacteristic(CameraCharacteristics.LENS_FACING);
+                if (facing == null || facing != CameraCharacteristics.LENS_FACING_BACK) {
+                    continue;
+                }
+                String camId = c2.getCameraId();
+                if (camId.equals(mainBackCameraId)) {
+                    continue;
+                }
+                float focal = readMinFocalLength(c2);
+                if (focal <= 0f) {
+                    continue;
+                }
+                float fovScore = readHorizontalFovScore(c2, focal);
+                boolean isWiderByFov = mainFovScore > 0f && fovScore > mainFovScore * 1.25f;
+                boolean isWiderByFocal = mainFovScore <= 0f && mainFocalLength > 0f && focal < mainFocalLength * 0.75f;
+                if (isWiderByFov && fovScore > bestFovScore) {
+                    bestFovScore = fovScore;
+                    bestUwId = camId;
+                } else if (isWiderByFocal && (bestUwId == null || focal < bestFocalLength)) {
+                    bestFocalLength = focal;
+                    bestUwId = camId;
+                }
+            } catch (Exception ignored) {
+                // skip uninspectable camera
+            }
+        }
+        ultraWideBackCameraId = bestUwId;
+    }
+
+    @SuppressLint("UnsafeOptInUsageError")
+    @ExperimentalCamera2Interop
+    private static float readMinFocalLength(@NonNull Camera2CameraInfo c2) {
+        float[] focals = c2.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS);
+        if (focals == null || focals.length == 0) {
+            return -1f;
+        }
+        float min = focals[0];
+        for (float f : focals) {
+            if (f > 0f && f < min) {
+                min = f;
+            }
+        }
+        return min;
+    }
+
+    @SuppressLint("UnsafeOptInUsageError")
+    @ExperimentalCamera2Interop
+    private static float readHorizontalFovScore(@NonNull Camera2CameraInfo c2, float focalLength) {
+        if (focalLength <= 0f) {
+            return -1f;
+        }
+        SizeF sensorSize = c2.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE);
+        if (sensorSize == null || sensorSize.getWidth() <= 0f) {
+            return -1f;
+        }
+        return sensorSize.getWidth() / focalLength;
+    }
+
+    @SuppressLint("UnsafeOptInUsageError")
+    @ExperimentalCamera2Interop
+    @NonNull
+    private static CameraSelector buildCameraIdSelector(@NonNull String targetCameraId, int lensFacing) {
+        return new CameraSelector.Builder()
+                .requireLensFacing(lensFacing)
+                .addCameraFilter(cameraInfos -> {
+                    for (CameraInfo info : cameraInfos) {
+                        try {
+                            if (targetCameraId.equals(Camera2CameraInfo.from(info).getCameraId())) {
+                                return Collections.singletonList(info);
+                            }
+                        } catch (Exception ignored) {
+                            // continue checking
+                        }
+                    }
+                    return cameraInfos;
+                })
+                .build();
+    }
+
+    private boolean usesSeparateUltraWideLens() {
+        Integer lensObj = cameraViewModel.getLensFacing().getValue();
+        int lens = lensObj == null ? CameraSelector.LENS_FACING_BACK : lensObj;
+        return lens == CameraSelector.LENS_FACING_BACK
+                && !nativeUltraWideSupported
+                && ultraWideBackCameraId != null;
+    }
+
+    private void updateUltraWidePillVisibility(int lensFacing) {
+        if (getView() == null) {
+            return;
+        }
+        boolean showUw = lensFacing == CameraSelector.LENS_FACING_BACK
+                && (nativeUltraWideSupported || ultraWideBackCameraId != null);
+        getBinding().btnZoom05x.setVisibility(showUw ? View.VISIBLE : View.GONE);
+    }
+
+    private float getEffectiveMinZoom() {
+        if (usesSeparateUltraWideLens()) {
+            return CameraCaptureViewModel.ZOOM_ULTRA_WIDE;
+        }
+        if (boundCamera != null) {
+            ZoomState zs = boundCamera.getCameraInfo().getZoomState().getValue();
+            if (zs != null) {
+                return zs.getMinZoomRatio();
+            }
+        }
+        return CameraCaptureViewModel.ZOOM_DEFAULT;
+    }
+
+    private float getEffectiveMaxZoom() {
+        if (usesSeparateUltraWideLens()) {
+            return Math.max(CameraCaptureViewModel.ZOOM_TELE, mainBackMaxZoom);
+        }
+        if (boundCamera != null) {
+            ZoomState zs = boundCamera.getCameraInfo().getZoomState().getValue();
+            if (zs != null) {
+                return zs.getMaxZoomRatio();
+            }
+        }
+        return mainBackMaxZoom;
     }
 
     @Nullable
@@ -448,15 +944,54 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     }
 
     private void applyZoomToCamera(float requestedRatio) {
+        if (cameraProvider == null) {
+            return;
+        }
+        if (usesSeparateUltraWideLens()) {
+            boolean needsUw = requestedRatio < SEPARATE_UW_BOUNDARY;
+            if (needsUw != usingSeparateUltraWideLens) {
+                bindCameraUseCases();
+                return;
+            }
+        }
+        applyPhysicalZoom(requestedRatio);
+    }
+
+    private void applyPhysicalZoom(float displayRatio) {
         if (boundCamera == null) {
             return;
         }
+        float sensorRatio = usingSeparateUltraWideLens
+                ? (displayRatio / CameraCaptureViewModel.ZOOM_ULTRA_WIDE)
+                : displayRatio;
         ZoomState state = boundCamera.getCameraInfo().getZoomState().getValue();
-        float clamped = requestedRatio;
+        float clamped = sensorRatio;
         if (state != null) {
-            clamped = Math.max(state.getMinZoomRatio(), Math.min(requestedRatio, state.getMaxZoomRatio()));
+            clamped = Math.max(state.getMinZoomRatio(), Math.min(sensorRatio, state.getMaxZoomRatio()));
         }
         boundCamera.getCameraControl().setZoomRatio(clamped);
+    }
+
+    private void showLiveZoomIndicator(float ratio) {
+        if (getView() == null) {
+            return;
+        }
+        TextView indicator = getBinding().tvCameraZoomIndicator;
+        indicator.setText(formatZoomLabel(ratio));
+        indicator.animate().cancel();
+        indicator.setAlpha(1f);
+        indicator.setVisibility(View.VISIBLE);
+        uiHandler.removeCallbacks(hideZoomIndicatorRunnable);
+        uiHandler.postDelayed(hideZoomIndicatorRunnable, ZOOM_INDICATOR_HIDE_DELAY_MS);
+    }
+
+    @NonNull
+    private static String formatZoomLabel(float ratio) {
+        float rounded = Math.round(ratio * 10f) / 10f;
+        if (Math.abs(rounded - Math.round(rounded)) < 0.05f) {
+            return String.format(Locale.US, "%dx", Math.round(rounded));
+        }
+        return String.format(Locale.US, "%.1fx", rounded);
     }
 
     private void capturePhoto() {
@@ -486,6 +1021,7 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         ImageCapture.OutputFileOptions outputOptions =
                 new ImageCapture.OutputFileOptions.Builder(photoFile).build();
 
+        triggerShutterFeedback();
         cameraViewModel.onCaptureStarted();
         imageCapture.takePicture(
                 outputOptions,
@@ -732,9 +1268,21 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     }
 
     private void renderZoomPills(float selectedRatio) {
-        styleZoomChip(getBinding().btnZoom05x, Math.abs(selectedRatio - CameraCaptureViewModel.ZOOM_ULTRA_WIDE) < 0.05f);
-        styleZoomChip(getBinding().btnZoom1x, Math.abs(selectedRatio - CameraCaptureViewModel.ZOOM_DEFAULT) < 0.05f);
-        styleZoomChip(getBinding().btnZoom2x, Math.abs(selectedRatio - CameraCaptureViewModel.ZOOM_TELE) < 0.05f);
+        boolean select05 = selectedRatio < 0.95f;
+        boolean select2 = selectedRatio >= 1.85f;
+        boolean select1 = !select05 && !select2;
+
+        TextView btn05 = getBinding().btnZoom05x;
+        TextView btn1 = getBinding().btnZoom1x;
+        TextView btn2 = getBinding().btnZoom2x;
+
+        btn05.setText(select05 ? formatZoomLabel(selectedRatio) : getString(R.string.camera_zoom_05x));
+        btn1.setText(select1 ? formatZoomLabel(selectedRatio) : getString(R.string.camera_zoom_1x));
+        btn2.setText(select2 ? formatZoomLabel(selectedRatio) : getString(R.string.camera_zoom_2x));
+
+        styleZoomChip(btn05, select05);
+        styleZoomChip(btn1, select1);
+        styleZoomChip(btn2, select2);
     }
 
     private void styleZoomChip(@NonNull TextView chip, boolean selected) {
@@ -758,6 +1306,81 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             return R.string.camera_error_capture;
         }
         return R.string.camera_status_failed;
+    }
+
+    private void triggerShutterFeedback() {
+        if (getView() == null || !isAdded()) {
+            return;
+        }
+        View shutterBtn = getBinding().btnCameraShutter;
+        triggerShutterHaptic(shutterBtn);
+        shutterBtn.animate().cancel();
+        shutterBtn.animate()
+                .scaleX(0.88f)
+                .scaleY(0.88f)
+                .setDuration(55L)
+                .withEndAction(() -> {
+                    if (getView() == null) return;
+                    shutterBtn.animate()
+                            .scaleX(1f)
+                            .scaleY(1f)
+                            .setDuration(120L)
+                            .setInterpolator(new OvershootInterpolator(1.6f))
+                            .start();
+                })
+                .start();
+
+        View flashOverlay = getBinding().viewCameraShutterFlash;
+        flashOverlay.animate().cancel();
+        flashOverlay.setAlpha(0f);
+        flashOverlay.setVisibility(View.VISIBLE);
+        flashOverlay.animate()
+                .alpha(SHUTTER_FLASH_PEAK_ALPHA)
+                .setDuration(SHUTTER_FLASH_IN_MS)
+                .withEndAction(() -> {
+                    if (getView() == null) return;
+                    flashOverlay.animate()
+                            .alpha(0f)
+                            .setDuration(SHUTTER_FLASH_OUT_MS)
+                            .withEndAction(() -> {
+                                if (getView() != null) {
+                                    flashOverlay.setVisibility(View.GONE);
+                                }
+                            })
+                            .start();
+                })
+                .start();
+    }
+
+    private void triggerShutterHaptic(@NonNull View shutterBtn) {
+        shutterBtn.performHapticFeedback(
+                HapticFeedbackConstants.KEYBOARD_TAP,
+                HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
+        try {
+            Vibrator vibrator = null;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                VibratorManager vm = (VibratorManager) requireContext()
+                        .getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                if (vm != null) {
+                    vibrator = vm.getDefaultVibrator();
+                }
+            } else {
+                //noinspection deprecation
+                vibrator = (Vibrator) requireContext().getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (vibrator != null && vibrator.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(
+                            SHUTTER_VIBRATE_DURATION_MS,
+                            SHUTTER_VIBRATE_AMPLITUDE));
+                } else {
+                    //noinspection deprecation
+                    vibrator.vibrate(SHUTTER_VIBRATE_DURATION_MS);
+                }
+            }
+        } catch (Exception ignored) {
+            // Haptic feedback above already serves as fallback when vibration is unavailable.
+        }
     }
 
     private void navigateToExplore() {

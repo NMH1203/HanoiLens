@@ -25,6 +25,9 @@ public class PhotoDto {
     @SerializedName("visitId")
     private String visitId;
 
+    @SerializedName("destinationId")
+    private String destinationId;
+
     @SerializedName("status")
     private String status;
 
@@ -63,6 +66,11 @@ public class PhotoDto {
     @Nullable
     public String getVisitId() {
         return visitId;
+    }
+
+    @Nullable
+    public String getDestinationId() {
+        return destinationId;
     }
 
     @Nullable
@@ -145,6 +153,63 @@ public class PhotoDto {
         return resolveThumbnailUrl();
     }
 
+    /**
+     * Returns the most recent {@code READY} {@code EDIT} variant with a valid HTTP(S) signed URL,
+     * if the user has edited this photo (Task T56).
+     */
+    @Nullable
+    public PhotoVariantDto resolveLatestReadyEditVariant() {
+        PhotoVariantDto latest = null;
+        for (PhotoVariantDto variant : getVariants()) {
+            if (variant != null
+                    && PhotoVariantDto.KIND_EDIT.equalsIgnoreCase(variant.getKind())
+                    && STATUS_READY.equalsIgnoreCase(variant.getStatus())
+                    && isHttpUrl(variant.getUrl())) {
+                latest = variant;
+            }
+        }
+        return latest;
+    }
+
+    /**
+     * Resolves the best display URL for P34 Photo Viewer: prefers the latest {@code READY}
+     * {@code EDIT} variant so saved edits appear immediately, then {@code PREVIEW}, then
+     * {@code THUMBNAIL}. Never returns raw {@code s3://} URIs.
+     */
+    @Nullable
+    public String resolveDisplayUrl() {
+        PhotoVariantDto edit = resolveLatestReadyEditVariant();
+        if (edit != null && isHttpUrl(edit.getUrl())) {
+            return edit.getUrl();
+        }
+        return resolvePreviewUrl();
+    }
+
+    /**
+     * Returns the {@code sourceVariantId} to send to {@code POST /v1/photos/{photoId}/exports}
+     * (the latest {@code READY} {@code EDIT} variant when present, or {@code null} to export the
+     * clean original photo).
+     */
+    @Nullable
+    public String resolveSourceVariantIdForExport() {
+        PhotoVariantDto edit = resolveLatestReadyEditVariant();
+        return edit != null ? edit.getId() : null;
+    }
+
+    /** Finds a variant by its server ID (used while polling {@code EDIT} variant status). */
+    @Nullable
+    public PhotoVariantDto findVariantById(@Nullable String variantId) {
+        if (variantId == null || variantId.trim().isEmpty()) {
+            return null;
+        }
+        for (PhotoVariantDto variant : getVariants()) {
+            if (variant != null && variantId.equals(variant.getId())) {
+                return variant;
+            }
+        }
+        return null;
+    }
+
     private static boolean isHttpUrl(@Nullable String value) {
         if (value == null) {
             return false;
@@ -161,6 +226,7 @@ public class PhotoDto {
         PhotoDto dto = new PhotoDto();
         dto.id = stringOrNull(obj, "id");
         dto.visitId = stringOrNull(obj, "visitId");
+        dto.destinationId = stringOrNull(obj, "destinationId");
         dto.status = stringOrNull(obj, "status");
         dto.errorCode = stringOrNull(obj, "errorCode");
         dto.caption = stringOrNull(obj, "caption");

@@ -18,6 +18,38 @@
         app:layout_constraintTop_toTopOf="parent"
         app:scaleType="fillCenter" />
 
+    <!-- Blurred freeze-frame overlay shown during physical lens switches (0.5x <-> 1x, front <-> back) -->
+    <ImageView
+        android:id="@+id/iv_camera_lens_transition"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:clickable="false"
+        android:contentDescription="@null"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:scaleType="centerCrop"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Samsung-style brief black shutter blink overlay when capturing a frame -->
+    <View
+        android:id="@+id/view_camera_shutter_flash"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:alpha="0"
+        android:background="#000000"
+        android:clickable="false"
+        android:focusable="false"
+        android:importantForAccessibility="no"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
     <!-- Top info pill hidden per concise UI request -->
     <LinearLayout
         android:id="@+id/layout_camera_top_pill"
@@ -67,13 +99,32 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@id/layout_camera_top_pill" />
 
+    <!-- Floating live zoom indicator shown briefly during pinch-to-zoom -->
+    <TextView
+        android:id="@+id/tv_camera_zoom_indicator"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp"
+        android:background="@drawable/bg_camera_pill_dark"
+        android:paddingHorizontal="14dp"
+        android:paddingVertical="6dp"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp"
+        android:textStyle="bold"
+        android:visibility="gone"
+        app:layout_constraintBottom_toTopOf="@id/layout_camera_controls"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
     <!-- Bottom control overlay with subtle scrim -->
     <androidx.constraintlayout.widget.ConstraintLayout
         android:id="@+id/layout_camera_controls"
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_camera_bottom_scrim"
-        android:paddingTop="24dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:paddingTop="14dp"
         android:paddingBottom="28dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -84,6 +135,7 @@
             android:id="@+id/layout_camera_zoom_bar"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
             android:gravity="center"
             android:orientation="horizontal"
             app:layout_constraintEnd_toEndOf="parent"

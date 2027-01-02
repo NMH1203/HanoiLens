@@ -190,6 +190,9 @@ public class MainActivity extends AppCompatActivity {
         if (id == R.id.nav_stamps || id == R.id.nav_privacy || id == R.id.nav_settings) {
             return R.id.nav_profile;
         }
+        if (id == R.id.nav_photo_viewer || id == R.id.nav_photo_edit || id == R.id.nav_photo_export) {
+            return R.id.nav_album;
+        }
         return id;
     }
 
@@ -203,7 +206,8 @@ public class MainActivity extends AppCompatActivity {
                 || id == R.id.nav_camera
                 || id == R.id.nav_event_detail || id == R.id.nav_event_memory
                 || id == R.id.nav_visit_detail || id == R.id.nav_create_album
-                || id == R.id.nav_album_detail || id == R.id.nav_auto_album;
+                || id == R.id.nav_album_detail || id == R.id.nav_auto_album
+                || id == R.id.nav_photo_viewer || id == R.id.nav_photo_edit || id == R.id.nav_photo_export;
     }
 
     private void updateSelectedDestination(@NonNull NavDestination destination) {

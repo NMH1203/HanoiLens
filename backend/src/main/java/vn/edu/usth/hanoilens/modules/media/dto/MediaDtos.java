@@ -251,11 +251,23 @@ public final class MediaDtos {
             @NotBlank @Size(max = 80) String text,
             @NotBlank String fontId,
             @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "color must be a 6-digit hex code like #FFF8F1") String color,
+            @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "backgroundColor must be a 6-digit hex code like #1F1B17") String backgroundColor,
             @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double x,
             @NotNull @DecimalMin("0.0") @DecimalMax("1.0") Double y,
             @DecimalMin("0.2") @DecimalMax("3.0") Double scale,
             @DecimalMin("-180.0") @DecimalMax("180.0") Double rotationDegrees
     ) {
+        public CaptionLayerDto(
+                String text,
+                String fontId,
+                String color,
+                Double x,
+                Double y,
+                Double scale,
+                Double rotationDegrees) {
+            this(text, fontId, color, null, x, y, scale, rotationDegrees);
+        }
+
         @JsonAnySetter
         void rejectUnknown(String name, Object value) {
             throw new IllegalArgumentException("Unknown property: " + name);
@@ -263,6 +275,10 @@ public final class MediaDtos {
 
         public String effectiveColor() {
             return (color == null || color.isBlank()) ? "#FFFFFF" : color;
+        }
+
+        public String effectiveBackgroundColor() {
+            return (backgroundColor == null || backgroundColor.isBlank()) ? null : backgroundColor.trim();
         }
 
         public double effectiveScale() {
