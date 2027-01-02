@@ -781,20 +781,16 @@ class GpsRouteE2ETest extends IntegrationTestBase {
     }
 
     private JsonNode postArrivalCheck(String token, Waypoint wp, Instant observedAt) throws Exception {
-        var req = mvc.perform(post("/v1/destinations/" + route.destinationId() + "/arrival-checks")
+        String body = mvc.perform(post("/v1/destinations/" + route.destinationId() + "/arrival-checks")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "position", Map.of("latitude", wp.latitude(), "longitude", wp.longitude()),
                                 "accuracyMeters", wp.accuracyMeters(),
                                 "observedAt", observedAt.toString()))))
-                .andExpect(status().isOk());
-        // Known contract drift (report for T44): ArrivalService returns distanceMeters=null on INDETERMINATE,
-        // while openapi.yaml ArrivalCheck.distanceMeters omits nullable: true (and DTO omits NON_NULL).
-        if (!"INDETERMINATE".equals(wp.expectedStatus())) {
-            req.andExpect(MATCHES_SPEC);
-        }
-        String body = req.andReturn().getResponse().getContentAsString();
+                .andExpect(status().isOk())
+                .andExpect(MATCHES_SPEC)
+                .andReturn().getResponse().getContentAsString();
         JsonNode data = objectMapper.readTree(body).path("data");
         if ("INDETERMINATE".equals(wp.expectedStatus())) {
             assertThat(data.path("distanceMeters").isNull() || data.path("distanceMeters").isMissingNode()).isTrue();
