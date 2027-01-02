@@ -1,0 +1,93 @@
+{
+  "routeId": "van-mieu-deterministic-e2e-v1",
+  "description": "Deterministic walking route in Hanoi approaching Văn Miếu - Quốc Tử Giám from SW (bearing 225 deg, matching Android LocationSimulator), pausing inside the geofence, and departing NE.",
+  "destinationId": "0193b6a0-0000-7000-8000-000000000001",
+  "destinationSlug": "van-mieu-quoc-tu-giam",
+  "destinationCenter": {
+    "latitude": 21.028511,
+    "longitude": 105.835536
+  },
+  "geofenceRadiusMeters": 250,
+  "expectedLandmarkId": "0193b6a0-0001-7000-8000-000001000003",
+  "expectedLandmarkName": "Khuê Văn Các",
+  "previewQuestion": "Văn Miếu được thành lập năm nào?",
+  "onSiteQuestion": "Khuê Văn Các có ý nghĩa kiến trúc gì tại Văn Miếu?",
+  "waypoints": [
+    {
+      "label": "APPROACH_FAR",
+      "phase": "APPROACH",
+      "latitude": 21.022794,
+      "longitude": 105.829412,
+      "accuracyMeters": 15,
+      "offsetSeconds": -90,
+      "expectedStatus": "OUTSIDE",
+      "expectedCanStartVisit": false,
+      "expectedNearbyWithin500m": false,
+      "expectedNearbyWithin1000m": true
+    },
+    {
+      "label": "APPROACH_MID",
+      "phase": "APPROACH",
+      "latitude": 21.025335,
+      "longitude": 105.832134,
+      "accuracyMeters": 15,
+      "offsetSeconds": -70,
+      "expectedStatus": "OUTSIDE",
+      "expectedCanStartVisit": false,
+      "expectedNearbyWithin500m": true,
+      "expectedNearbyWithin1000m": true
+    },
+    {
+      "label": "APPROACH_NEARBY",
+      "phase": "APPROACH",
+      "latitude": 21.026542,
+      "longitude": 105.833427,
+      "accuracyMeters": 12,
+      "offsetSeconds": -50,
+      "expectedStatus": "NEARBY",
+      "expectedCanStartVisit": false,
+      "expectedNearbyWithin500m": true,
+      "expectedNearbyWithin1000m": true
+    },
+    {
+      "label": "INSIDE_COARSE_GPS",
+      "phase": "ARRIVAL_REJECTED_LOW_ACCURACY",
+      "latitude": 21.028511,
+      "longitude": 105.835536,
+      "accuracyMeters": 120,
+      "offsetSeconds": -35,
+      "expectedStatus": "INDETERMINATE",
+      "expectedCanStartVisit": false
+    },
+    {
+      "label": "ARRIVAL_INSIDE",
+      "phase": "ARRIVAL",
+      "latitude": 21.028511,
+      "longitude": 105.835536,
+      "accuracyMeters": 10,
+      "offsetSeconds": -20,
+      "expectedStatus": "INSIDE",
+      "expectedCanStartVisit": true
+    },
+    {
+      "label": "LEAVE_NEARBY",
+      "phase": "EXIT",
+      "latitude": 21.030544,
+      "longitude": 105.837714,
+      "accuracyMeters": 15,
+      "offsetSeconds": -10,
+      "expectedStatus": "NEARBY",
+      "expectedCanStartVisit": false
+    },
+    {
+      "label": "LEAVE_FAR",
+      "phase": "EXIT",
+      "latitude": 21.035498,
+      "longitude": 105.843021,
+      "accuracyMeters": 15,
+      "offsetSeconds": 0,
+      "expectedStatus": "OUTSIDE",
+      "expectedCanStartVisit": false
+    }
+  ]
+}

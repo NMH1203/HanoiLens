@@ -118,19 +118,41 @@ class NearbyDestinationsTest extends IntegrationTestBase {
 
     @Test
     void pagesWithACursorWithoutGapsOrDuplicates() throws Exception {
-        List<String> all = ids(nearby(LAT, LNG, 3000, 50, null));
-        assertThat(all.size()).isGreaterThanOrEqualTo(3);
+        // Isolated coordinate ~30 km from central Hanoi so rows left by other tests never affect pagination.
+        double originLat = 20.8000;
+        double originLng = 106.0000;
+        List<UUID> seededIds = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        double[] offsetsMeters = {0.0, 150.0, 300.0};
+        try {
+            for (int i = 0; i < seededIds.size(); i++) {
+                UUID id = seededIds.get(i);
+                double lat = originLat + offsetsMeters[i] / 111_320.0;
+                jdbc.update("""
+                        INSERT INTO destinations (id, slug, name, district, geofence_type, center_lat, center_lng,
+                                                  radius_m, status, summary)
+                        VALUES (?, ?, ?, 'Huyện Phú Xuyên', 'CIRCLE', ?, ?, 50, 'PUBLISHED', 'Cursor test site.')
+                        """, id, "cursor-" + id, "Cursor Site " + i, lat, originLng);
+            }
 
-        List<String> paged = new ArrayList<>();
-        String cursor = null;
-        do {
-            JsonNode page = nearby(LAT, LNG, 3000, 1, cursor);
-            paged.addAll(ids(page));
-            JsonNode next = page.at("/pagination/nextCursor");
-            cursor = next.isMissingNode() || next.isNull() ? null : next.asText();
-        } while (cursor != null && paged.size() < 100);
+            List<String> all = ids(nearby(originLat, originLng, 500, 50, null));
+            assertThat(all).hasSize(3);
 
-        assertThat(paged).isEqualTo(all);
+            List<String> paged = new ArrayList<>();
+            String cursor = null;
+            do {
+                JsonNode page = nearby(originLat, originLng, 500, 1, cursor);
+                paged.addAll(ids(page));
+                JsonNode next = page.at("/pagination/nextCursor");
+                cursor = next.isMissingNode() || next.isNull() ? null : next.asText();
+            } while (cursor != null && paged.size() < 10);
+
+            assertThat(cursor).isNull();
+            assertThat(paged).isEqualTo(all);
+        } finally {
+            for (UUID id : seededIds) {
+                jdbc.update("DELETE FROM destinations WHERE id = ?", id);
+            }
+        }
     }
 
     @Test
