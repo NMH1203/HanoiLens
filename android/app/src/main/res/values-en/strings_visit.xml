@@ -3,7 +3,7 @@
     <string name="heritage_explore_tab_info">Info</string>
     <string name="heritage_explore_tab_map">Map</string>
     <string name="heritage_explore_tab_camera">Camera</string>
-    <string name="heritage_explore_tab_landmarks">Places</string>
+    <string name="heritage_explore_tab_landmarks">Landmarks</string>
     <string name="heritage_explore_tab_ai">Ask AI</string>
     <string name="heritage_explore_ai_soon">The AI assistant for heritage sites will arrive in the next update.</string>
     <string name="visit_flow_loading">Loading visit…</string>
@@ -18,7 +18,24 @@
     <string name="visit_flow_finish_title">End this visit?</string>
     <string name="visit_flow_finish_message">The visit will end and can\'t be resumed.</string>
     <string name="visit_flow_unlocked_progress">%1$d/%2$d landmarks unlocked</string>
+    <string name="visit_flow_landmarks_topbar_title">Landmarks · %1$d/%2$d unlocked</string>
+    <string name="visit_flow_landmarks_hint">Capture and recognize a landmark to unlock it, earn its stamp, and unlock AI facts.</string>
     <string name="visit_flow_landmarks_empty">This site has no landmarks yet.</string>
     <string name="visit_flow_landmark_locked">Photograph and recognize to unlock</string>
     <string name="visit_flow_landmark_unlocked">Unlocked</string>
+    <string name="visit_flow_landmark_unlocked_badge">Unlocked · stamp</string>
+    <string name="visit_flow_landmark_locked_badge">Photo to unlock</string>
+    <string name="visit_map_all_points">All (%1$d/%2$d)</string>
+    <string name="visit_map_landmark_distance_m">About %1$d m away</string>
+    <string name="visit_map_landmark_distance_km">About %1$.1f km away</string>
+    <string name="visit_map_open_camera">Take photo</string>
+    <string name="visit_map_view_info">View details</string>
+    <string name="visit_map_close_card">Close</string>
+
+    <!-- P17 Landmark unlock celebration (from Camera auto-recognition) -->
+    <string name="unlocked_landmark_eyebrow">Landmark unlocked</string>
+    <string name="unlocked_landmark_body_with_heritage">Part of %1$s · Landmark stamp added to your collection.</string>
+    <string name="unlocked_landmark_body_default">Landmark stamp added to your collection.</string>
+    <string name="unlocked_landmark_view_info">View landmark info</string>
+    <string name="unlocked_landmark_continue_camera">Keep taking photos</string>
 </resources>

@@ -173,4 +173,30 @@ class EventFeedTest extends IntegrationTestBase {
                 .andReturn().getResponse().getContentAsString();
         assertThat(list).contains(id.toString()).doesNotContain("\"summary\":null");
     }
+
+    @Test
+    void acceptLanguageSwitchesEventTitleAndSummaryCleanly() throws Exception {
+        String marker = "Biling-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        UUID id = event(marker + " raw", "APPROVED", now.plus(1, ChronoUnit.DAYS), now.plus(2, ChronoUnit.DAYS));
+        jdbc.update("""
+                UPDATE cultural_events
+                   SET title_vi = ?, description_vi = ?, title_en = ?, description_en = ?
+                 WHERE id = ?
+                """,
+                "Đêm Giao lưu Văn hóa " + marker, "Mô tả **tiếng Việt** sạch đẹp",
+                "Hanoi Cultural Night " + marker, "**Clean** English summary", id);
+
+        mvc.perform(get("/v1/events/" + id).header("Accept-Language", "vi-VN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Đêm Giao lưu Văn hóa " + marker))
+                .andExpect(jsonPath("$.data.summary").value("Mô tả tiếng Việt sạch đẹp"));
+        mvc.perform(get("/v1/events/" + id).header("Accept-Language", "en-US"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.title").value("Hanoi Cultural Night " + marker))
+                .andExpect(jsonPath("$.data.summary").value("Clean English summary"));
+        mvc.perform(get("/v1/events").param("search", "giao luu van hoa " + marker).header("Accept-Language", "vi-VN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(id.toString()));
+    }
 }

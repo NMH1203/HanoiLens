@@ -504,4 +504,39 @@ class VisitFlowTest extends IntegrationTestBase {
         mvc.perform(get("/v1/visits/" + ownerVisit).header("Authorization", "Bearer " + owner))
                 .andExpect(jsonPath("$.data.unlockedLandmarkCount").value(0));
     }
+
+    @Test
+    void visitListAndDetailCountOnlyReadyPhotos() throws Exception {
+        String token = newUserToken();
+        String visitId = startVisitOk(token);
+        UUID userId = userOf(visitId);
+
+        // Seed 2 READY photos, 1 FAILED photo, and 1 PENDING photo; only READY counts.
+        for (int i = 0; i < 2; i++) {
+            jdbc.update("""
+                    INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url, captured_at,
+                                        location_precision, processing_status, processed_at, thumbnail_asset_url)
+                    VALUES (?, ?, ?::uuid, ?, 'private/ready.jpg', now(), 'DESTINATION', 'READY', now(),
+                            'private/thumb.jpg')
+                    """, UUID.randomUUID(), userId, visitId, destinationId);
+        }
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url, captured_at,
+                                    location_precision, processing_status)
+                VALUES (?, ?, ?::uuid, ?, 'private/failed.jpg', now(), 'DESTINATION', 'FAILED')
+                """, UUID.randomUUID(), userId, visitId, destinationId);
+        jdbc.update("""
+                INSERT INTO photos (id, user_id, visit_id, destination_id, original_asset_url, captured_at,
+                                    location_precision, processing_status)
+                VALUES (?, ?, ?::uuid, ?, 'private/pending.jpg', now(), 'DESTINATION', 'PENDING')
+                """, UUID.randomUUID(), userId, visitId, destinationId);
+
+        mvc.perform(get("/v1/visits").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0].id").value(visitId))
+                .andExpect(jsonPath("$.data[0].photoCount").value(2));
+        mvc.perform(get("/v1/visits/" + visitId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.photoCount").value(2));
+    }
 }

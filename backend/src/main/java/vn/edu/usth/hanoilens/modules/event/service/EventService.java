@@ -39,7 +39,7 @@ public class EventService {
     }
 
     public PagedResponse<EventView> list(Instant from, Instant to, Phase phase, String district, UUID destinationId,
-            String search, String cursor, Integer requestedLimit) {
+            String search, String cursor, Integer requestedLimit, String lang) {
         int limit = Cursors.limit(requestedLimit);
         Instant now = Instant.now();
         Instant start = from != null ? from : now;
@@ -58,7 +58,7 @@ public class EventService {
         }
 
         return page(new CulturalEventQueryRepository.Filter(start, end, phase, destinationIds, search,
-                Cursors.decodeKeyset(cursor)), now, limit);
+                Cursors.decodeKeyset(cursor)), now, limit, lang);
     }
 
     /**
@@ -66,7 +66,7 @@ public class EventService {
      * place and are not "near" anything. The coordinates are used for this one query only.
      */
     public PagedResponse<EventView> nearby(double latitude, double longitude, Integer radiusMeters, Instant from,
-            Instant to, String cursor, Integer requestedLimit) {
+            Instant to, String cursor, Integer requestedLimit, String lang) {
         if (latitude < -90 || latitude > 90 || Double.isNaN(latitude)) {
             throw ApiException.badRequest("INVALID_COORDINATES", "latitude must be between -90 and 90.");
         }
@@ -88,22 +88,23 @@ public class EventService {
         List<UUID> near = destinations.findPublishedDestinationIdsNear(latitude, longitude, radius,
                 NEARBY_MAX_DESTINATIONS);
         return page(new CulturalEventQueryRepository.Filter(start, end, null, near, null,
-                Cursors.decodeKeyset(cursor)), now, limit);
+                Cursors.decodeKeyset(cursor)), now, limit, lang);
     }
 
-    private PagedResponse<EventView> page(CulturalEventQueryRepository.Filter filter, Instant now, int limit) {
+    private PagedResponse<EventView> page(CulturalEventQueryRepository.Filter filter, Instant now, int limit,
+            String lang) {
         List<CulturalEvent> rows = events.findApproved(filter, now, limit);
         boolean hasMore = rows.size() > limit;
         List<CulturalEvent> page = hasMore ? rows.subList(0, limit) : rows;
         CulturalEvent last = page.isEmpty() ? null : page.get(page.size() - 1);
         Map<UUID, PlaceRef> places = places(page);
-        return PagedResponse.of(page.stream().map(e -> view(e, now, places)).toList(),
+        return PagedResponse.of(page.stream().map(e -> view(e, now, places, lang)).toList(),
                 hasMore && last != null ? Cursors.encodeKeyset(last.getStartsAt(), last.getId()) : null);
     }
 
-    public EventView get(UUID id) {
+    public EventView get(UUID id, String lang) {
         CulturalEvent e = events.findApproved(id).orElseThrow(() -> ApiException.notFound("Event not found."));
-        return view(e, Instant.now(), places(List.of(e)));
+        return view(e, Instant.now(), places(List.of(e)), lang);
     }
 
     /** One batched lookup of the venues (linked destinations) of a page of events. */
@@ -114,8 +115,9 @@ public class EventService {
                 .collect(Collectors.toMap(PlaceRef::id, Function.identity()));
     }
 
-    private static EventView view(CulturalEvent e, Instant now, Map<UUID, PlaceRef> places) {
-        return EventViews.of(e.getId(), e.getTitle(), e.getDescription(), e.getVenueName(), e.getDestinationId(),
-                e.getStartsAt(), e.getEndsAt(), e.getSourceUrl(), e.getExtractedAt(), now, places);
+    private static EventView view(CulturalEvent e, Instant now, Map<UUID, PlaceRef> places, String lang) {
+        return EventViews.of(e.getId(), e.titleFor(lang), e.descriptionFor(lang), e.getVenueName(),
+                e.getDestinationId(), e.getStartsAt(), e.getEndsAt(), e.getSourceUrl(), e.getExtractedAt(), now,
+                places);
     }
 }

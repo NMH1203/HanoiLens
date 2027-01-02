@@ -7,7 +7,7 @@
     "display_name": "Lầu Chuông Văn Miếu"
   },
   "Bưu điện Hà Nội": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-000003000006",
     "landmark_slug": "buu-dien-ha-noi",
     "destination_id": "0193b6a0-0000-7000-8000-000000000003",
     "destination_slug": "ho-hoan-kiem-den-ngoc-son",
@@ -84,14 +84,14 @@
     "display_name": "Hậu Lâu"
   },
   "Hồ Văn _ Phương Đình": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-00000100000c",
     "landmark_slug": "ho-van-phuong-dinh",
     "destination_id": "0193b6a0-0000-7000-8000-000000000001",
     "destination_slug": "van-mieu-quoc-tu-giam",
     "display_name": "Hồ Văn - Phương Đình"
   },
   "Kem Tràng Tiền": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-000003000007",
     "landmark_slug": "kem-trang-tien",
     "destination_id": "0193b6a0-0000-7000-8000-000000000003",
     "destination_slug": "ho-hoan-kiem-den-ngoc-son",
@@ -112,14 +112,14 @@
     "display_name": "Khuê Văn Các"
   },
   "Lầu Chuông- Hoàng Thành": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-000002000009",
     "landmark_slug": "lau-chuong-hoang-thanh",
     "destination_id": "0193b6a0-0000-7000-8000-000000000002",
     "destination_slug": "hoang-thanh-thang-long",
     "display_name": "Lầu Chuông Hoàng Thành"
   },
   "Lầu Trống - Hoàng Thành": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-00000200000a",
     "landmark_slug": "lau-trong-hoang-thanh",
     "destination_id": "0193b6a0-0000-7000-8000-000000000002",
     "destination_slug": "hoang-thanh-thang-long",
@@ -133,7 +133,7 @@
     "display_name": "Nhà và hầm D67"
   },
   "Nhà hát Múa rối nước Thăng Long": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-000003000008",
     "landmark_slug": "nha-hat-mua-roi-nuoc-thang-long",
     "destination_id": "0193b6a0-0000-7000-8000-000000000003",
     "destination_slug": "ho-hoan-kiem-den-ngoc-son",
@@ -189,14 +189,14 @@
     "display_name": "Đình Trấn Ba (Đền Ngọc Sơn)"
   },
   "Tượng đài Cảm tử quân": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-000003000009",
     "landmark_slug": "tuong-dai-cam-tu-quan",
     "destination_id": "0193b6a0-0000-7000-8000-000000000003",
     "destination_slug": "ho-hoan-kiem-den-ngoc-son",
     "display_name": "Tượng đài Cảm tử quân"
   },
   "Tượng đài Lý Thái Tổ": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-00000300000a",
     "landmark_slug": "tuong-dai-ly-thai-to",
     "destination_id": "0193b6a0-0000-7000-8000-000000000003",
     "destination_slug": "ho-hoan-kiem-den-ngoc-son",
@@ -231,15 +231,15 @@
     "display_name": "Đại Trung Môn"
   },
   "Đền Vua Lê": {
-    "landmark_id": null,
+    "landmark_id": "0193b6a0-0001-7000-8000-00000300000b",
     "landmark_slug": "tuong-dai-vua-le",
     "destination_id": "0193b6a0-0000-7000-8000-000000000003",
     "destination_slug": "ho-hoan-kiem-den-ngoc-son",
     "display_name": "Khu tưởng niệm Vua Lê Thái Tổ"
   },
   "Đền bà Kiệu": {
-    "landmark_id": null,
-    "landmark_slug": "tuong-dai-vua-le",
+    "landmark_id": "0193b6a0-0001-7000-8000-00000300000c",
+    "landmark_slug": "den-ba-kieu",
     "destination_id": "0193b6a0-0000-7000-8000-000000000003",
     "destination_slug": "ho-hoan-kiem-den-ngoc-son",
     "display_name": "Đền Bà Kiệu"

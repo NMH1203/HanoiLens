@@ -50,7 +50,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Top info pill matching P21 mockup -->
+    <!-- Top info pill hidden per concise UI request -->
     <LinearLayout
         android:id="@+id/layout_camera_top_pill"
         android:layout_width="wrap_content"
@@ -61,6 +61,7 @@
         android:orientation="horizontal"
         android:paddingHorizontal="14dp"
         android:paddingVertical="8dp"
+        android:visibility="gone"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
@@ -129,46 +130,6 @@
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
-        <!-- Latest uploaded photo thumbnail (with upload/poll spinner) -->
-        <com.google.android.material.card.MaterialCardView
-            android:id="@+id/card_camera_thumbnail"
-            android:layout_width="52dp"
-            android:layout_height="52dp"
-            android:layout_marginStart="16dp"
-            android:clickable="true"
-            android:focusable="true"
-            android:visibility="gone"
-            app:cardBackgroundColor="#CC1E1E1E"
-            app:cardCornerRadius="12dp"
-            app:cardElevation="2dp"
-            app:layout_constraintBottom_toBottomOf="@id/layout_camera_zoom_bar"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toTopOf="@id/layout_camera_zoom_bar"
-            app:strokeColor="#FFFFFF"
-            app:strokeWidth="2dp">
-
-            <FrameLayout
-                android:layout_width="match_parent"
-                android:layout_height="match_parent">
-
-                <ImageView
-                    android:id="@+id/iv_camera_thumbnail"
-                    android:layout_width="match_parent"
-                    android:layout_height="match_parent"
-                    android:contentDescription="@string/camera_thumbnail_cd"
-                    android:scaleType="centerCrop" />
-
-                <ProgressBar
-                    android:id="@+id/progress_camera_upload"
-                    style="?android:attr/progressBarStyleSmall"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:layout_gravity="center"
-                    android:indeterminateTint="#FFFFFF"
-                    android:visibility="gone" />
-            </FrameLayout>
-        </com.google.android.material.card.MaterialCardView>
-
         <!-- Zoom preset pills (0.5x, 1x, 2x) matching P21 mockup -->
         <LinearLayout
             android:id="@+id/layout_camera_zoom_bar"
@@ -222,40 +183,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Optional AI recognition shortcut pill once photo is READY -->
-        <LinearLayout
-            android:id="@+id/btn_camera_recognize"
-            android:layout_width="wrap_content"
-            android:layout_height="34dp"
-            android:layout_marginEnd="16dp"
-            android:background="@drawable/bg_camera_pill_dark"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:orientation="horizontal"
-            android:paddingHorizontal="12dp"
-            android:visibility="gone"
-            app:layout_constraintBottom_toBottomOf="@id/layout_camera_zoom_bar"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toTopOf="@id/layout_camera_zoom_bar">
-
-            <ImageView
-                android:layout_width="16dp"
-                android:layout_height="16dp"
-                android:contentDescription="@null"
-                android:src="@drawable/ic_ai_sparkle"
-                app:tint="#FFFFFF" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="6dp"
-                android:text="@string/camera_recognize_action"
-                android:textColor="#FFFFFF"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-        </LinearLayout>
-
         <!-- Flash toggle (left) -->
         <ImageButton
             android:id="@+id/btn_camera_flash"
@@ -298,6 +225,398 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toEndOf="@id/btn_camera_shutter"
             app:layout_constraintTop_toTopOf="@id/btn_camera_shutter" />
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- P22b Post-capture AI recognition waiting overlay (Figma v3 section 02e) -->
+    <androidx.constraintlayout.widget.ConstraintLayout
+        android:id="@+id/layout_camera_recognizing"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="#000000"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- Frozen captured photo backdrop -->
+        <ImageView
+            android:id="@+id/img_rec_preview"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:contentDescription="@string/camera_thumbnail_cd"
+            android:scaleType="centerCrop"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- Warm vignette scrim for scanner & floating pill contrast -->
+        <View
+            android:id="@+id/view_rec_scrim"
+            android:layout_width="0dp"
+            android:layout_height="0dp"
+            android:background="@drawable/bg_rec_scanner_scrim"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent" />
+
+        <!-- Top floating controls: Close (left) + Live AI pill (right) -->
+        <LinearLayout
+            android:id="@+id/layout_rec_top_bar"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="14dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toTopOf="parent">
+
+            <ImageButton
+                android:id="@+id/btn_rec_close"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:background="@drawable/bg_rec_frosted_circle"
+                android:contentDescription="@string/ai_wait_close_cd"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_close"
+                app:tint="#FFFFFF" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <LinearLayout
+                android:id="@+id/pill_rec_live"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_rec_frosted_pill"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="13dp"
+                android:paddingVertical="8dp">
+
+                <View
+                    android:id="@+id/view_rec_live_dot"
+                    android:layout_width="8dp"
+                    android:layout_height="8dp"
+                    android:background="@drawable/bg_rec_live_dot" />
+
+                <ImageView
+                    android:layout_width="14dp"
+                    android:layout_height="14dp"
+                    android:layout_marginStart="7dp"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_ai_sparkle"
+                    app:tint="#FFD4A8" />
+
+                <TextView
+                    android:id="@+id/tv_rec_live_pill"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:text="@string/ai_wait_live_pill"
+                    android:textAppearance="@style/TextAppearance.HanoiLens.LabelM"
+                    android:textColor="#FFFFFF"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Active visit context chip floating cleanly above the bottom sheet -->
+        <LinearLayout
+            android:id="@+id/pill_rec_visit_context"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginBottom="12dp"
+            android:background="@drawable/bg_rec_frosted_pill"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp"
+            app:layout_constraintBottom_toTopOf="@id/layout_rec_sheet"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <ImageView
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:contentDescription="@null"
+                android:src="@drawable/ic_location_on"
+                app:tint="#FFD4A8" />
+
+            <TextView
+                android:id="@+id/tv_rec_visit_name"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textAppearance="@style/TextAppearance.HanoiLens.LabelM"
+                android:textColor="#FFFFFF" />
+        </LinearLayout>
+
+        <!-- Warm heritage bottom sheet matching Figma v3 P22b / P23 rhythm -->
+        <LinearLayout
+            android:id="@+id/layout_rec_sheet"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_rec_sheet_top_rounded"
+            android:elevation="8dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="24dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="18dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent">
+
+            <!-- Drag handle -->
+            <View
+                android:layout_width="36dp"
+                android:layout_height="4dp"
+                android:layout_gravity="center_horizontal"
+                android:alpha="0.45"
+                android:background="@color/outline" />
+
+            <!-- Header row: Circular spinner badge + eyebrow & Noto Serif headline -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:id="@+id/layout_rec_spinner_badge"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:background="@drawable/bg_rec_spinner_badge">
+
+                    <com.google.android.material.progressindicator.CircularProgressIndicator
+                        android:id="@+id/progress_rec_ring"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_gravity="center"
+                        android:indeterminate="true"
+                        app:indicatorColor="@color/primary"
+                        app:indicatorSize="42dp"
+                        app:trackColor="@android:color/transparent"
+                        app:trackCornerRadius="2dp"
+                        app:trackThickness="3dp" />
+
+                    <ImageView
+                        android:id="@+id/iv_rec_badge_icon"
+                        android:layout_width="20dp"
+                        android:layout_height="20dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_ai_sparkle"
+                        app:tint="@color/primary" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/tv_rec_eyebrow"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:letterSpacing="0.06"
+                        android:text="@string/ai_wait_eyebrow"
+                        android:textAppearance="@style/TextAppearance.HanoiLens.LabelS"
+                        android:textColor="@color/primary" />
+
+                    <TextView
+                        android:id="@+id/tv_rec_headline"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:fontFamily="@string/font_display"
+                        android:maxLines="1"
+                        android:text="@string/ai_wait_title"
+                        android:textColor="@color/on_surface"
+                        android:textSize="20sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Indeterminate linear progress track -->
+            <com.google.android.material.progressindicator.LinearProgressIndicator
+                android:id="@+id/progress_rec_linear"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:indeterminate="true"
+                app:indicatorColor="@color/primary"
+                app:trackColor="@color/primary_container"
+                app:trackCornerRadius="4dp"
+                app:trackThickness="5dp" />
+
+            <!-- Normal state: 2-step pipeline card + Outlined Cancel/Retake button -->
+            <LinearLayout
+                android:id="@+id/layout_rec_normal_block"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:id="@+id/card_rec_steps"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_rec_steps_card"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="12dp">
+
+                    <!-- Step 1: Save photo -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <FrameLayout
+                            android:id="@+id/badge_rec_step_1"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:background="@drawable/bg_rec_step_active">
+
+                            <ImageView
+                                android:id="@+id/iv_rec_step_1_check"
+                                android:layout_width="13dp"
+                                android:layout_height="13dp"
+                                android:layout_gravity="center"
+                                android:contentDescription="@null"
+                                android:src="@drawable/ic_check"
+                                android:visibility="gone"
+                                app:tint="@color/secondary" />
+                        </FrameLayout>
+
+                        <TextView
+                            android:id="@+id/tv_rec_step_1"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:text="@string/ai_wait_step_saving"
+                            android:textAppearance="@style/TextAppearance.HanoiLens.BodyM"
+                            android:textColor="@color/on_surface"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+
+                    <!-- Step 2: AI heritage matching -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <View
+                            android:id="@+id/badge_rec_step_2"
+                            android:layout_width="20dp"
+                            android:layout_height="20dp"
+                            android:background="@drawable/bg_rec_step_pending" />
+
+                        <TextView
+                            android:id="@+id/tv_rec_step_2"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="10dp"
+                            android:layout_weight="1"
+                            android:text="@string/ai_wait_step_matching_pending"
+                            android:textAppearance="@style/TextAppearance.HanoiLens.BodyM"
+                            android:textColor="@color/on_surface_variant"
+                            android:textSize="13sp" />
+                    </LinearLayout>
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_rec_cancel_retake"
+                    style="@style/Widget.HanoiLens.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="@string/ai_wait_cancel_retake"
+                    app:icon="@drawable/ic_photo_camera"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconSize="18dp" />
+            </LinearLayout>
+
+            <!-- Slow network (>5s) state: warm amber notice + Continue shooting & Cancel -->
+            <LinearLayout
+                android:id="@+id/layout_rec_slow_block"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_rec_warning_card"
+                    android:gravity="top"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="12dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_marginTop="1dp"
+                        android:contentDescription="@null"
+                        android:src="@drawable/ic_schedule"
+                        app:tint="@color/on_warning_container" />
+
+                    <TextView
+                        android:id="@+id/tv_rec_slow_notice"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:lineSpacingExtra="2dp"
+                        android:text="@string/ai_wait_slow_notice_saved"
+                        android:textAppearance="@style/TextAppearance.HanoiLens.BodyM"
+                        android:textColor="@color/on_warning_container"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_rec_continue_shooting"
+                    style="@style/Widget.HanoiLens.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="@string/ai_wait_continue_shooting"
+                    app:icon="@drawable/ic_photo_camera"
+                    app:iconGravity="textStart"
+                    app:iconPadding="8dp"
+                    app:iconSize="18dp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_rec_cancel_text"
+                    style="@style/Widget.HanoiLens.Button.Text"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="@string/ai_wait_cancel_recognition" />
+            </LinearLayout>
+        </LinearLayout>
     </androidx.constraintlayout.widget.ConstraintLayout>
 
     <!-- Permission required / No active visit blocking overlay -->

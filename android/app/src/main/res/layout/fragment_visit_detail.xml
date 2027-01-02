@@ -1,0 +1,161 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/surface"
+    android:orientation="vertical">
+
+    <include
+        android:id="@+id/include_visit_detail_top_bar"
+        layout="@layout/view_top_bar_back" />
+
+    <ProgressBar
+        android:id="@+id/progress_visit_detail"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:indeterminate="true"
+        android:visibility="gone" />
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingBottom="@dimen/space_7">
+
+            <!-- Rounded cover banner (Figma v3 P33 2119:1387) -->
+            <com.google.android.material.imageview.ShapeableImageView
+                android:id="@+id/iv_visit_detail_cover"
+                android:layout_width="match_parent"
+                android:layout_height="180dp"
+                android:layout_marginStart="@dimen/screen_margin"
+                android:layout_marginTop="@dimen/space_2"
+                android:layout_marginEnd="@dimen/screen_margin"
+                android:background="@drawable/bg_cover_placeholder"
+                android:contentDescription="@null"
+                android:scaleType="centerCrop"
+                app:shapeAppearanceOverlay="@style/ShapeAppearance.HanoiLens.Large" />
+
+            <!-- Status & summary row -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/screen_margin"
+                android:paddingTop="@dimen/space_4"
+                android:paddingEnd="@dimen/screen_margin">
+
+                <TextView
+                    android:id="@+id/tv_visit_detail_status"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_status_pill_active"
+                    android:paddingStart="@dimen/space_3"
+                    android:paddingTop="@dimen/space_1"
+                    android:paddingEnd="@dimen/space_3"
+                    android:paddingBottom="@dimen/space_1"
+                    android:textAppearance="?attr/textAppearanceLabelSmall" />
+
+                <TextView
+                    android:id="@+id/tv_visit_detail_meta"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="@dimen/space_3"
+                    android:layout_weight="1"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="@color/on_surface_variant" />
+            </LinearLayout>
+
+            <!-- Horizontal stamps earned during this visit -->
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_visit_detail_stamps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4"
+                android:clipToPadding="false"
+                android:nestedScrollingEnabled="false"
+                android:paddingStart="@dimen/screen_margin"
+                android:paddingEnd="@dimen/space_2" />
+
+            <!-- Photos header -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="@dimen/screen_margin"
+                android:paddingTop="@dimen/space_6"
+                android:paddingEnd="@dimen/screen_margin">
+
+                <TextView
+                    android:id="@+id/tv_visit_detail_photos_heading"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:textAppearance="?attr/textAppearanceTitleLarge"
+                    android:textColor="@color/on_surface" />
+
+                <TextView
+                    android:id="@+id/btn_visit_create_album"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:minHeight="@dimen/touch_min"
+                    android:text="@string/journal_create_album"
+                    android:textAppearance="?attr/textAppearanceLabelLarge"
+                    android:textColor="@color/primary" />
+            </LinearLayout>
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rv_visit_detail_photos"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:nestedScrollingEnabled="false"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp" />
+
+            <TextView
+                android:id="@+id/tv_visit_detail_photos_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_6"
+                android:gravity="center"
+                android:padding="@dimen/screen_margin"
+                android:text="@string/visit_detail_photos_empty"
+                android:textAppearance="?attr/textAppearanceBodyMedium"
+                android:textColor="@color/on_surface_variant"
+                android:visibility="gone" />
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+
+    <!-- Resume CTA when visit is PAUSED or ACTIVE -->
+    <FrameLayout
+        android:id="@+id/bar_visit_detail_resume"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@color/surface_container_low"
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingTop="@dimen/space_4"
+        android:paddingEnd="@dimen/screen_margin"
+        android:paddingBottom="@dimen/space_4"
+        android:visibility="gone">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btn_visit_detail_resume"
+            style="@style/Widget.HanoiLens.Button.Large"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/visit_detail_resume" />
+    </FrameLayout>
+</LinearLayout>

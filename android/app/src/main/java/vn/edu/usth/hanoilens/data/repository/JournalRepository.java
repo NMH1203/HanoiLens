@@ -1,142 +1,169 @@
 package vn.edu.usth.hanoilens.data.repository;
 
 import android.content.Context;
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 import vn.edu.usth.hanoilens.data.api.ApiClient;
-import vn.edu.usth.hanoilens.data.api.DestinationApi;
 import vn.edu.usth.hanoilens.data.api.JournalApi;
-import vn.edu.usth.hanoilens.data.api.VisitLifecycleApi;
+import vn.edu.usth.hanoilens.data.model.AlbumCreatedDto;
+import vn.edu.usth.hanoilens.data.model.AlbumDto;
 import vn.edu.usth.hanoilens.data.model.ApiResponse;
-import vn.edu.usth.hanoilens.data.model.DestinationStampsDto;
-import vn.edu.usth.hanoilens.data.model.JournalAlbumDto;
-import vn.edu.usth.hanoilens.data.model.JournalPhotoDto;
-import vn.edu.usth.hanoilens.data.model.LandmarkDto;
+import vn.edu.usth.hanoilens.data.model.RecapDto;
 import vn.edu.usth.hanoilens.data.model.VisitDetailDto;
 import vn.edu.usth.hanoilens.data.model.VisitDto;
+import vn.edu.usth.hanoilens.data.model.VisitPhotoDto;
 
-/** Network access for the Journal tab, trip detail, stamp collection and the "trip ended" page. Main-thread callbacks. */
+/** Network access for Travel Journal (P32), Visit detail (P33), and Albums/Recaps (P36-P38). */
 public class JournalRepository {
 
-    public static final String NOT_FOUND = "NOT_FOUND";
-    public static final String NETWORK = "NETWORK";
-
     public interface Result<T> {
-        void onSuccess(T value);
-
-        /** @param code API error code (e.g. NOT_FOUND), NETWORK or UNKNOWN. */
+        void onSuccess(@Nullable T value);
         void onError(String code);
     }
 
-    /** One page of a cursor-paginated list. */
-    public static class Page<T> {
-        public final List<T> items;
-        @Nullable public final String nextCursor;
-        public final boolean hasMore;
+    private final JournalApi api;
 
-        Page(List<T> items, @Nullable String nextCursor, boolean hasMore) {
-            this.items = items;
-            this.nextCursor = nextCursor;
-            this.hasMore = hasMore;
-        }
+    public JournalRepository(@NonNull Context context) {
+        this.api = ApiClient.getClient(context).create(JournalApi.class);
     }
 
-    private final JournalApi journalApi;
-    private final VisitLifecycleApi visitApi;
-    private final DestinationApi destinationApi;
-
-    public JournalRepository(Context context) {
-        this.journalApi = ApiClient.getClient(context).create(JournalApi.class);
-        this.visitApi = ApiClient.getClient(context).create(VisitLifecycleApi.class);
-        this.destinationApi = ApiClient.getClient(context).create(DestinationApi.class);
-    }
-
-    public void getVisits(@Nullable String cursor, int limit, Result<Page<VisitDto>> result) {
-        journalApi.getVisits(cursor, limit).enqueue(pageCallback(result));
+    public void listVisits(Result<List<VisitDto>> result) {
+        api.listVisits(30).enqueue(listCallback(result));
     }
 
     public void getVisit(String visitId, Result<VisitDetailDto> result) {
-        visitApi.getVisit(visitId).enqueue(valueCallback(result));
+        api.getVisit(visitId).enqueue(singleCallback(result));
     }
 
-    public void getPhotos(String visitId, Result<Page<JournalPhotoDto>> result) {
-        journalApi.getVisitPhotos(visitId, null, 50).enqueue(pageCallback(result));
+    public void getVisitPhotos(String visitId, Result<List<VisitPhotoDto>> result) {
+        api.getVisitPhotos(visitId, 50).enqueue(listCallback(result));
     }
 
-    public void getAlbums(Result<Page<JournalAlbumDto>> result) {
-        journalApi.getAlbums(null, 20).enqueue(pageCallback(result));
+    public void listAlbums(Result<List<AlbumDto>> result) {
+        api.listAlbums(30).enqueue(listCallback(result));
     }
 
-    public void getStamps(Result<List<DestinationStampsDto>> result) {
-        journalApi.getStamps().enqueue(valueCallback(result));
+    public void getAlbum(String albumId, Result<AlbumDto> result) {
+        api.getAlbum(albumId).enqueue(singleCallback(result));
     }
 
-    public void getLandmarks(String destinationId, Result<List<LandmarkDto>> result) {
-        destinationApi.getLandmarks(destinationId, null, 100).enqueue(valueCallback(result));
+    public void createAlbum(String title, List<String> visitIds, List<String> photoIds,
+                            String layout, String locationPrecision, Result<AlbumCreatedDto> result) {
+        JsonObject body = new JsonObject();
+        body.addProperty("title", title);
+        JsonArray vArr = new JsonArray();
+        for (String id : visitIds) vArr.add(id);
+        body.add("visitIds", vArr);
+        JsonArray pArr = new JsonArray();
+        for (String id : photoIds) pArr.add(id);
+        body.add("photoIds", pArr);
+        body.addProperty("layout", layout);
+        body.addProperty("locationPrecision", locationPrecision);
+        api.createAlbum(body, newKey()).enqueue(singleCallback(result));
     }
 
-    // ---- plumbing ---------------------------------------------------------------------------------
+    public void updateAlbumTitle(String albumId, String newTitle, Result<AlbumDto> result) {
+        JsonObject body = new JsonObject();
+        body.addProperty("title", newTitle);
+        api.updateAlbum(albumId, body).enqueue(singleCallback(result));
+    }
 
-    private <T> Callback<ApiResponse<List<T>>> pageCallback(final Result<Page<T>> result) {
-        return new Callback<ApiResponse<List<T>>>() {
+    public void deleteAlbum(String albumId, Result<Void> result) {
+        api.deleteAlbum(albumId).enqueue(new Callback<Void>() {
             @Override
-            public void onResponse(Call<ApiResponse<List<T>>> call, Response<ApiResponse<List<T>>> response) {
-                ApiResponse<List<T>> body = response.body();
-                if (!response.isSuccessful() || body == null) {
+            public void onResponse(@NonNull Call<Void> call, @NonNull Response<Void> response) {
+                if (response.isSuccessful()) {
+                    result.onSuccess(null);
+                } else {
                     result.onError(errorCode(response));
-                    return;
                 }
-                List<T> items = body.getData() == null ? new ArrayList<T>() : body.getData();
-                boolean hasMore = body.getPagination() != null && body.getPagination().hasMore();
-                String next = body.getPagination() == null ? null : body.getPagination().getNextCursor();
-                result.onSuccess(new Page<>(items, next, hasMore));
             }
 
             @Override
-            public void onFailure(Call<ApiResponse<List<T>>> call, Throwable t) {
-                result.onError(NETWORK);
+            public void onFailure(@NonNull Call<Void> call, @NonNull Throwable t) {
+                result.onError("NETWORK");
             }
-        };
+        });
     }
 
-    private <T> Callback<ApiResponse<T>> valueCallback(final Result<T> result) {
+    public void exportAlbum(String albumId, String format, Result<JsonObject> result) {
+        JsonObject body = new JsonObject();
+        body.addProperty("format", format);
+        api.exportAlbum(albumId, body, newKey()).enqueue(singleCallback(result));
+    }
+
+    public void listRecaps(Result<List<RecapDto>> result) {
+        api.listRecaps(20).enqueue(listCallback(result));
+    }
+
+    public void getRecap(String recapId, Result<RecapDto> result) {
+        api.getRecap(recapId).enqueue(singleCallback(result));
+    }
+
+    private static String newKey() {
+        return "android-" + UUID.randomUUID();
+    }
+
+    private <T> Callback<ApiResponse<T>> singleCallback(final Result<T> result) {
         return new Callback<ApiResponse<T>>() {
             @Override
-            public void onResponse(Call<ApiResponse<T>> call, Response<ApiResponse<T>> response) {
-                ApiResponse<T> body = response.body();
-                if (!response.isSuccessful() || body == null || body.getData() == null) {
+            public void onResponse(@NonNull Call<ApiResponse<T>> call, @NonNull Response<ApiResponse<T>> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    result.onSuccess(response.body().getData());
+                } else {
                     result.onError(errorCode(response));
-                    return;
                 }
-                result.onSuccess(body.getData());
             }
 
             @Override
-            public void onFailure(Call<ApiResponse<T>> call, Throwable t) {
-                result.onError(NETWORK);
+            public void onFailure(@NonNull Call<ApiResponse<T>> call, @NonNull Throwable t) {
+                result.onError("NETWORK");
             }
         };
     }
 
-    /** Reads {"error":{"code":...}}; never logs the body. */
+    private <T> Callback<ApiResponse<List<T>>> listCallback(final Result<List<T>> result) {
+        return new Callback<ApiResponse<List<T>>>() {
+            @Override
+            public void onResponse(@NonNull Call<ApiResponse<List<T>>> call,
+                                   @NonNull Response<ApiResponse<List<T>>> response) {
+                if (response.isSuccessful() && response.body() != null) {
+                    List<T> data = response.body().getData();
+                    result.onSuccess(data == null ? new ArrayList<>() : data);
+                } else {
+                    result.onError(errorCode(response));
+                }
+            }
+
+            @Override
+            public void onFailure(@NonNull Call<ApiResponse<List<T>>> call, @NonNull Throwable t) {
+                result.onError("NETWORK");
+            }
+        };
+    }
+
     private static String errorCode(Response<?> response) {
+        if (response.code() == 404) return "NOT_FOUND";
         try {
             if (response.errorBody() != null) {
-                JsonObject error = JsonParser.parseString(response.errorBody().string())
+                JsonObject err = JsonParser.parseString(response.errorBody().string())
                         .getAsJsonObject().getAsJsonObject("error");
-                if (error != null && error.has("code")) {
-                    return error.get("code").getAsString();
+                if (err != null && err.has("code")) {
+                    return err.get("code").getAsString();
                 }
             }
         } catch (Exception ignored) {
             // fall through
         }
-        return response.code() == 404 ? NOT_FOUND : "UNKNOWN";
+        return "UNKNOWN";
     }
 }

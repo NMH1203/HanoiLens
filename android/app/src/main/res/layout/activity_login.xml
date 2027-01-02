@@ -182,14 +182,6 @@
                 android:layout_marginTop="@dimen/space_3"
                 android:text="@string/auth_login_to_register"
                 android:textColor="@color/primary" />
-
-            <!-- Inline Privacy Banner (Figma v3 2111:36) -->
-            <include
-                android:id="@+id/include_login_privacy"
-                layout="@layout/view_inline_privacy_banner"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="@dimen/space_3" />
         </LinearLayout>
     </ScrollView>
 </LinearLayout>

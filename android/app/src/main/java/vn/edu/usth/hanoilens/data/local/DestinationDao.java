@@ -16,6 +16,11 @@ public interface DestinationDao {
     @Query("SELECT * FROM destinations WHERE id = :id LIMIT 1")
     LiveData<DestinationEntity> getDestinationById(String id);
 
+    /** Offline fallback for search and the heritage list. {@code area} may be null. */
+    @Query("SELECT * FROM destinations WHERE (:area IS NULL OR area = :area) "
+            + "ORDER BY isFeatured DESC, name ASC")
+    List<DestinationEntity> getCachedByArea(String area);
+
     /** Offline fallback for search and the heritage list. {@code pattern} is a LIKE pattern or null; {@code area} may be null. */
     @Query("SELECT * FROM destinations WHERE (:area IS NULL OR area = :area) "
             + "AND (:pattern IS NULL OR name LIKE :pattern ESCAPE '\\' OR summary LIKE :pattern ESCAPE '\\') "

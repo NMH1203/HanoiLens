@@ -21,10 +21,8 @@ class HanoiHeritageSeedTest extends IntegrationTestBase {
 
     private static final String SEED_PREFIX = "0193b6a0-";
 
-    private static final List<String> SEEDED_SLUGS = List.of("van-mieu-quoc-tu-giam", "hoang-thanh-thang-long",
-            "ho-hoan-kiem-den-ngoc-son", "chua-mot-cot", "chua-tran-quoc", "den-quan-thanh", "nha-tu-hoa-lo",
-            "o-quan-chuong", "thanh-co-loa", "nha-hat-lon-ha-noi", "nha-tho-lon-ha-noi",
-            "lang-chu-tich-ho-chi-minh-quang-truong-ba-dinh", "khu-di-tich-phu-chu-tich", "den-bach-ma", "chua-lang");
+    private static final List<String> SEEDED_SLUGS = List.of(
+            "van-mieu-quoc-tu-giam", "hoang-thanh-thang-long", "ho-hoan-kiem-den-ngoc-son");
 
     @Autowired
     JdbcTemplate jdbc;
@@ -55,12 +53,12 @@ class HanoiHeritageSeedTest extends IntegrationTestBase {
     }
 
     @Test
-    void atLeastTenSeededDestinationsHaveABoundary() {
+    void allThreeFlagshipDestinationsHaveABoundary() {
         Integer withBoundary = jdbc.queryForObject("""
                 SELECT count(*) FROM destinations
                 WHERE CAST(id AS text) LIKE ? AND status = 'PUBLISHED' AND boundary_geom IS NOT NULL
                 """, Integer.class, SEED_PREFIX + "%");
-        assertThat(withBoundary).isGreaterThanOrEqualTo(10);
+        assertThat(withBoundary).isEqualTo(3);
     }
 
     @Test
@@ -91,11 +89,11 @@ class HanoiHeritageSeedTest extends IntegrationTestBase {
         mvc.perform(get("/v1/landmarks/" + khueVanCac))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.name").value("Khuê Văn Các"))
-                .andExpect(jsonPath("$.data.position.latitude").value(21.02855))
-                .andExpect(jsonPath("$.data.position.longitude").value(105.83557));
+                .andExpect(jsonPath("$.data.position.latitude").value(21.028583))
+                .andExpect(jsonPath("$.data.position.longitude").value(105.835889));
         mvc.perform(get("/v1/destinations/0193b6a0-0000-7000-8000-000000000001/landmarks"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data[?(@.id=='" + khueVanCac + "')].position.latitude").value(21.02855));
+                .andExpect(jsonPath("$.data[?(@.id=='" + khueVanCac + "')].position.latitude").value(21.028583));
     }
 
     @Test

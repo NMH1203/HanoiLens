@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- P24 Thông tin công trình / kiến trúc (Figma v3 2335:2098) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -30,11 +31,11 @@
             android:orientation="vertical"
             android:paddingBottom="@dimen/space_7">
 
-            <!-- Hero Photo (Template T2) -->
+            <!-- Full-bleed Hero Photo (200dp, matching Figma v3 2335:2098) -->
             <ImageView
                 android:id="@+id/iv_landmark_hero"
                 android:layout_width="match_parent"
-                android:layout_height="220dp"
+                android:layout_height="200dp"
                 android:background="@color/surface_container_high"
                 android:contentDescription="@string/ai_landmark_info_title"
                 android:scaleType="centerCrop" />
@@ -44,34 +45,80 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingHorizontal="@dimen/screen_margin"
-                android:paddingTop="@dimen/space_5">
+                android:paddingTop="@dimen/space_4">
 
-                <!-- Confidence label badge (human-readable text per UI_DESIGN §5) -->
+                <!-- Meta row: category badge + unlocked status pill + heritage breadcrumb -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tv_landmark_category"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_category_badge"
+                        android:backgroundTint="@color/category_temple"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="3dp"
+                        android:text="@string/ai_landmark_default_category"
+                        android:textAppearance="?attr/textAppearanceLabelSmall"
+                        android:textColor="@android:color/white" />
+
+                    <TextView
+                        android:id="@+id/tv_landmark_unlocked_pill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_status_pill_active"
+                        android:paddingHorizontal="10dp"
+                        android:paddingVertical="3dp"
+                        android:text="@string/visit_flow_landmark_unlocked"
+                        android:textAppearance="?attr/textAppearanceLabelSmall"
+                        android:textColor="@color/on_secondary_container" />
+
+                    <TextView
+                        android:id="@+id/tv_landmark_heritage_crumb"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textAppearance="?attr/textAppearanceBodySmall"
+                        android:textColor="@color/on_surface_variant"
+                        android:visibility="gone" />
+                </LinearLayout>
+
+                <!-- Optional confidence badge -->
                 <TextView
                     android:id="@+id/tv_landmark_confidence"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginBottom="@dimen/space_3"
-                    android:background="@color/secondary_container"
-                    android:paddingHorizontal="@dimen/space_4"
-                    android:paddingVertical="@dimen/space_1"
-                    android:textAppearance="?attr/textAppearanceLabelMedium"
+                    android:layout_marginTop="@dimen/space_2"
+                    android:background="@drawable/bg_status_pill_active"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="3dp"
+                    android:textAppearance="?attr/textAppearanceLabelSmall"
                     android:textColor="@color/on_secondary_container"
                     android:visibility="gone" />
 
+                <!-- Landmark Title (Noto Serif Display) -->
                 <TextView
                     android:id="@+id/tv_landmark_name"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textAppearance="?attr/textAppearanceHeadlineMedium"
+                    android:layout_marginTop="@dimen/space_3"
+                    android:textAppearance="?attr/textAppearanceDisplayMedium"
                     android:textColor="@color/on_surface" />
 
-                <!-- Landmark Stamp Card (F9 / P24) -->
+                <!-- Compact Stamp Banner Card (Figma v3 2335:2098) -->
                 <com.google.android.material.card.MaterialCardView
                     android:id="@+id/card_landmark_stamp"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_5"
+                    android:layout_marginTop="@dimen/space_4"
                     app:cardBackgroundColor="@color/tertiary_container"
                     app:cardCornerRadius="@dimen/radius_lg"
                     app:cardElevation="0dp"
@@ -82,34 +129,64 @@
                         android:layout_height="wrap_content"
                         android:gravity="center_vertical"
                         android:orientation="horizontal"
-                        android:padding="@dimen/space_4">
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="12dp">
 
-                        <ImageView
-                            android:layout_width="36dp"
-                            android:layout_height="36dp"
-                            android:contentDescription="@string/unlocked_stamp_description"
-                            android:src="@drawable/ic_check"
-                            app:tint="@color/on_tertiary_container" />
+                        <FrameLayout
+                            android:layout_width="64dp"
+                            android:layout_height="64dp"
+                            android:background="@drawable/bg_unlocked_stamp_frame"
+                            android:padding="4dp">
+
+                            <ImageView
+                                android:id="@+id/iv_landmark_stamp"
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent"
+                                android:contentDescription="@string/unlocked_stamp_description"
+                                android:scaleType="centerInside" />
+                        </FrameLayout>
 
                         <LinearLayout
                             android:layout_width="0dp"
                             android:layout_height="wrap_content"
-                            android:layout_marginStart="@dimen/space_4"
+                            android:layout_marginStart="14dp"
                             android:layout_weight="1"
                             android:orientation="vertical">
 
-                            <TextView
-                                android:id="@+id/tv_stamp_status"
+                            <LinearLayout
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:text="@string/ai_landmark_stamp_collected"
-                                android:textAppearance="?attr/textAppearanceTitleMedium"
-                                android:textColor="@color/on_tertiary_container" />
+                                android:gravity="center_vertical"
+                                android:orientation="horizontal">
+
+                                <TextView
+                                    android:id="@+id/tv_stamp_status"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="@string/ai_landmark_stamp_collected"
+                                    android:textAppearance="?attr/textAppearanceTitleSmall"
+                                    android:textColor="@color/on_tertiary_container" />
+
+                                <TextView
+                                    android:id="@+id/tv_stamp_new_badge"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:layout_marginStart="6dp"
+                                    android:background="@drawable/bg_category_badge"
+                                    android:backgroundTint="@color/primary"
+                                    android:paddingHorizontal="7dp"
+                                    android:paddingVertical="2dp"
+                                    android:text="@string/heritage_info_stamp_new"
+                                    android:textAppearance="?attr/textAppearanceLabelSmall"
+                                    android:textColor="@color/on_primary"
+                                    android:visibility="gone" />
+                            </LinearLayout>
 
                             <TextView
+                                android:id="@+id/tv_stamp_subtitle"
                                 android:layout_width="match_parent"
                                 android:layout_height="wrap_content"
-                                android:layout_marginTop="@dimen/space_1"
+                                android:layout_marginTop="3dp"
                                 android:text="@string/ai_landmark_stamp_subtitle"
                                 android:textAppearance="?attr/textAppearanceBodySmall"
                                 android:textColor="@color/on_tertiary_container" />
@@ -117,12 +194,154 @@
                     </LinearLayout>
                 </com.google.android.material.card.MaterialCardView>
 
-                <!-- Summary -->
+                <!-- 3-Column Quick Facts Strip (Niên đại · Kết cấu · Vị trí) -->
+                <LinearLayout
+                    android:id="@+id/row_landmark_facts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_4"
+                    android:baselineAligned="false"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="@color/surface_container"
+                        app:cardCornerRadius="@dimen/radius_md"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/outline_variant"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="10dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/ai_landmark_fact_era"
+                                android:textAppearance="?attr/textAppearanceLabelSmall"
+                                android:textColor="@color/on_surface_variant" />
+
+                            <TextView
+                                android:id="@+id/tv_fact_era_value"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_surface" />
+
+                            <TextView
+                                android:id="@+id/tv_fact_era_sub"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_marginEnd="8dp"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="@color/surface_container"
+                        app:cardCornerRadius="@dimen/radius_md"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/outline_variant"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="10dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/ai_landmark_fact_structure"
+                                android:textAppearance="?attr/textAppearanceLabelSmall"
+                                android:textColor="@color/on_surface_variant" />
+
+                            <TextView
+                                android:id="@+id/tv_fact_structure_value"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_surface" />
+
+                            <TextView
+                                android:id="@+id/tv_fact_structure_sub"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+
+                    <com.google.android.material.card.MaterialCardView
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        app:cardBackgroundColor="@color/surface_container"
+                        app:cardCornerRadius="@dimen/radius_md"
+                        app:cardElevation="0dp"
+                        app:strokeColor="@color/outline_variant"
+                        app:strokeWidth="1dp">
+
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:padding="10dp">
+
+                            <TextView
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="@string/ai_landmark_fact_location"
+                                android:textAppearance="?attr/textAppearanceLabelSmall"
+                                android:textColor="@color/on_surface_variant" />
+
+                            <TextView
+                                android:id="@+id/tv_fact_location_value"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:textAppearance="?attr/textAppearanceTitleSmall"
+                                android:textColor="@color/on_surface" />
+
+                            <TextView
+                                android:id="@+id/tv_fact_location_sub"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:layout_marginTop="2dp"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:textAppearance="?attr/textAppearanceBodySmall"
+                                android:textColor="@color/on_surface_variant" />
+                        </LinearLayout>
+                    </com.google.android.material.card.MaterialCardView>
+                </LinearLayout>
+
+                <!-- Section 1: Giới thiệu -->
                 <TextView
                     android:id="@+id/tv_landmark_summary_heading"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="@dimen/space_6"
+                    android:layout_marginTop="@dimen/space_5"
                     android:text="@string/ai_landmark_section_summary"
                     android:textAppearance="?attr/textAppearanceTitleMedium"
                     android:textColor="@color/on_surface" />
@@ -132,10 +351,43 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_2"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    android:textColor="@color/on_surface" />
+                    android:lineSpacingMultiplier="1.25"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="@color/on_surface_variant" />
 
-                <!-- History & Architecture -->
+                <!-- Section 2: Điểm nhấn kiến trúc (highlight card) -->
+                <TextView
+                    android:id="@+id/tv_landmark_highlights_heading"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_5"
+                    android:text="@string/ai_landmark_section_highlights"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="@color/on_surface"
+                    android:visibility="gone" />
+
+                <com.google.android.material.card.MaterialCardView
+                    android:id="@+id/card_landmark_highlights"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_2"
+                    android:visibility="gone"
+                    app:cardBackgroundColor="@color/surface_container_low"
+                    app:cardCornerRadius="@dimen/radius_md"
+                    app:cardElevation="0dp"
+                    app:strokeColor="@color/outline_variant"
+                    app:strokeWidth="1dp">
+
+                    <LinearLayout
+                        android:id="@+id/container_landmark_highlights"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="12dp" />
+                </com.google.android.material.card.MaterialCardView>
+
+                <!-- Fallback API description when no curated profile exists -->
                 <TextView
                     android:id="@+id/tv_landmark_history_heading"
                     android:layout_width="match_parent"
@@ -143,15 +395,47 @@
                     android:layout_marginTop="@dimen/space_5"
                     android:text="@string/ai_landmark_section_history"
                     android:textAppearance="?attr/textAppearanceTitleMedium"
-                    android:textColor="@color/on_surface" />
+                    android:textColor="@color/on_surface"
+                    android:visibility="gone" />
 
                 <TextView
                     android:id="@+id/tv_landmark_description"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/space_2"
-                    android:textAppearance="?attr/textAppearanceBodyLarge"
-                    android:textColor="@color/on_surface_variant" />
+                    android:lineSpacingMultiplier="1.25"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="@color/on_surface_variant"
+                    android:visibility="gone" />
+
+                <!-- Section 3: Quote callout -->
+                <LinearLayout
+                    android:id="@+id/layout_landmark_quote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_5"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal"
+                    android:paddingVertical="4dp"
+                    android:visibility="gone">
+
+                    <View
+                        android:layout_width="3dp"
+                        android:layout_height="match_parent"
+                        android:minHeight="28dp"
+                        android:background="@color/primary" />
+
+                    <TextView
+                        android:id="@+id/tv_landmark_quote"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="12dp"
+                        android:layout_weight="1"
+                        android:fontFamily="serif"
+                        android:textAppearance="?attr/textAppearanceBodyLarge"
+                        android:textColor="@color/on_surface_variant"
+                        android:textStyle="italic" />
+                </LinearLayout>
 
                 <!-- Error / Not Found Card -->
                 <com.google.android.material.card.MaterialCardView
@@ -177,20 +461,28 @@
         </LinearLayout>
     </ScrollView>
 
-    <!-- Fixed Bottom Action Bar (Template T2): "Hỏi AI về công trình này" -->
+    <!-- Fixed Bottom Action Bar (Figma v3 2335:2098) -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="@color/outline_variant" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@color/surface_container_low"
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/screen_margin"
-        android:paddingVertical="@dimen/space_4">
+        android:paddingVertical="@dimen/space_3">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btn_landmark_ask_ai"
             style="@style/Widget.HanoiLens.Button.Large"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/ai_landmark_ask_ai" />
+            android:text="@string/ai_landmark_ask_ai"
+            app:icon="@drawable/ic_ai_sparkle"
+            app:iconGravity="textStart"
+            app:iconPadding="8dp" />
     </LinearLayout>
 </LinearLayout>

@@ -10,12 +10,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Repository;
 import vn.edu.usth.hanoilens.modules.event.entity.CulturalEvent;
 import vn.edu.usth.hanoilens.shared.Cursors;
+import vn.edu.usth.hanoilens.shared.TextSearch;
 
 /** Public event feed. Only APPROVED events are ever visible (imports stay PENDING_REVIEW until an admin acts). */
 @Repository
@@ -64,11 +64,15 @@ public class CulturalEventQueryRepository {
             }
         }
         if (f.search() != null && !f.search().isBlank()) {
-            String like = "%" + f.search().trim().toLowerCase(Locale.ROOT)
-                    .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
+            String like = TextSearch.likePattern(f.search());
             where.add(cb.or(
-                    cb.like(cb.lower(e.<String>get("title")), like, '\\'),
-                    cb.like(cb.lower(e.<String>get("venueName")), like, '\\')));
+                    cb.like(TextSearch.folded(cb, e.<String>get("title")), like, '\\'),
+                    cb.like(TextSearch.folded(cb, e.<String>get("titleVi")), like, '\\'),
+                    cb.like(TextSearch.folded(cb, e.<String>get("titleEn")), like, '\\'),
+                    cb.like(TextSearch.folded(cb, e.<String>get("venueName")), like, '\\'),
+                    cb.like(TextSearch.folded(cb, e.<String>get("description")), like, '\\'),
+                    cb.like(TextSearch.folded(cb, e.<String>get("descriptionVi")), like, '\\'),
+                    cb.like(TextSearch.folded(cb, e.<String>get("descriptionEn")), like, '\\')));
         }
         if (f.after() != null) {
             where.add(cb.or(

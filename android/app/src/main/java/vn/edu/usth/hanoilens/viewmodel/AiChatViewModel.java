@@ -136,6 +136,11 @@ public class AiChatViewModel extends BaseViewModel {
         return focusedLandmarkId;
     }
 
+    @Nullable
+    public String getFocusedLandmarkName() {
+        return focusedLandmarkName;
+    }
+
     public LiveData<List<ChatMessage>> getMessages() {
         return messages;
     }

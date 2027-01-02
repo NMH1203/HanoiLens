@@ -74,22 +74,22 @@ public class PhotoUploadValidationListener {
             Optional<byte[]> storedBytes = storageAdapter.getObjectBytes(
                     event.objectKey(), mediaProperties.getMaxFileBytes());
             if (storedBytes.isEmpty()) {
-                failPhoto(photo, event.objectKey(), CODE_OBJECT_NOT_FOUND, false);
+                failPhoto(photo, event.objectKey(), CODE_OBJECT_NOT_FOUND, "Stored object missing", false);
                 return;
             }
             validated = imageValidationService.validateAndDecode(storedBytes.get(), event.contentType());
         } catch (ImageValidationException ex) {
-            failPhoto(photo, event.objectKey(), ex.getErrorCode(), true);
+            failPhoto(photo, event.objectKey(), ex.getErrorCode(), ex.getMessage(), true);
             return;
         } catch (SdkException | UncheckedIOException ex) {
             log.warn("Storage read failed during photo validation: photoId={} exception={}",
                     photo.getId(), ex.getClass().getSimpleName());
-            failPhoto(photo, event.objectKey(), CODE_STORAGE_READ_FAILED, false);
+            failPhoto(photo, event.objectKey(), CODE_STORAGE_READ_FAILED, ex.getClass().getSimpleName(), false);
             return;
         } catch (RuntimeException ex) {
             log.error("Unexpected failure during photo validation: photoId={} exception={}",
                     photo.getId(), ex.getClass().getSimpleName());
-            failPhoto(photo, event.objectKey(), CODE_PROCESSING_FAILED, true);
+            failPhoto(photo, event.objectKey(), CODE_PROCESSING_FAILED, ex.getClass().getSimpleName(), true);
             return;
         }
 
@@ -109,10 +109,11 @@ public class PhotoUploadValidationListener {
         ));
     }
 
-    private void failPhoto(Photo photo, String objectKey, String errorCode, boolean deleteStoredObject) {
+    private void failPhoto(Photo photo, String objectKey, String errorCode, String reason, boolean deleteStoredObject) {
         photo.markFailed(errorCode);
         photos.save(photo);
-        log.warn("Photo rejected during upload validation: photoId={} errorCode={}", photo.getId(), errorCode);
+        log.warn("Photo rejected during upload validation: photoId={} errorCode={} reason={}",
+                photo.getId(), errorCode, reason);
 
         if (deleteStoredObject) {
             try {

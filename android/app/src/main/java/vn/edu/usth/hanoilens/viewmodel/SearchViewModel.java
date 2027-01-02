@@ -7,15 +7,20 @@ import androidx.lifecycle.MutableLiveData;
 import java.util.Collections;
 import java.util.List;
 import vn.edu.usth.hanoilens.data.local.DestinationEntity;
+import vn.edu.usth.hanoilens.data.model.EventDto;
 import vn.edu.usth.hanoilens.data.repository.DestinationRepository;
+import vn.edu.usth.hanoilens.data.repository.EventRepository;
 
-/** P07: heritage search. Only the newest query may publish results, so a slow old response never overwrites it. */
+/** P07: heritage + event search. Only the newest query may publish results, so a slow old response never overwrites it. */
 public class SearchViewModel extends BaseViewModel {
 
     private static final int PAGE_SIZE = 30;
+    private static final int EVENT_LIMIT = 10;
 
     private final DestinationRepository repository;
+    private final EventRepository eventRepository;
     private final MutableLiveData<List<DestinationEntity>> results = new MutableLiveData<>(Collections.emptyList());
+    private final MutableLiveData<List<EventDto>> eventResults = new MutableLiveData<>(Collections.emptyList());
     private final MutableLiveData<Boolean> fromCache = new MutableLiveData<>(false);
     private final MutableLiveData<String> submittedQuery = new MutableLiveData<>("");
     private int generation = 0;
@@ -24,10 +29,15 @@ public class SearchViewModel extends BaseViewModel {
     public SearchViewModel(@NonNull Application application) {
         super(application);
         this.repository = new DestinationRepository(application);
+        this.eventRepository = new EventRepository(application);
     }
 
     public LiveData<List<DestinationEntity>> getResults() {
         return results;
+    }
+
+    public LiveData<List<EventDto>> getEventResults() {
+        return eventResults;
     }
 
     public LiveData<Boolean> getFromCache() {
@@ -48,32 +58,82 @@ public class SearchViewModel extends BaseViewModel {
             isLoading.setValue(false);
             fromCache.setValue(false);
             results.setValue(Collections.emptyList());
+            eventResults.setValue(Collections.emptyList());
             submittedQuery.setValue("");
             return;
         }
         isLoading.setValue(true);
+        final SearchBatch batch = new SearchBatch(query);
+
         repository.loadPage(null, query, null, PAGE_SIZE, new DestinationRepository.PageCallback() {
             @Override
             public void onSuccess(List<DestinationEntity> items, String nextCursor, boolean hasMore, boolean cached) {
                 if (thisGeneration != generation) return;
-                isLoading.setValue(false);
+                batch.destDone = true;
+                batch.destFailed = false;
                 fromCache.setValue(cached);
                 results.setValue(items);
-                submittedQuery.setValue(query);
+                finishIfReady(batch);
             }
 
             @Override
             public void onError() {
                 if (thisGeneration != generation) return;
-                isLoading.setValue(false);
+                batch.destDone = true;
+                batch.destFailed = true;
                 results.setValue(Collections.emptyList());
-                submittedQuery.setValue(query);
-                errorMessage.setValue("error");
+                finishIfReady(batch);
+            }
+        });
+
+        eventRepository.searchEvents(query, EVENT_LIMIT, new EventRepository.Result<EventRepository.Page>() {
+            @Override
+            public void onSuccess(EventRepository.Page value) {
+                if (thisGeneration != generation) return;
+                batch.eventsDone = true;
+                batch.eventsFailed = false;
+                eventResults.setValue(value.items);
+                finishIfReady(batch);
+            }
+
+            @Override
+            public void onError(String code) {
+                if (thisGeneration != generation) return;
+                batch.eventsDone = true;
+                batch.eventsFailed = true;
+                eventResults.setValue(Collections.emptyList());
+                finishIfReady(batch);
             }
         });
     }
 
+    private void finishIfReady(SearchBatch batch) {
+        if (!batch.destDone || !batch.eventsDone) {
+            return;
+        }
+        isLoading.setValue(false);
+        submittedQuery.setValue(batch.query);
+        List<DestinationEntity> dests = results.getValue();
+        List<EventDto> evs = eventResults.getValue();
+        boolean hasAny = (dests != null && !dests.isEmpty()) || (evs != null && !evs.isEmpty());
+        if (batch.destFailed && batch.eventsFailed && !hasAny) {
+            errorMessage.setValue("error");
+        }
+    }
+
     public void retry() {
         search(lastQuery);
+    }
+
+    private static final class SearchBatch {
+        final String query;
+        boolean destDone;
+        boolean destFailed;
+        boolean eventsDone;
+        boolean eventsFailed;
+
+        SearchBatch(String query) {
+            this.query = query;
+        }
     }
 }

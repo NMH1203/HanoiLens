@@ -1,22 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Figma v3 P20 Di sản tại chỗ — Địa điểm (2113:218) -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:padding="@dimen/screen_margin">
+    android:background="@color/surface"
+    android:orientation="vertical">
+
+    <include
+        android:id="@+id/include_landmarks_top_bar"
+        layout="@layout/view_top_bar_back" />
 
     <TextView
-        android:id="@+id/tv_landmarks_progress"
+        android:id="@+id/tv_landmarks_hint"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textAppearance="?attr/textAppearanceHeadlineSmall" />
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingTop="@dimen/space_3"
+        android:paddingEnd="@dimen/screen_margin"
+        android:paddingBottom="@dimen/space_2"
+        android:text="@string/visit_flow_landmarks_hint"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
+        android:textColor="@color/on_surface_variant" />
 
     <TextView
         android:id="@+id/tv_landmarks_empty"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_5"
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingTop="@dimen/space_6"
+        android:paddingEnd="@dimen/screen_margin"
         android:text="@string/visit_flow_landmarks_empty"
+        android:textAppearance="?attr/textAppearanceBodyMedium"
         android:textColor="@color/on_surface_variant"
         android:visibility="gone" />
 
@@ -24,6 +38,10 @@
         android:id="@+id/rv_landmarks"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="@dimen/space_4"
-        android:layout_weight="1" />
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:paddingStart="@dimen/space_3"
+        android:paddingTop="@dimen/space_3"
+        android:paddingEnd="@dimen/space_3"
+        android:paddingBottom="108dp" />
 </LinearLayout>

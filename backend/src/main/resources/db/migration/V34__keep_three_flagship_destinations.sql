@@ -1,0 +1,243 @@
+-- Keep only the 3 flagship heritage destinations:
+--   0193b6a0-0000-7000-8000-000000000001  Văn Miếu - Quốc Tử Giám
+--   0193b6a0-0000-7000-8000-000000000002  Hoàng thành Thăng Long
+--   0193b6a0-0000-7000-8000-000000000003  Hồ Hoàn Kiếm
+-- Remove all other seeded destinations and their dependent records cleanly in FK order.
+
+DELETE FROM album_exports
+WHERE recap_id IN (
+    SELECT r.id FROM recaps r
+    JOIN visits v ON v.id = r.visit_id
+    WHERE v.destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM recap_photos
+WHERE recap_id IN (
+    SELECT r.id FROM recaps r
+    JOIN visits v ON v.id = r.visit_id
+    WHERE v.destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+)
+OR photo_id IN (
+    SELECT id FROM photos
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM recaps
+WHERE visit_id IN (
+    SELECT id FROM visits
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM album_photos
+WHERE visit_id IN (
+    SELECT id FROM visits
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+)
+OR photo_id IN (
+    SELECT id FROM photos
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM album_visits
+WHERE visit_id IN (
+    SELECT id FROM visits
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM photo_exports
+WHERE photo_id IN (
+    SELECT id FROM photos
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM photo_variants
+WHERE photo_id IN (
+    SELECT id FROM photos
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM recognition_results
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+)
+OR photo_id IN (
+    SELECT id FROM photos
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM upload_sessions
+WHERE visit_id IN (
+    SELECT id FROM visits
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM photos
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+DELETE FROM user_stamps
+WHERE stamp_id IN (
+    SELECT id FROM stamps
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+)
+OR visit_id IN (
+    SELECT id FROM visits
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM visit_landmarks
+WHERE visit_id IN (
+    SELECT id FROM visits
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+)
+OR landmark_id IN (
+    SELECT id FROM landmarks
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM qa_messages
+WHERE conversation_id IN (
+    SELECT id FROM qa_conversations
+    WHERE destination_id NOT IN (
+        '0193b6a0-0000-7000-8000-000000000001',
+        '0193b6a0-0000-7000-8000-000000000002',
+        '0193b6a0-0000-7000-8000-000000000003'
+    )
+);
+
+DELETE FROM qa_conversations
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+DELETE FROM arrival_checks
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+DELETE FROM visits
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+DELETE FROM stamps
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+DELETE FROM knowledge_chunks
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+DELETE FROM reference_images
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+DELETE FROM artifacts
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+DELETE FROM landmarks
+WHERE destination_id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);
+
+UPDATE cultural_events
+SET destination_id = NULL
+WHERE destination_id IS NOT NULL
+  AND destination_id NOT IN (
+      '0193b6a0-0000-7000-8000-000000000001',
+      '0193b6a0-0000-7000-8000-000000000002',
+      '0193b6a0-0000-7000-8000-000000000003'
+  );
+
+DELETE FROM destinations
+WHERE id NOT IN (
+    '0193b6a0-0000-7000-8000-000000000001',
+    '0193b6a0-0000-7000-8000-000000000002',
+    '0193b6a0-0000-7000-8000-000000000003'
+);

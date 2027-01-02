@@ -10,13 +10,14 @@ import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.RecyclerView;
 import java.util.ArrayList;
 import java.util.List;
+import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.EventDto;
 import vn.edu.usth.hanoilens.databinding.ItemEventCardBinding;
 
 /** Event cards (Figma v3 2111:115): date block, phase pill, title, venue and time. */
-class EventAdapter extends RecyclerView.Adapter<EventAdapter.Holder> {
+public class EventAdapter extends RecyclerView.Adapter<EventAdapter.Holder> {
 
-    interface OnEventClick {
+    public interface OnEventClick {
         void onClick(EventDto event);
     }
 
@@ -24,12 +25,12 @@ class EventAdapter extends RecyclerView.Adapter<EventAdapter.Holder> {
     private final int fixedWidthPx;            // > 0: fixed-width card; 0: full width
     private final List<EventDto> items = new ArrayList<>();
 
-    EventAdapter(OnEventClick listener, int fixedWidthPx) {
+    public EventAdapter(OnEventClick listener, int fixedWidthPx) {
         this.listener = listener;
         this.fixedWidthPx = fixedWidthPx;
     }
 
-    void submit(List<EventDto> events) {
+    public void submit(List<EventDto> events) {
         items.clear();
         items.addAll(events);
         notifyDataSetChanged();
@@ -69,6 +70,15 @@ class EventAdapter extends RecyclerView.Adapter<EventAdapter.Holder> {
         b.tvEventPhase.setBackgroundTintList(ColorStateList.valueOf(
                 ContextCompat.getColor(ctx, EventFormat.phaseColor(event.getStatus()))));
         b.tvEventPhase.setTextColor(ContextCompat.getColor(ctx, EventFormat.phaseTextColor(event.getStatus())));
+
+        String startDate = EventFormat.date(event.start());
+        boolean showUpcomingDate = EventDto.SCHEDULED.equals(event.getStatus()) && !startDate.isEmpty();
+        b.tvEventStartDate.setVisibility(showUpcomingDate ? View.VISIBLE : View.GONE);
+        if (showUpcomingDate) {
+            b.tvEventStartDate.setText(ctx.getString(R.string.evt_scheduled_date_short, startDate));
+        }
+
+        b.getRoot().setAlpha(event.isEnded() ? 0.6f : 1.0f);
         b.getRoot().setOnClickListener(v -> listener.onClick(event));
     }
 
@@ -77,7 +87,7 @@ class EventAdapter extends RecyclerView.Adapter<EventAdapter.Holder> {
         return items.size();
     }
 
-    static class Holder extends RecyclerView.ViewHolder {
+    public static class Holder extends RecyclerView.ViewHolder {
         final ItemEventCardBinding binding;
 
         Holder(ItemEventCardBinding binding) {

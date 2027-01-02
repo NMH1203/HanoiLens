@@ -1,10 +1,12 @@
 package vn.edu.usth.hanoilens.ui.camera;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.drawable.Drawable;
 import android.hardware.camera2.CameraCharacteristics;
 import android.os.Build;
 import android.os.Bundle;
@@ -24,6 +26,8 @@ import android.view.ViewGroup;
 import android.view.animation.OvershootInterpolator;
 import android.widget.ImageView;
 import android.widget.TextView;
+import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -48,10 +52,6 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
 import com.bumptech.glide.Glide;
-import com.bumptech.glide.load.DataSource;
-import com.bumptech.glide.load.engine.GlideException;
-import com.bumptech.glide.request.RequestListener;
-import com.bumptech.glide.request.target.Target;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.util.Collections;
@@ -62,14 +62,16 @@ import java.util.concurrent.Executors;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.repository.OfflineUploadQueueManager;
 import vn.edu.usth.hanoilens.databinding.FragmentCameraCaptureBinding;
-import vn.edu.usth.hanoilens.ui.ai.LandmarkRecognitionFragment;
+import vn.edu.usth.hanoilens.location.UnlockResult;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper;
 import vn.edu.usth.hanoilens.ui.common.PermissionRationaleHelper.PermissionKind;
 import vn.edu.usth.hanoilens.ui.explore.HeritageExploreFragment;
-import vn.edu.usth.hanoilens.ui.journal.PhotoViewerFragment;
+import vn.edu.usth.hanoilens.ui.visit.UnlockedHeritageFragment;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.CaptureState;
+import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.LandmarkUnlockCelebration;
+import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.RecognitionWaitState;
 import vn.edu.usth.hanoilens.viewmodel.VisitViewModel;
 
 /**
@@ -84,10 +86,11 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     private static final int COLOR_ZOOM_SELECTED_TEXT = Color.parseColor("#1F1B17");
     private static final int COLOR_ZOOM_UNSELECTED_TEXT = Color.WHITE;
+    private static final int COLOR_LIVE_DOT_NORMAL = Color.parseColor("#FF9E70");
+    private static final int COLOR_LIVE_DOT_SLOW = Color.parseColor("#D98A21");
     private static final long SHUTTER_FLASH_IN_MS = 40L;
     private static final long SHUTTER_FLASH_OUT_MS = 130L;
     private static final float SHUTTER_FLASH_PEAK_ALPHA = 0.85f;
-    private static final int INSTANT_THUMB_MAX_PX = 160;
     private static final float SEPARATE_UW_BOUNDARY = 0.99f;
     private static final long LENS_SWITCH_COOLDOWN_MS = 450L;
     private static final long ZOOM_INDICATOR_HIDE_DELAY_MS = 1100L;
@@ -104,7 +107,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     @Nullable private ProcessCameraProvider cameraProvider;
     @Nullable private Camera boundCamera;
     @Nullable private ImageCapture imageCapture;
-    @Nullable private Bitmap instantPreviewBitmap;
+    @Nullable private ObjectAnimator liveDotAnimator;
+    @Nullable private String loadedPreviewSource;
     @Nullable private Bitmap lensTransitionBitmap;
     @Nullable private ScaleGestureDetector scaleGestureDetector;
     @Nullable private String mainBackCameraId;
@@ -135,6 +139,15 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     private boolean hostedInExploreTab = false;
     private boolean permissionDialogShownOnce = false;
+
+    private final OnBackPressedCallback cancelWaitBackCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            if (cameraViewModel != null) {
+                cameraViewModel.cancelRecognitionWait();
+            }
+        }
+    };
 
     private final ActivityResultLauncher<String> cameraPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -168,6 +181,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         bindClickListeners();
         setupPinchToZoom();
         observeViewModel();
+        requireActivity().getOnBackPressedDispatcher()
+                .addCallback(getViewLifecycleOwner(), cancelWaitBackCallback);
 
         if (hostedInExploreTab) {
             VisitViewModel visitVm = new ViewModelProvider(parent).get(VisitViewModel.class);
@@ -200,18 +215,18 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     @Override
     public void onDestroyView() {
+        stopScannerAnimations();
+        loadedPreviewSource = null;
         uiHandler.removeCallbacks(hideZoomIndicatorRunnable);
         uiHandler.removeCallbacks(lensTransitionDismissRunnable);
         if (getView() != null) {
             getBinding().viewCameraShutterFlash.animate().cancel();
             getBinding().btnCameraShutter.animate().cancel();
-            getBinding().cardCameraThumbnail.animate().cancel();
             getBinding().tvCameraZoomIndicator.animate().cancel();
             getBinding().btnCameraSwitch.animate().cancel();
             getBinding().ivCameraLensTransition.animate().cancel();
             getBinding().ivCameraLensTransition.setImageDrawable(null);
         }
-        instantPreviewBitmap = null;
         lensTransitionBitmap = null;
         awaitingLensTransitionStream = false;
         sawStreamIdleAfterLensSwitch = false;
@@ -233,6 +248,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     private void applyWindowInsets() {
         final float density = getResources().getDisplayMetrics().density;
         final int baseTopMargin = (int) (16 * density);
+        final int baseRecTopMargin = (int) (14 * density);
+        final int baseRecSheetBottomPadding = (int) (18 * density);
         // Floating pill bottom nav is 72dp tall + 20dp bottom margin (+ shadow), so leave 124dp clearance
         // when shown on the standalone Camera tab; inside HeritageExploreFragment, tab_heritage sits below us.
         final int baseBottomPadding = (int) ((hostedInExploreTab ? 24 : 124) * density);
@@ -254,6 +271,11 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                         (ViewGroup.MarginLayoutParams) getBinding().layoutCameraTopPill.getLayoutParams();
                 topLp.topMargin = baseTopMargin + sysBars.top;
                 getBinding().layoutCameraTopPill.setLayoutParams(topLp);
+
+                ViewGroup.MarginLayoutParams recTopLp =
+                        (ViewGroup.MarginLayoutParams) getBinding().layoutRecTopBar.getLayoutParams();
+                recTopLp.topMargin = baseRecTopMargin + sysBars.top;
+                getBinding().layoutRecTopBar.setLayoutParams(recTopLp);
             }
             View bottomControls = getBinding().layoutCameraControls;
             int extraBottom = hostedInExploreTab ? 0 : sysBars.bottom;
@@ -262,6 +284,13 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                     bottomControls.getPaddingTop(),
                     bottomControls.getPaddingRight(),
                     baseBottomPadding + extraBottom);
+
+            View recSheet = getBinding().layoutRecSheet;
+            recSheet.setPadding(
+                    recSheet.getPaddingLeft(),
+                    recSheet.getPaddingTop(),
+                    recSheet.getPaddingRight(),
+                    baseRecSheetBottomPadding + extraBottom);
             return windowInsets;
         });
         ViewCompat.requestApplyInsets(getBinding().rootCameraCapture);
@@ -282,33 +311,25 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         getBinding().btnZoom2x.setOnClickListener(v ->
                 cameraViewModel.selectZoomRatio(CameraCaptureViewModel.ZOOM_TELE));
 
-        getBinding().cardCameraThumbnail.setOnClickListener(v -> {
-            if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())) {
-                cameraViewModel.retryThumbnailLoad();
-            } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
-                cameraViewModel.refreshLatestPhotoStatus();
-            } else {
-                openLatestPhotoViewer();
-            }
-        });
-        getBinding().btnCameraRecognize.setOnClickListener(v -> launchRecognitionIfReady());
         getBinding().tvCameraStatus.setOnClickListener(v -> {
-            if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())) {
-                cameraViewModel.retryThumbnailLoad();
-            } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
+            if (cameraViewModel.getCaptureState().getValue() == CaptureState.PROCESSING) {
                 cameraViewModel.refreshLatestPhotoStatus();
             } else if (cameraViewModel.getCaptureState().getValue() == CaptureState.QUEUED_OFFLINE) {
                 cameraViewModel.retryQueuedOfflineUploads();
             }
         });
+
+        View.OnClickListener cancelWaitListener = v -> cameraViewModel.cancelRecognitionWait();
+        getBinding().btnRecClose.setOnClickListener(cancelWaitListener);
+        getBinding().btnRecCancelRetake.setOnClickListener(cancelWaitListener);
+        getBinding().btnRecContinueShooting.setOnClickListener(cancelWaitListener);
+        getBinding().btnRecCancelText.setOnClickListener(cancelWaitListener);
     }
 
     private void observeViewModel() {
         cameraViewModel.getVisitUploads().observe(getViewLifecycleOwner(), cameraViewModel::onVisitUploadsChanged);
         cameraViewModel.getCaptureState().observe(getViewLifecycleOwner(), this::renderCaptureState);
         cameraViewModel.getProcessingTimedOut().observe(getViewLifecycleOwner(), timedOut ->
-                renderCaptureState(cameraViewModel.getCaptureState().getValue()));
-        cameraViewModel.getThumbnailLoadFailed().observe(getViewLifecycleOwner(), failed ->
                 renderCaptureState(cameraViewModel.getCaptureState().getValue()));
         cameraViewModel.getHasActiveVisit().observe(getViewLifecycleOwner(), hasVisit -> {
             if (getView() == null || !isAdded()) {
@@ -318,53 +339,6 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             boolean busy = current == CaptureState.CAPTURING;
             getBinding().btnCameraShutter.setEnabled(!busy && Boolean.TRUE.equals(hasVisit));
             renderOverlayState(current);
-        });
-
-        cameraViewModel.getLatestThumbnailUrl().observe(getViewLifecycleOwner(), thumbnailUrl -> {
-            if (getView() == null) {
-                return;
-            }
-            if (thumbnailUrl == null || thumbnailUrl.isEmpty()) {
-                Glide.with(this).clear(getBinding().ivCameraThumbnail);
-                if (instantPreviewBitmap != null
-                        && isCaptureInFlight(cameraViewModel.getCaptureState().getValue())) {
-                    getBinding().cardCameraThumbnail.setVisibility(View.VISIBLE);
-                    getBinding().ivCameraThumbnail.setImageBitmap(instantPreviewBitmap);
-                } else {
-                    getBinding().ivCameraThumbnail.setImageDrawable(null);
-                }
-                return;
-            }
-            getBinding().cardCameraThumbnail.setVisibility(View.VISIBLE);
-            Drawable currentPlaceholder = getBinding().ivCameraThumbnail.getDrawable();
-            Glide.with(this)
-                    .load(thumbnailUrl)
-                    .placeholder(currentPlaceholder)
-                    .centerCrop()
-                    .listener(new RequestListener<Drawable>() {
-                        @Override
-                        public boolean onLoadFailed(
-                                @Nullable GlideException e,
-                                Object model,
-                                Target<Drawable> target,
-                                boolean isFirstResource) {
-                            cameraViewModel.onThumbnailLoadFailed();
-                            return false;
-                        }
-
-                        @Override
-                        public boolean onResourceReady(
-                                Drawable resource,
-                                Object model,
-                                Target<Drawable> target,
-                                DataSource dataSource,
-                                boolean isFirstResource) {
-                            instantPreviewBitmap = null;
-                            cameraViewModel.onThumbnailLoaded();
-                            return false;
-                        }
-                    })
-                    .into(getBinding().ivCameraThumbnail);
         });
 
         cameraViewModel.getFlashMode().observe(getViewLifecycleOwner(), mode -> {
@@ -395,6 +369,52 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             }
             renderZoomPills(ratio);
             applyZoomToCamera(ratio);
+        });
+
+        cameraViewModel.getRecognitionWaitState().observe(getViewLifecycleOwner(), this::renderRecognitionWaitOverlay);
+        cameraViewModel.getPhotoSavedDuringWait().observe(getViewLifecycleOwner(), saved ->
+                renderRecognitionWaitOverlay(cameraViewModel.getRecognitionWaitState().getValue()));
+        cameraViewModel.getCapturedPreviewPath().observe(getViewLifecycleOwner(), path ->
+                bindRecognitionPreviewPhoto(path, cameraViewModel.getLatestThumbnailUrl().getValue()));
+        cameraViewModel.getLatestThumbnailUrl().observe(getViewLifecycleOwner(), thumbUrl -> {
+            if (getBinding().imgRecPreview.getDrawable() == null) {
+                bindRecognitionPreviewPhoto(cameraViewModel.getCapturedPreviewPath().getValue(), thumbUrl);
+            }
+        });
+        cameraViewModel.getRecognitionUnknownNotice().observe(getViewLifecycleOwner(), event -> {
+            if (event == null || getView() == null || !isAdded()) {
+                return;
+            }
+            if (Boolean.TRUE.equals(event.getContentIfNotHandled())) {
+                Toast.makeText(requireContext(), R.string.ai_wait_unknown_toast, Toast.LENGTH_SHORT).show();
+            }
+        });
+
+        cameraViewModel.getAutoUnlockNavigation().observe(getViewLifecycleOwner(), event -> {
+            if (event == null || getView() == null || !isAdded()) {
+                return;
+            }
+            LandmarkUnlockCelebration celebration = event.getContentIfNotHandled();
+            if (celebration == null) {
+                return;
+            }
+            Fragment parent = getParentFragment();
+            if (parent instanceof HeritageExploreFragment) {
+                new ViewModelProvider(parent).get(VisitViewModel.class).reload();
+            }
+            Bundle args = new Bundle();
+            args.putString(UnlockResult.ARG_DESTINATION_ID,
+                    celebration.destinationId == null ? "" : celebration.destinationId);
+            args.putString(UnlockResult.ARG_DESTINATION_NAME, celebration.destinationName);
+            args.putString(UnlockResult.ARG_STAMP_ARTWORK_URL, celebration.stampArtworkUrl);
+            args.putBoolean(UnlockResult.ARG_NEW_STAMP, celebration.newlyUnlocked);
+            args.putString(UnlockedHeritageFragment.ARG_LANDMARK_ID, celebration.landmarkId);
+            args.putString(UnlockedHeritageFragment.ARG_LANDMARK_NAME, celebration.landmarkName);
+            args.putFloat(UnlockedHeritageFragment.ARG_CONFIDENCE, celebration.confidence);
+            if (celebration.photoUri != null && !celebration.photoUri.isEmpty()) {
+                args.putString(UnlockedHeritageFragment.ARG_PHOTO_URI, celebration.photoUri);
+            }
+            findNavControllerSafely().navigate(R.id.action_global_unlocked, args);
         });
 
         getBinding().previewCameraViewfinder.getPreviewStreamState().observe(
@@ -1030,57 +1050,18 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         renderOverlayState(state);
 
         CaptureState safeState = state == null ? CaptureState.IDLE : state;
-        if (safeState == CaptureState.FAILED || safeState == CaptureState.NO_ACTIVE_VISIT) {
-            instantPreviewBitmap = null;
-            if (cameraViewModel.getLatestThumbnailUrl().getValue() == null) {
-                getBinding().ivCameraThumbnail.setImageDrawable(null);
-            }
-        }
         boolean busy = safeState == CaptureState.CAPTURING;
         getBinding().btnCameraShutter.setEnabled(!busy && cameraViewModel.hasActiveVisit());
 
-        boolean showProgress = safeState == CaptureState.CAPTURING
-                || safeState == CaptureState.UPLOADING
-                || (safeState == CaptureState.PROCESSING
-                        && !Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue()));
-        getBinding().progressCameraUpload.setVisibility(showProgress ? View.VISIBLE : View.GONE);
-
-        boolean hasPhotoCard = showProgress
-                || safeState == CaptureState.PROCESSING
-                || safeState == CaptureState.READY
-                || instantPreviewBitmap != null
-                || cameraViewModel.getLatestThumbnailUrl().getValue() != null;
-        getBinding().cardCameraThumbnail.setVisibility(hasPhotoCard ? View.VISIBLE : View.GONE);
-
-        boolean canRecognize = safeState == CaptureState.READY
-                && cameraViewModel.getLatestPhotoId().getValue() != null;
-        getBinding().btnCameraRecognize.setVisibility(canRecognize ? View.VISIBLE : View.GONE);
-
         TextView statusPill = getBinding().tvCameraStatus;
-        if (Boolean.TRUE.equals(cameraViewModel.getThumbnailLoadFailed().getValue())
-                && safeState == CaptureState.READY) {
-            statusPill.setText(R.string.camera_status_thumbnail_failed);
-            statusPill.setVisibility(View.VISIBLE);
-            return;
-        }
         switch (safeState) {
-            case CAPTURING:
-                statusPill.setText(R.string.camera_status_capturing);
-                statusPill.setVisibility(View.VISIBLE);
-                break;
-            case UPLOADING:
-                statusPill.setText(R.string.camera_status_uploading);
-                statusPill.setVisibility(View.VISIBLE);
-                break;
             case PROCESSING:
-                statusPill.setText(Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue())
-                        ? R.string.camera_status_processing_timeout
-                        : R.string.camera_status_processing);
-                statusPill.setVisibility(View.VISIBLE);
-                break;
-            case READY:
-                statusPill.setText(R.string.camera_status_ready);
-                statusPill.setVisibility(View.VISIBLE);
+                if (Boolean.TRUE.equals(cameraViewModel.getProcessingTimedOut().getValue())) {
+                    statusPill.setText(R.string.camera_status_processing_timeout);
+                    statusPill.setVisibility(View.VISIBLE);
+                } else {
+                    statusPill.setVisibility(View.GONE);
+                }
                 break;
             case QUEUED_OFFLINE:
                 statusPill.setText(R.string.camera_status_queued_offline);
@@ -1090,9 +1071,13 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 statusPill.setText(resolveErrorMessage(cameraViewModel.getStatusErrorCode().getValue()));
                 statusPill.setVisibility(View.VISIBLE);
                 break;
+            case CAPTURING:
+            case UPLOADING:
+            case READY:
             case NO_ACTIVE_VISIT:
             case IDLE:
             default:
+                // Keep the top camera viewfinder clean during normal capture/save states.
                 statusPill.setVisibility(View.GONE);
                 break;
         }
@@ -1115,6 +1100,147 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             return;
         }
         getBinding().layoutCameraEmptyState.setVisibility(View.GONE);
+    }
+
+    private void renderRecognitionWaitOverlay(@Nullable RecognitionWaitState waitState) {
+        if (getView() == null || !isAdded()) {
+            return;
+        }
+        RecognitionWaitState state = waitState == null ? RecognitionWaitState.HIDDEN : waitState;
+        boolean visible = state != RecognitionWaitState.HIDDEN;
+        cancelWaitBackCallback.setEnabled(visible);
+
+        View overlay = getBinding().layoutCameraRecognizing;
+        if (!visible) {
+            stopScannerAnimations();
+            overlay.setVisibility(View.GONE);
+            getBinding().layoutCameraControls.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        // Hide live shutter/zoom controls so they never ghost through during the fade-in.
+        getBinding().layoutCameraControls.setVisibility(View.INVISIBLE);
+        if (overlay.getVisibility() != View.VISIBLE) {
+            overlay.setAlpha(0f);
+            overlay.setVisibility(View.VISIBLE);
+            overlay.animate().alpha(1f).setDuration(180L).start();
+            startScannerAnimations();
+        }
+
+        bindRecognitionPreviewPhoto(
+                cameraViewModel.getCapturedPreviewPath().getValue(),
+                cameraViewModel.getLatestThumbnailUrl().getValue());
+
+        String visitName = cameraViewModel.getActiveDestinationName();
+        if (visitName != null && !visitName.trim().isEmpty()) {
+            getBinding().tvRecVisitName.setText(visitName.trim());
+            getBinding().pillRecVisitContext.setVisibility(View.VISIBLE);
+        } else {
+            getBinding().pillRecVisitContext.setVisibility(View.GONE);
+        }
+
+        boolean isSlow = state == RecognitionWaitState.SLOW_NETWORK;
+        boolean photoSaved = state == RecognitionWaitState.ANALYZING_AI
+                || Boolean.TRUE.equals(cameraViewModel.getPhotoSavedDuringWait().getValue());
+
+        int accentColor = ContextCompat.getColor(requireContext(),
+                isSlow ? R.color.warning : R.color.primary);
+        int containerColor = ContextCompat.getColor(requireContext(),
+                isSlow ? R.color.warning_container : R.color.primary_container);
+
+        // Top-right live pill
+        getBinding().tvRecLivePill.setText(isSlow ? R.string.ai_wait_slow_pill : R.string.ai_wait_live_pill);
+        getBinding().viewRecLiveDot.setBackgroundTintList(
+                ColorStateList.valueOf(isSlow ? COLOR_LIVE_DOT_SLOW : COLOR_LIVE_DOT_NORMAL));
+
+        // Sheet header: spinner badge, eyebrow, serif title, linear progress
+        getBinding().layoutRecSpinnerBadge.setBackgroundResource(
+                isSlow ? R.drawable.bg_rec_spinner_badge_slow : R.drawable.bg_rec_spinner_badge);
+        getBinding().progressRecRing.setIndicatorColor(accentColor);
+        getBinding().ivRecBadgeIcon.setImageResource(isSlow ? R.drawable.ic_schedule : R.drawable.ic_ai_sparkle);
+        getBinding().ivRecBadgeIcon.setImageTintList(ColorStateList.valueOf(accentColor));
+        getBinding().tvRecEyebrow.setText(isSlow ? R.string.ai_wait_eyebrow_slow : R.string.ai_wait_eyebrow);
+        getBinding().tvRecEyebrow.setTextColor(accentColor);
+        getBinding().tvRecHeadline.setText(isSlow ? R.string.ai_wait_title_slow : R.string.ai_wait_title);
+        getBinding().progressRecLinear.setIndicatorColor(accentColor);
+        getBinding().progressRecLinear.setTrackColor(containerColor);
+
+        if (isSlow) {
+            getBinding().layoutRecNormalBlock.setVisibility(View.GONE);
+            getBinding().layoutRecSlowBlock.setVisibility(View.VISIBLE);
+            getBinding().tvRecSlowNotice.setText(photoSaved
+                    ? R.string.ai_wait_slow_notice_saved
+                    : R.string.ai_wait_slow_notice_uploading);
+        } else {
+            getBinding().layoutRecNormalBlock.setVisibility(View.VISIBLE);
+            getBinding().layoutRecSlowBlock.setVisibility(View.GONE);
+
+            // Step 1: photo save status
+            if (photoSaved) {
+                getBinding().badgeRecStep1.setBackgroundResource(R.drawable.bg_rec_step_done);
+                getBinding().ivRecStep1Check.setVisibility(View.VISIBLE);
+                getBinding().tvRecStep1.setText(R.string.ai_wait_step_saved);
+                getBinding().badgeRecStep2.setBackgroundResource(R.drawable.bg_rec_step_active);
+                getBinding().tvRecStep2.setText(R.string.ai_wait_step_matching_active);
+                getBinding().tvRecStep2.setTextColor(
+                        ContextCompat.getColor(requireContext(), R.color.on_surface));
+            } else {
+                getBinding().badgeRecStep1.setBackgroundResource(R.drawable.bg_rec_step_active);
+                getBinding().ivRecStep1Check.setVisibility(View.GONE);
+                getBinding().tvRecStep1.setText(R.string.ai_wait_step_saving);
+                getBinding().badgeRecStep2.setBackgroundResource(R.drawable.bg_rec_step_pending);
+                getBinding().tvRecStep2.setText(R.string.ai_wait_step_matching_pending);
+                getBinding().tvRecStep2.setTextColor(
+                        ContextCompat.getColor(requireContext(), R.color.on_surface_variant));
+            }
+        }
+    }
+
+    private void bindRecognitionPreviewPhoto(@Nullable String localPath, @Nullable String thumbnailUrl) {
+        if (getView() == null || !isAdded()) {
+            return;
+        }
+        if (localPath != null && !localPath.trim().isEmpty()) {
+            File file = new File(localPath);
+            if (file.exists() && file.length() > 0) {
+                if (!localPath.equals(loadedPreviewSource)) {
+                    loadedPreviewSource = localPath;
+                    Glide.with(this)
+                            .load(file)
+                            .centerCrop()
+                            .into(getBinding().imgRecPreview);
+                }
+                return;
+            }
+        }
+        if (thumbnailUrl != null && !thumbnailUrl.trim().isEmpty()
+                && !thumbnailUrl.equals(loadedPreviewSource)) {
+            loadedPreviewSource = thumbnailUrl;
+            Glide.with(this)
+                    .load(thumbnailUrl)
+                    .centerCrop()
+                    .into(getBinding().imgRecPreview);
+        }
+    }
+
+    private void startScannerAnimations() {
+        stopScannerAnimations();
+        if (getView() == null) {
+            return;
+        }
+        liveDotAnimator = ObjectAnimator.ofFloat(
+                getBinding().viewRecLiveDot, View.ALPHA, 1f, 0.25f);
+        liveDotAnimator.setDuration(750L);
+        liveDotAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        liveDotAnimator.setRepeatMode(ValueAnimator.REVERSE);
+        liveDotAnimator.start();
+    }
+
+    private void stopScannerAnimations() {
+        if (liveDotAnimator != null) {
+            liveDotAnimator.cancel();
+            liveDotAnimator = null;
+        }
     }
 
     private void renderPermissionRequiredOverlay() {
@@ -1182,46 +1308,6 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         return R.string.camera_status_failed;
     }
 
-    private void openLatestPhotoViewer() {
-        String photoId = cameraViewModel.getLatestPhotoId().getValue();
-        if (photoId == null || photoId.trim().isEmpty()) {
-            return;
-        }
-        Bundle args = new Bundle();
-        args.putString(PhotoViewerFragment.ARG_PHOTO_ID, photoId);
-        if (cameraViewModel.getActiveVisitId() != null) {
-            args.putString(PhotoViewerFragment.ARG_VISIT_ID, cameraViewModel.getActiveVisitId());
-        }
-        if (cameraViewModel.getActiveDestinationId() != null) {
-            args.putString(PhotoViewerFragment.ARG_DESTINATION_ID, cameraViewModel.getActiveDestinationId());
-        }
-        if (cameraViewModel.getActiveDestinationName() != null) {
-            args.putString(PhotoViewerFragment.ARG_DESTINATION_NAME, cameraViewModel.getActiveDestinationName());
-        }
-        findNavControllerSafely().navigate(R.id.nav_photo_viewer, args);
-    }
-
-    private void launchRecognitionIfReady() {
-        String photoId = cameraViewModel.getLatestPhotoId().getValue();
-        if (photoId == null || photoId.trim().isEmpty()) {
-            return;
-        }
-        Bundle args = new Bundle();
-        args.putString(LandmarkRecognitionFragment.ARG_PHOTO_ID, photoId);
-        String thumbnailUrl = cameraViewModel.getLatestThumbnailUrl().getValue();
-        if (thumbnailUrl != null && !thumbnailUrl.isEmpty()) {
-            args.putString(LandmarkRecognitionFragment.ARG_PHOTO_URI, thumbnailUrl);
-        }
-        if (cameraViewModel.getActiveVisitId() != null) {
-            args.putString(LandmarkRecognitionFragment.ARG_VISIT_ID, cameraViewModel.getActiveVisitId());
-        }
-        if (cameraViewModel.getActiveDestinationId() != null) {
-            args.putString(LandmarkRecognitionFragment.ARG_DESTINATION_ID, cameraViewModel.getActiveDestinationId());
-        }
-        args.putString(LandmarkRecognitionFragment.ARG_DESTINATION_NAME, cameraViewModel.getActiveDestinationName());
-        findNavControllerSafely().navigate(R.id.nav_landmark_recognition, args);
-    }
-
     private void triggerShutterFeedback() {
         if (getView() == null || !isAdded()) {
             return;
@@ -1264,27 +1350,6 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                             .start();
                 })
                 .start();
-
-        Bitmap liveSnap = getBinding().previewCameraViewfinder.getBitmap();
-        if (liveSnap != null) {
-            instantPreviewBitmap = createInstantThumbnail(liveSnap);
-            if (instantPreviewBitmap != liveSnap) {
-                liveSnap.recycle();
-            }
-            Glide.with(this).clear(getBinding().ivCameraThumbnail);
-            getBinding().ivCameraThumbnail.setImageBitmap(instantPreviewBitmap);
-            View thumbCard = getBinding().cardCameraThumbnail;
-            thumbCard.setVisibility(View.VISIBLE);
-            thumbCard.animate().cancel();
-            thumbCard.setScaleX(0.72f);
-            thumbCard.setScaleY(0.72f);
-            thumbCard.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .setDuration(160L)
-                    .setInterpolator(new OvershootInterpolator(1.4f))
-                    .start();
-        }
     }
 
     private void triggerShutterHaptic(@NonNull View shutterBtn) {
@@ -1316,27 +1381,6 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         } catch (Exception ignored) {
             // Haptic feedback above already serves as fallback when vibration is unavailable.
         }
-    }
-
-    @NonNull
-    private static Bitmap createInstantThumbnail(@NonNull Bitmap source) {
-        int w = source.getWidth();
-        int h = source.getHeight();
-        int maxEdge = Math.max(w, h);
-        if (maxEdge <= INSTANT_THUMB_MAX_PX || w <= 0 || h <= 0) {
-            return source;
-        }
-        float scale = (float) INSTANT_THUMB_MAX_PX / (float) maxEdge;
-        int dstW = Math.max(1, Math.round(w * scale));
-        int dstH = Math.max(1, Math.round(h * scale));
-        return Bitmap.createScaledBitmap(source, dstW, dstH, true);
-    }
-
-    private static boolean isCaptureInFlight(@Nullable CaptureState state) {
-        return state == CaptureState.CAPTURING
-                || state == CaptureState.UPLOADING
-                || state == CaptureState.PROCESSING
-                || state == CaptureState.QUEUED_OFFLINE;
     }
 
     private void navigateToExplore() {

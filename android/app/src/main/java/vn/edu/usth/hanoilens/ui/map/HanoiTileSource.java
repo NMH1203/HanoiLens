@@ -9,13 +9,13 @@ import org.osmdroid.tileprovider.tilesource.TileSourcePolicy;
 import org.osmdroid.tileprovider.tilesource.XYTileSource;
 
 /**
- * OSM standard tiles with an identifying User-Agent. osmdroid's built-in MAPNIK source sets
- * FLAG_USER_AGENT_NORMALIZED, which replaces the configured User-Agent with one derived from the package name.
+ * OpenStreetMap Germany tile server (no API key required) with an identifying User-Agent.
+ * Avoids ISP DNS resolution failures on tile.openstreetmap.org while preserving standard OSM tiles.
  */
 final class HanoiTileSource {
 
-    static final OnlineTileSourceBase OSM = new XYTileSource("HanoiLensOSM", 0, 19, 256, ".png",
-            new String[]{"https://tile.openstreetmap.org/"}, "\u00a9 OpenStreetMap contributors",
+    static final OnlineTileSourceBase OSM = new XYTileSource("HanoiLensOsmDe", 0, 19, 256, ".png",
+            new String[]{"https://tile.openstreetmap.de/"}, "\u00a9 OpenStreetMap contributors",
             new TileSourcePolicy(2, TileSourcePolicy.FLAG_NO_BULK
                     | TileSourcePolicy.FLAG_NO_PREVENTIVE
                     | TileSourcePolicy.FLAG_USER_AGENT_MEANINGFUL));

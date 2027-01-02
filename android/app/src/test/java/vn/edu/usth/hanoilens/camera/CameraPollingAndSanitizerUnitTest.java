@@ -184,6 +184,25 @@ public class CameraPollingAndSanitizerUnitTest {
     }
 
     @Test
+    public void exifPrivacySanitizer_stripsVendorTrailingBytesAfterJpegEoi() throws Exception {
+        File jpeg = createJpegWithSensitiveExif("samsung_sef_trailer.jpg");
+        // Append a synthetic Samsung SEF trailer after FF D9.
+        byte[] original = Files.readAllBytes(jpeg.toPath());
+        byte[] trailer = "SEFH\0\0\0\0SEFT".getBytes(StandardCharsets.US_ASCII);
+        byte[] combined = new byte[original.length + trailer.length];
+        System.arraycopy(original, 0, combined, 0, original.length);
+        System.arraycopy(trailer, 0, combined, original.length, trailer.length);
+        Files.write(jpeg.toPath(), combined);
+
+        ExifPrivacySanitizer.sanitize(jpeg);
+
+        byte[] cleaned = Files.readAllBytes(jpeg.toPath());
+        assertTrue(cleaned.length >= 4);
+        assertEquals((byte) 0xFF, cleaned[cleaned.length - 2]);
+        assertEquals((byte) 0xD9, cleaned[cleaned.length - 1]);
+    }
+
+    @Test
     public void interruptedUpload_isResumedFromRoom() throws Exception {
         File jpeg = createJpegWithSensitiveExif("capture_interrupted.jpg");
         ExifPrivacySanitizer.sanitize(jpeg);

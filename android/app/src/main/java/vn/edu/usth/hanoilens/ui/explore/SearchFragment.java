@@ -16,23 +16,28 @@ import androidx.annotation.Nullable;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
+import java.util.Collections;
 import java.util.List;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.local.DestinationEntity;
+import vn.edu.usth.hanoilens.data.model.EventDto;
 import vn.edu.usth.hanoilens.databinding.FragmentSearchBinding;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
+import vn.edu.usth.hanoilens.ui.events.EventAdapter;
+import vn.edu.usth.hanoilens.ui.events.EventDetailFragment;
 import vn.edu.usth.hanoilens.viewmodel.SearchViewModel;
 
-/** P07 Search: heritage results from {@code GET /destinations?search=…}; falls back to the Room cache offline. */
+/** P07 Search: heritage + event results from backend search; falls back to Room cache offline. */
 public class SearchFragment extends BaseFragment<FragmentSearchBinding> {
 
-    private static final long DEBOUNCE_MS = 400L;
+    private static final long DEBOUNCE_MS = 350L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable searchRunnable = this::runSearch;
 
     private SearchViewModel viewModel;
     private DestinationAdapter adapter;
+    private EventAdapter eventAdapter;
 
     @Override
     protected FragmentSearchBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -56,6 +61,15 @@ public class SearchFragment extends BaseFragment<FragmentSearchBinding> {
         });
         getBinding().rvSearchResults.setLayoutManager(new LinearLayoutManager(requireContext()));
         getBinding().rvSearchResults.setAdapter(adapter);
+
+        eventAdapter = new EventAdapter(event -> {
+            hideKeyboard();
+            Bundle args = new Bundle();
+            args.putString(EventDetailFragment.ARG_EVENT_ID, event.getId());
+            NavHostFragment.findNavController(this).navigate(R.id.nav_event_detail, args);
+        }, 0);
+        getBinding().rvSearchEvents.setLayoutManager(new LinearLayoutManager(requireContext()));
+        getBinding().rvSearchEvents.setAdapter(eventAdapter);
 
         getBinding().edtSearchQuery.addTextChangedListener(new TextWatcher() {
             @Override
@@ -85,7 +99,7 @@ public class SearchFragment extends BaseFragment<FragmentSearchBinding> {
 
         setupObservers();
 
-        // Only pop the keyboard for a fresh search, not when coming back from a heritage preview.
+        // Only pop the keyboard for a fresh search, not when coming back from a preview/detail screen.
         String submitted = viewModel.getSubmittedQuery().getValue();
         if (submitted == null || submitted.isEmpty()) {
             getBinding().edtSearchQuery.requestFocus();
@@ -105,6 +119,10 @@ public class SearchFragment extends BaseFragment<FragmentSearchBinding> {
             adapter.submitList(results);
             renderState();
         });
+        viewModel.getEventResults().observe(getViewLifecycleOwner(), events -> {
+            eventAdapter.submit(events == null ? Collections.emptyList() : events);
+            renderState();
+        });
         viewModel.getFromCache().observe(getViewLifecycleOwner(), cached ->
                 getBinding().tvSearchOffline.setVisibility(Boolean.TRUE.equals(cached) ? View.VISIBLE : View.GONE));
         viewModel.getIsLoading().observe(getViewLifecycleOwner(), loading -> {
@@ -115,16 +133,24 @@ public class SearchFragment extends BaseFragment<FragmentSearchBinding> {
         viewModel.getSubmittedQuery().observe(getViewLifecycleOwner(), query -> renderState());
     }
 
-    /** Idle (E-none), empty (E1) and error states; results show through the list itself. */
+    /** Idle, empty, and error states; matching destinations and events render in their own sections. */
     private void renderState() {
         if (getView() == null) return;
         boolean loading = Boolean.TRUE.equals(viewModel.getIsLoading().getValue());
         List<DestinationEntity> results = viewModel.getResults().getValue();
-        boolean hasResults = results != null && !results.isEmpty();
+        List<EventDto> events = viewModel.getEventResults().getValue();
+        boolean hasDests = results != null && !results.isEmpty();
+        boolean hasEvents = events != null && !events.isEmpty();
+        boolean hasResults = hasDests || hasEvents;
         String query = viewModel.getSubmittedQuery().getValue();
         boolean searched = query != null && !query.isEmpty();
         String error = viewModel.getErrorMessage().getValue();
         boolean hasError = error != null && !error.isEmpty();
+
+        getBinding().tvSearchHeritageHeading.setVisibility(hasDests ? View.VISIBLE : View.GONE);
+        getBinding().rvSearchResults.setVisibility(hasDests ? View.VISIBLE : View.GONE);
+        getBinding().tvSearchEventsHeading.setVisibility(hasEvents ? View.VISIBLE : View.GONE);
+        getBinding().rvSearchEvents.setVisibility(hasEvents ? View.VISIBLE : View.GONE);
 
         if (hasResults || loading) {
             getBinding().layoutSearchState.setVisibility(View.GONE);

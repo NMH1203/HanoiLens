@@ -4,7 +4,7 @@
     <string name="heritage_explore_tab_info">Thông tin</string>
     <string name="heritage_explore_tab_map">Bản đồ</string>
     <string name="heritage_explore_tab_camera">Camera</string>
-    <string name="heritage_explore_tab_landmarks">Địa điểm</string>
+    <string name="heritage_explore_tab_landmarks">Công trình</string>
     <string name="heritage_explore_tab_ai">Hỏi AI</string>
     <string name="heritage_explore_ai_soon">Trợ lý AI cho di sản sẽ có ở bản cập nhật tiếp theo.</string>
     <string name="visit_flow_loading">Đang tải chuyến đi…</string>
@@ -19,7 +19,41 @@
     <string name="visit_flow_finish_title">Kết thúc tham quan?</string>
     <string name="visit_flow_finish_message">Chuyến đi sẽ kết thúc và không thể tiếp tục.</string>
     <string name="visit_flow_unlocked_progress">Đã mở khóa %1$d/%2$d công trình</string>
+    <string name="visit_flow_landmarks_topbar_title">Công trình · %1$d/%2$d đã mở</string>
+    <string name="visit_flow_landmarks_hint">Chụp và nhận diện một công trình để mở khóa, nhận tem và giúp AI biết thêm về nó.</string>
     <string name="visit_flow_landmarks_empty">Di sản này chưa có công trình nào.</string>
     <string name="visit_flow_landmark_locked">Chụp và nhận diện để mở khóa</string>
     <string name="visit_flow_landmark_unlocked">Đã mở khóa</string>
+    <string name="visit_flow_landmark_unlocked_badge">Đã mở · có tem</string>
+    <string name="visit_flow_landmark_locked_badge">Chụp để mở khóa</string>
+
+    <!-- P18 Di sản tại chỗ — Thông tin (Figma v3 2111:196) -->
+    <string name="heritage_info_status_active">Đang tham quan</string>
+    <string name="heritage_info_progress_title">Tiến độ khám phá</string>
+    <string name="heritage_info_progress_count">%1$d/%2$d công trình</string>
+    <string name="heritage_info_progress_hint">Đã nhận %1$d/%2$d tem · Chụp công trình để mở khóa thêm</string>
+    <string name="heritage_info_stamps_heading">Tem của di sản · %1$d/%2$d</string>
+    <string name="heritage_info_stamps_see_all">Xem tất cả</string>
+    <string name="heritage_info_stamp_new">Mới</string>
+    <string name="heritage_info_visit_section">Thông tin tham quan</string>
+    <string name="heritage_info_location_label">Khu vực</string>
+    <string name="heritage_info_best_time_label">Thời điểm gợi ý</string>
+    <string name="heritage_info_duration_label">Thời lượng tham quan</string>
+    <string name="heritage_info_duration_value">Khoảng %1$d phút</string>
+    <string name="heritage_info_intro_section">Giới thiệu</string>
+
+    <!-- P19 Visit map sub-landmark navigation -->
+    <string name="visit_map_all_points">Tất cả (%1$d/%2$d)</string>
+    <string name="visit_map_landmark_distance_m">Cách bạn khoảng %1$d m</string>
+    <string name="visit_map_landmark_distance_km">Cách bạn khoảng %1$.1f km</string>
+    <string name="visit_map_open_camera">Chụp nhận diện</string>
+    <string name="visit_map_view_info">Xem thông tin</string>
+    <string name="visit_map_close_card">Đóng</string>
+
+    <!-- P17 Landmark unlock celebration (from Camera auto-recognition) -->
+    <string name="unlocked_landmark_eyebrow">Đã mở khóa công trình</string>
+    <string name="unlocked_landmark_body_with_heritage">Thuộc %1$s · Tem công trình đã được thêm vào bộ sưu tập của bạn.</string>
+    <string name="unlocked_landmark_body_default">Tem công trình đã được thêm vào bộ sưu tập của bạn.</string>
+    <string name="unlocked_landmark_view_info">Xem thông tin công trình</string>
+    <string name="unlocked_landmark_continue_camera">Tiếp tục chụp</string>
 </resources>

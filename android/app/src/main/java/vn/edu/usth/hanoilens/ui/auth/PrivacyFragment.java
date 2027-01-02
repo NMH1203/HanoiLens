@@ -50,7 +50,6 @@ public class PrivacyFragment extends BaseFragment<FragmentPrivacyBinding> {
         getBinding().includePrivacyTopBar.getRoot().setTitle(R.string.privacy_title);
         getBinding().includePrivacyTopBar.getRoot().setNavigationOnClickListener(v ->
                 NavHostFragment.findNavController(this).popBackStack());
-        getBinding().includePrivacyBanner.tvPrivacyBannerText.setText(R.string.privacy_architecture_banner);
 
         setupPrecisionRows();
         setupSwitch();

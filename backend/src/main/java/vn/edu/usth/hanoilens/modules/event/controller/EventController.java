@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.Locale;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,7 +31,8 @@ class EventController {
             @RequestParam(required = false) Instant to, @RequestParam(required = false) String status,
             @RequestParam(required = false) String district, @RequestParam(required = false) String destinationId,
             @RequestParam(required = false) String search, @RequestParam(required = false) String cursor,
-            @RequestParam(required = false) Integer limit) {
+            @RequestParam(required = false) Integer limit,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
         Phase phase = null;
         if (status != null) {
             try {
@@ -40,7 +42,7 @@ class EventController {
             }
         }
         return events.list(from, to, phase, district, destinationId == null ? null : Ids.parseOrNotFound(destinationId),
-                search, cursor, limit);
+                search, cursor, limit, resolveLanguage(acceptLanguage));
     }
 
     /** Coordinates are used for this query only; they are not stored or logged (openapi listNearbyEvents). */
@@ -48,12 +50,22 @@ class EventController {
     PagedResponse<EventView> nearby(@RequestParam double latitude, @RequestParam double longitude,
             @RequestParam(required = false) Integer radiusMeters, @RequestParam(required = false) Instant from,
             @RequestParam(required = false) Instant to, @RequestParam(required = false) String cursor,
-            @RequestParam(required = false) Integer limit) {
-        return events.nearby(latitude, longitude, radiusMeters, from, to, cursor, limit);
+            @RequestParam(required = false) Integer limit,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        return events.nearby(latitude, longitude, radiusMeters, from, to, cursor, limit,
+                resolveLanguage(acceptLanguage));
     }
 
     @GetMapping("/{eventId}")
-    ApiResponse<EventView> get(@PathVariable String eventId) {
-        return ApiResponse.of(events.get(Ids.parseOrNotFound(eventId)));
+    ApiResponse<EventView> get(@PathVariable String eventId,
+            @RequestHeader(value = "Accept-Language", required = false) String acceptLanguage) {
+        return ApiResponse.of(events.get(Ids.parseOrNotFound(eventId), resolveLanguage(acceptLanguage)));
+    }
+
+    private static String resolveLanguage(String acceptLanguage) {
+        if (acceptLanguage != null && acceptLanguage.trim().toLowerCase(Locale.ROOT).startsWith("en")) {
+            return "en";
+        }
+        return "vi";
     }
 }

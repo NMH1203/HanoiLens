@@ -13,17 +13,22 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import com.bumptech.glide.Glide;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.snackbar.Snackbar;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.DestinationDetailDto;
 import vn.edu.usth.hanoilens.data.model.GeoPointDto;
 import vn.edu.usth.hanoilens.data.model.LandmarkDto;
 import vn.edu.usth.hanoilens.data.model.VisitDto;
+import vn.edu.usth.hanoilens.data.repository.AuthRepository;
 import vn.edu.usth.hanoilens.databinding.FragmentHeritagePreviewBinding;
 import vn.edu.usth.hanoilens.ui.ai.HistoricalRagChatFragment;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
 import vn.edu.usth.hanoilens.location.GeofenceManager;
 import vn.edu.usth.hanoilens.util.HeritageLabels;
+import vn.edu.usth.hanoilens.util.StampArtworkResolver;
 import vn.edu.usth.hanoilens.location.TrackingTarget;
 import vn.edu.usth.hanoilens.viewmodel.HeritagePreviewViewModel;
 
@@ -37,8 +42,13 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
 
     private final DirectionsFlow directionsFlow = new DirectionsFlow(this);
     private HeritagePreviewViewModel viewModel;
+    private AuthRepository authRepository;
     private LandmarkAdapter landmarkAdapter;
+    private HeritageStampAdapter stampAdapter;
     private TrackingTarget trackingTarget;
+    private String currentDestinationId;
+    private boolean heritageStampCollected;
+    private final Set<String> collectedLandmarkIds = new HashSet<>();
 
     @Override
     protected FragmentHeritagePreviewBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -55,6 +65,8 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
             NavHostFragment.findNavController(this).popBackStack();
             return;
         }
+        currentDestinationId = destinationId;
+        authRepository = new AuthRepository(requireContext());
 
         getBinding().includePreviewTopBar.getRoot().setNavigationOnClickListener(v ->
                 NavHostFragment.findNavController(this).popBackStack());
@@ -62,6 +74,10 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
         landmarkAdapter = new LandmarkAdapter();
         getBinding().rvPreviewLandmarks.setLayoutManager(new LinearLayoutManager(requireContext()));
         getBinding().rvPreviewLandmarks.setAdapter(landmarkAdapter);
+        stampAdapter = new HeritageStampAdapter();
+        getBinding().rvPreviewStamps.setLayoutManager(
+                new LinearLayoutManager(requireContext(), LinearLayoutManager.HORIZONTAL, false));
+        getBinding().rvPreviewStamps.setAdapter(stampAdapter);
         getBinding().btnPreviewLandmarksRetry.setOnClickListener(v -> viewModel.retryLandmarks());
 
         TrackingBannerController.bind(this, getBinding().includePreviewTracking, destinationId);
@@ -110,6 +126,40 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
     public void onResume() {
         super.onResume();
         if (viewModel != null) viewModel.refreshOpenVisit();
+        loadCollectedStamps();
+    }
+
+    private void loadCollectedStamps() {
+        if (authRepository == null || currentDestinationId == null || !authRepository.hasSession()) {
+            heritageStampCollected = false;
+            collectedLandmarkIds.clear();
+            return;
+        }
+        authRepository.fetchStampCollection(new AuthRepository.CallbackResult<List<AuthRepository.StampGroup>>() {
+            @Override
+            public void onSuccess(@Nullable List<AuthRepository.StampGroup> groups) {
+                if (getView() == null || groups == null) return;
+                heritageStampCollected = false;
+                collectedLandmarkIds.clear();
+                for (AuthRepository.StampGroup group : groups) {
+                    if (currentDestinationId.equalsIgnoreCase(group.destinationId)) {
+                        heritageStampCollected = group.heritageStamp != null && group.heritageStamp.collected;
+                        for (AuthRepository.StampEntry entry : group.landmarkStamps) {
+                            if (entry.collected && entry.landmarkId != null) {
+                                collectedLandmarkIds.add(entry.landmarkId);
+                            }
+                        }
+                        break;
+                    }
+                }
+                renderStamps(viewModel.getDetail().getValue(), viewModel.getLandmarks().getValue());
+            }
+
+            @Override
+            public void onError(@NonNull AuthRepository.AuthError error) {
+                // Keep default locked preview state when offline or unauthenticated.
+            }
+        });
     }
 
     private void showState(int titleRes, int bodyRes, int actionRes, View.OnClickListener action) {
@@ -132,12 +182,9 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
         getBinding().tvPreviewMeta.setText(
                 HeritageLabels.districtAndArea(requireContext(), detail.getDistrict(), detail.getArea()));
         bindFacts(detail);
-        setTextOrHide(getBinding().tvPreviewSummary, null, detail.getSummary());
-        setTextOrHide(getBinding().tvPreviewHistory, getBinding().tvPreviewHistoryHeading, detail.getDescription());
-        setTextOrHide(getBinding().tvPreviewArchitecture, getBinding().tvPreviewArchitectureHeading,
-                detail.getArchitecture());
-        setTextOrHide(getBinding().tvPreviewSignificance, getBinding().tvPreviewSignificanceHeading,
-                detail.getSignificance());
+        String overview = detail.getSummary() != null && !detail.getSummary().trim().isEmpty()
+                ? detail.getSummary() : detail.getDescription();
+        setTextOrHide(getBinding().tvPreviewSummary, null, overview);
         Glide.with(getBinding().ivPreviewHero)
                 .load(detail.getCoverImageUrl())
                 .centerCrop()
@@ -151,6 +198,7 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
             NavHostFragment.findNavController(this).navigate(R.id.action_heritage_preview_to_ai_chat, args);
         });
 
+        renderStamps(detail, viewModel.getLandmarks().getValue());
         renderActions();
     }
 
@@ -164,6 +212,7 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
         getBinding().btnPreviewFinishVisit.setEnabled(sameVisit && !ending);
         if (sameVisit) {
             getBinding().btnPreviewDirections.setText(R.string.preview_open_visit);
+            getBinding().btnPreviewDirections.setIconResource(R.drawable.ic_arrow_forward);
             getBinding().btnPreviewDirections.setEnabled(!ending);
             getBinding().btnPreviewDirections.setOnClickListener(v -> NavHostFragment.findNavController(this)
                     .navigate(R.id.action_heritage_preview_to_heritage_explore));
@@ -180,6 +229,7 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
         boolean tracking = detail != null && detail.getId() != null && trackingTarget != null
                 && detail.getId().equals(trackingTarget.getDestinationId());
         getBinding().btnPreviewDirections.setText(tracking ? R.string.preview_reopen_directions : R.string.preview_directions);
+        getBinding().btnPreviewDirections.setIconResource(R.drawable.ic_directions_walk);
         GeoPointDto center = detail == null || detail.getGeofence() == null ? null : detail.getGeofence().getCenter();
         Integer radius = detail == null || detail.getGeofence() == null ? null : detail.getGeofence().getRadiusMeters();
         getBinding().btnPreviewDirections.setEnabled(center != null);
@@ -213,7 +263,56 @@ public class HeritagePreviewFragment extends BaseFragment<FragmentHeritagePrevie
 
     private void bindLandmarks(@Nullable List<LandmarkDto> landmarks) {
         landmarkAdapter.submitList(landmarks);
+        getBinding().layoutPreviewStamps.setVisibility(landmarks != null ? View.VISIBLE : View.GONE);
+        renderStamps(viewModel.getDetail().getValue(), landmarks);
         renderLandmarksState();
+    }
+
+    private void renderStamps(@Nullable DestinationDetailDto detail, @Nullable List<LandmarkDto> landmarks) {
+        if (stampAdapter == null || detail == null || getView() == null) return;
+        List<HeritageStampAdapter.StampItem> collected = new ArrayList<>();
+        List<HeritageStampAdapter.StampItem> lockedWithArt = new ArrayList<>();
+        List<HeritageStampAdapter.StampItem> lockedWithoutArt = new ArrayList<>();
+
+        VisitDto visit = viewModel.getOpenVisit().getValue();
+        boolean heritageCollected = heritageStampCollected
+                || (visit != null && visit.isOpenForDestination(detail.getId()));
+        String heritageArt = StampArtworkResolver.forHeritage(detail.getId(), detail.getName());
+        HeritageStampAdapter.StampItem heritageStamp = new HeritageStampAdapter.StampItem(
+                detail.getName(), heritageArt, heritageCollected, false);
+        if (heritageCollected) {
+            collected.add(heritageStamp);
+        } else if (heritageArt != null) {
+            lockedWithArt.add(heritageStamp);
+        } else {
+            lockedWithoutArt.add(heritageStamp);
+        }
+
+        if (landmarks != null) {
+            for (LandmarkDto lm : landmarks) {
+                boolean isCollected = lm.getId() != null && collectedLandmarkIds.contains(lm.getId());
+                String art = StampArtworkResolver.forLandmark(lm.getId(), lm.getName());
+                HeritageStampAdapter.StampItem item = new HeritageStampAdapter.StampItem(
+                        lm.getName(), art, isCollected, false);
+                if (isCollected) {
+                    collected.add(item);
+                } else if (art != null) {
+                    lockedWithArt.add(item);
+                } else {
+                    lockedWithoutArt.add(item);
+                }
+            }
+        }
+
+        int totalStamps = (landmarks == null ? 0 : landmarks.size()) + 1;
+        getBinding().tvPreviewStampsHeading.setText(
+                getString(R.string.preview_stamps_heading, collected.size(), totalStamps));
+
+        List<HeritageStampAdapter.StampItem> ordered = new ArrayList<>(totalStamps);
+        ordered.addAll(collected);
+        ordered.addAll(lockedWithArt);
+        ordered.addAll(lockedWithoutArt);
+        stampAdapter.submitList(ordered);
     }
 
     /** E7 (no landmarks) and a section-level error that leaves the rest of the page usable. */

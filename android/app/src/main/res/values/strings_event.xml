@@ -15,6 +15,8 @@
     <string name="evt_phase_scheduled">Sắp diễn ra</string>
     <string name="evt_phase_ongoing">Đang diễn ra</string>
     <string name="evt_phase_ended">Đã kết thúc</string>
+    <string name="evt_scheduled_date_short">Diễn ra %1$s</string>
+    <string name="evt_scheduled_when_detail">Sẽ diễn ra: %1$s</string>
     <string name="evt_venue_unknown">Chưa rõ địa điểm</string>
     <string name="evt_no_description">Chưa có mô tả cho sự kiện này.</string>
     <string name="evt_source_unknown">Chưa rõ nguồn sự kiện.</string>
@@ -26,6 +28,17 @@
     <string name="evt_create_memory">Tạo kỷ niệm sự kiện</string>
     <string name="evt_ended_note">Sự kiện đã kết thúc, không thể tạo kỷ niệm mới.</string>
     <string name="evt_capture">Chụp ảnh</string>
-    <string name="evt_memory_note">Ảnh tự lưu vào Nhật ký.</string>
+    <string name="evt_memory_note">Ảnh tự lưu vào Nhật ký. Sự kiện này không gắn di sản nên không có tem.</string>
     <string name="evt_memory_empty">Chưa có ảnh nào ở sự kiện này.</string>
+
+    <!-- Figma v3 additions for P12, P13/P13b, P14 -->
+    <string name="evt_filter_30_days">30 ngày tới</string>
+    <string name="evt_filter_ongoing">Đang diễn ra</string>
+    <string name="evt_filter_scheduled">Sắp diễn ra</string>
+    <string name="evt_filter_empty">Không có sự kiện phù hợp bộ lọc này.</string>
+    <string name="evt_linked_heritage_eyebrow">Diễn ra tại di sản</string>
+    <string name="evt_linked_heritage_action">Xem chi tiết di sản liên kết</string>
+    <string name="evt_standalone_note">Sự kiện không gắn di sản: bạn vẫn có thể chụp ảnh kỷ niệm tại sự kiện. Ảnh tự lưu vào Nhật ký, không có tem.</string>
+    <string name="evt_memory_title">Kỷ niệm sự kiện</string>
+    <string name="evt_memory_photos_heading">Ảnh của bạn</string>
 </resources>

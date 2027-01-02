@@ -54,7 +54,13 @@
     <string name="ai_landmark_stamp_new">Vừa nhận tem công trình mới!</string>
     <string name="ai_landmark_stamp_collected">Đã sưu tầm tem công trình</string>
     <string name="ai_landmark_stamp_subtitle">Tem đã lưu vào Bộ sưu tập tem di sản của bạn.</string>
+    <string name="ai_landmark_stamp_subtitle_heritage">Tem công trình của %1$s</string>
+    <string name="ai_landmark_default_category">Kiến trúc</string>
+    <string name="ai_landmark_fact_era">Niên đại</string>
+    <string name="ai_landmark_fact_structure">Kết cấu</string>
+    <string name="ai_landmark_fact_location">Vị trí</string>
     <string name="ai_landmark_section_summary">Giới thiệu</string>
+    <string name="ai_landmark_section_highlights">Điểm nhấn kiến trúc</string>
     <string name="ai_landmark_section_history">Lịch sử &amp; Kiến trúc</string>
     <string name="ai_landmark_ask_ai">Hỏi AI về công trình này</string>
     <string name="ai_landmark_not_found">Không tìm thấy thông tin công trình này.</string>
@@ -67,4 +73,23 @@
     <string name="ai_camera_photo_id_hint">Mã ảnh đã tải lên (photoId UUID)</string>
     <string name="ai_camera_start_recognition">Nhận diện công trình</string>
     <string name="ai_camera_photo_id_required">Vui lòng nhập mã ảnh hợp lệ để nhận diện.</string>
+
+    <!-- P22b Post-capture Recognition Waiting Overlay -->
+    <string name="ai_wait_live_pill">Đang quét AI</string>
+    <string name="ai_wait_slow_pill">Mạng chậm · Đang xử lý</string>
+    <string name="ai_wait_eyebrow">NHẬN DIỆN KIẾN TRÚC AI</string>
+    <string name="ai_wait_eyebrow_slow">KẾT NỐI MẠNG CHẬM</string>
+    <string name="ai_wait_title">Đang nhận diện di sản…</string>
+    <string name="ai_wait_title_slow">Vẫn đang phân tích ảnh…</string>
+    <string name="ai_wait_step_saving">Đang lưu ảnh vào chuyến tham quan…</string>
+    <string name="ai_wait_step_saved">Đã lưu ảnh vào chuyến tham quan</string>
+    <string name="ai_wait_step_matching_pending">Đối chiếu kiến trúc di sản Hà Nội</string>
+    <string name="ai_wait_step_matching_active">Đang đối chiếu kiến trúc di sản Hà Nội…</string>
+    <string name="ai_wait_slow_notice_saved">Ảnh đã lưu an toàn vào Nhật ký. Bạn có thể đợi thêm hoặc tiếp tục chụp ngay.</string>
+    <string name="ai_wait_slow_notice_uploading">Kết nối mạng hơi chậm. Hệ thống vẫn đang tải ảnh lên và nhận diện di sản cho bạn.</string>
+    <string name="ai_wait_cancel_retake">Hủy &amp; chụp lại</string>
+    <string name="ai_wait_continue_shooting">Tiếp tục chụp ảnh</string>
+    <string name="ai_wait_cancel_recognition">Hủy nhận diện</string>
+    <string name="ai_wait_close_cd">Hủy nhận diện và quay lại camera</string>
+    <string name="ai_wait_unknown_toast">Chưa nhận ra công trình — ảnh đã lưu vào Nhật ký</string>
 </resources>

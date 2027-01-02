@@ -9,13 +9,13 @@
         android:icon="@drawable/ic_nav_map"
         android:title="@string/nav_map" />
     <item
-        android:id="@+id/nav_camera"
-        android:icon="@drawable/ic_nav_camera"
-        android:title="@string/nav_camera" />
+        android:id="@+id/nav_events"
+        android:icon="@drawable/ic_nav_event"
+        android:title="@string/nav_events" />
     <item
         android:id="@+id/nav_album"
-        android:icon="@drawable/ic_nav_album"
-        android:title="@string/nav_album" />
+        android:icon="@drawable/ic_nav_journal"
+        android:title="@string/nav_journal" />
     <item
         android:id="@+id/nav_profile"
         android:icon="@drawable/ic_nav_profile"

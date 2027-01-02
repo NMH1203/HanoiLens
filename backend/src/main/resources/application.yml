@@ -82,3 +82,6 @@ hanoilens:
     photo-wait-interval-ms: ${RECAP_PHOTO_WAIT_INTERVAL_MS:300}
     rag-narrative-enabled: ${RECAP_RAG_NARRATIVE_ENABLED:true}
     late-photo-refresh-window-minutes: ${RECAP_LATE_PHOTO_REFRESH_WINDOW_MINUTES:60}
+  events:
+    ingestion:
+      enabled: ${EVENTS_INGESTION_ENABLED:true}

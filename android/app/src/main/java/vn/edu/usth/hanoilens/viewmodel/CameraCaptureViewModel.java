@@ -18,10 +18,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import vn.edu.usth.hanoilens.data.local.PendingUploadEntity;
+import vn.edu.usth.hanoilens.data.model.LandmarkDetailDto;
+import vn.edu.usth.hanoilens.data.model.RecognitionResultDto;
+import vn.edu.usth.hanoilens.data.model.UnlockLandmarkResponseDto;
 import vn.edu.usth.hanoilens.data.model.VisitDetailDto;
 import vn.edu.usth.hanoilens.data.model.VisitDto;
+import vn.edu.usth.hanoilens.data.repository.AiRepository;
 import vn.edu.usth.hanoilens.data.repository.CameraMediaRepository;
 import vn.edu.usth.hanoilens.data.repository.VisitRepository;
+import vn.edu.usth.hanoilens.util.ConsumableEvent;
 
 /**
  * MVVM ViewModel for {@code CameraCaptureFragment} (P21 / Task T25).
@@ -44,12 +49,52 @@ public class CameraCaptureViewModel extends BaseViewModel {
         FAILED
     }
 
+    /** Visual state of the P22b post-capture AI recognition waiting overlay. */
+    public enum RecognitionWaitState {
+        HIDDEN,
+        SAVING_PHOTO,
+        ANALYZING_AI,
+        SLOW_NETWORK
+    }
+
     public static final float ZOOM_ULTRA_WIDE = 0.5f;
     public static final float ZOOM_DEFAULT = 1.0f;
     public static final float ZOOM_TELE = 2.0f;
+    public static final long SLOW_NETWORK_THRESHOLD_MS = 5000L;
+
+    public static final class LandmarkUnlockCelebration {
+        @NonNull public final String landmarkId;
+        @NonNull public final String landmarkName;
+        @Nullable public final String destinationId;
+        @NonNull public final String destinationName;
+        @Nullable public final String stampArtworkUrl;
+        public final float confidence;
+        @Nullable public final String photoUri;
+        public final boolean newlyUnlocked;
+
+        public LandmarkUnlockCelebration(
+                @NonNull String landmarkId,
+                @NonNull String landmarkName,
+                @Nullable String destinationId,
+                @NonNull String destinationName,
+                @Nullable String stampArtworkUrl,
+                float confidence,
+                @Nullable String photoUri,
+                boolean newlyUnlocked) {
+            this.landmarkId = landmarkId;
+            this.landmarkName = landmarkName;
+            this.destinationId = destinationId;
+            this.destinationName = destinationName;
+            this.stampArtworkUrl = stampArtworkUrl;
+            this.confidence = confidence;
+            this.photoUri = photoUri;
+            this.newlyUnlocked = newlyUnlocked;
+        }
+    }
 
     private final CameraMediaRepository cameraMediaRepository;
     private final VisitRepository visitRepository;
+    private final AiRepository aiRepository;
 
     private final MutableLiveData<String> activeVisitIdLive = new MutableLiveData<>(null);
     private final LiveData<List<PendingUploadEntity>> visitUploads;
@@ -64,12 +109,22 @@ public class CameraCaptureViewModel extends BaseViewModel {
     private final MutableLiveData<Integer> flashMode = new MutableLiveData<>(ImageCapture.FLASH_MODE_OFF);
     private final MutableLiveData<Integer> lensFacing = new MutableLiveData<>(CameraSelector.LENS_FACING_BACK);
     private final MutableLiveData<Float> selectedZoomRatio = new MutableLiveData<>(ZOOM_DEFAULT);
+    private final MutableLiveData<RecognitionWaitState> recognitionWaitState =
+            new MutableLiveData<>(RecognitionWaitState.HIDDEN);
+    private final MutableLiveData<String> capturedPreviewPath = new MutableLiveData<>(null);
+    private final MutableLiveData<Boolean> photoSavedDuringWait = new MutableLiveData<>(false);
+    private final MutableLiveData<ConsumableEvent<Boolean>> recognitionUnknownNotice =
+            new MutableLiveData<>();
+    private final MutableLiveData<ConsumableEvent<LandmarkUnlockCelebration>> autoUnlockNavigation =
+            new MutableLiveData<>();
 
     private final AtomicLong captureSequence = new AtomicLong(0L);
     private final AtomicReference<String> activePollingPhotoId = new AtomicReference<>(null);
     private final AtomicReference<String> activeThumbnailFetchPhotoId = new AtomicReference<>(null);
     private final Set<String> timedOutPhotoIds = ConcurrentHashMap.newKeySet();
+    private final Set<String> autoRecognizedPhotoIds = ConcurrentHashMap.newKeySet();
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    @Nullable private Runnable slowNetworkRunnable;
 
     @Nullable private String activeVisitId;
     @Nullable private String activeDestinationId;
@@ -86,6 +141,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
         super(application);
         this.cameraMediaRepository = new CameraMediaRepository(application);
         this.visitRepository = new VisitRepository(application);
+        this.aiRepository = new AiRepository(application);
         this.visitUploads = Transformations.switchMap(activeVisitIdLive, visitId -> {
             if (visitId == null || visitId.trim().isEmpty()) {
                 return new MutableLiveData<>(Collections.emptyList());
@@ -136,6 +192,80 @@ public class CameraCaptureViewModel extends BaseViewModel {
 
     public LiveData<Float> getSelectedZoomRatio() {
         return selectedZoomRatio;
+    }
+
+    public LiveData<ConsumableEvent<LandmarkUnlockCelebration>> getAutoUnlockNavigation() {
+        return autoUnlockNavigation;
+    }
+
+    public LiveData<RecognitionWaitState> getRecognitionWaitState() {
+        return recognitionWaitState;
+    }
+
+    public LiveData<String> getCapturedPreviewPath() {
+        return capturedPreviewPath;
+    }
+
+    public LiveData<Boolean> getPhotoSavedDuringWait() {
+        return photoSavedDuringWait;
+    }
+
+    public LiveData<ConsumableEvent<Boolean>> getRecognitionUnknownNotice() {
+        return recognitionUnknownNotice;
+    }
+
+    /** Pure transition helper: advances SAVING_PHOTO to ANALYZING_AI while preserving SLOW_NETWORK. */
+    @NonNull
+    public static RecognitionWaitState nextStateOnPhotoReady(@Nullable RecognitionWaitState current) {
+        if (current == RecognitionWaitState.SLOW_NETWORK) {
+            return RecognitionWaitState.SLOW_NETWORK;
+        }
+        return RecognitionWaitState.ANALYZING_AI;
+    }
+
+    /** Pure transition helper: upgrades active waiting states to SLOW_NETWORK after threshold. */
+    @NonNull
+    public static RecognitionWaitState nextStateOnSlowTimer(@Nullable RecognitionWaitState current) {
+        if (current == RecognitionWaitState.SAVING_PHOTO || current == RecognitionWaitState.ANALYZING_AI) {
+            return RecognitionWaitState.SLOW_NETWORK;
+        }
+        return current == null ? RecognitionWaitState.HIDDEN : current;
+    }
+
+    /** Dismisses the P22b waiting overlay and ignores late AI results for the cancelled capture. */
+    public void cancelRecognitionWait() {
+        captureSequence.incrementAndGet();
+        cancelSlowNetworkTimer();
+        recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
+        photoSavedDuringWait.postValue(false);
+        CaptureState current = captureState.getValue();
+        if (current == CaptureState.CAPTURING
+                || current == CaptureState.UPLOADING
+                || current == CaptureState.PROCESSING) {
+            captureState.postValue(CaptureState.IDLE);
+        }
+    }
+
+    private void scheduleSlowNetworkTimer(final long seq) {
+        cancelSlowNetworkTimer();
+        Runnable task = () -> {
+            if (captureSequence.get() != seq) {
+                return;
+            }
+            RecognitionWaitState next = nextStateOnSlowTimer(recognitionWaitState.getValue());
+            if (next != recognitionWaitState.getValue()) {
+                recognitionWaitState.postValue(next);
+            }
+        };
+        slowNetworkRunnable = task;
+        mainHandler.postDelayed(task, SLOW_NETWORK_THRESHOLD_MS);
+    }
+
+    private void cancelSlowNetworkTimer() {
+        if (slowNetworkRunnable != null) {
+            mainHandler.removeCallbacks(slowNetworkRunnable);
+            slowNetworkRunnable = null;
+        }
     }
 
     public boolean hasActiveVisit() {
@@ -411,6 +541,10 @@ public class CameraCaptureViewModel extends BaseViewModel {
         activeLocalFilePath = photoFile.getAbsolutePath();
         initialCapturePath = photoFile.getAbsolutePath();
         activeLocalCreatedAtMs = System.currentTimeMillis();
+        capturedPreviewPath.postValue(photoFile.getAbsolutePath());
+        photoSavedDuringWait.postValue(false);
+        recognitionWaitState.postValue(RecognitionWaitState.SAVING_PHOTO);
+        scheduleSlowNetworkTimer(seq);
         captureState.postValue(CaptureState.UPLOADING);
 
         cameraMediaRepository.sanitizeUploadAndPoll(
@@ -546,6 +680,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
 
     private void resetVisitPhotoState() {
         captureSequence.incrementAndGet();
+        cancelSlowNetworkTimer();
         initialCapturePath = null;
         activeLocalId = null;
         activeLocalFilePath = null;
@@ -554,6 +689,9 @@ public class CameraCaptureViewModel extends BaseViewModel {
         activeThumbnailFetchPhotoId.set(null);
         timedOutPhotoIds.clear();
         clearDisplayedPhoto();
+        capturedPreviewPath.postValue(null);
+        photoSavedDuringWait.postValue(false);
+        recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
         processingTimedOut.postValue(false);
         statusErrorCode.postValue(null);
     }
@@ -594,7 +732,10 @@ public class CameraCaptureViewModel extends BaseViewModel {
                     processingTimedOut.postValue(false);
                     statusErrorCode.postValue(null);
                     latestThumbnailUrl.postValue(thumbnailUrl);
+                    photoSavedDuringWait.postValue(true);
+                    recognitionWaitState.postValue(nextStateOnPhotoReady(recognitionWaitState.getValue()));
                     captureState.postValue(CaptureState.READY);
+                    triggerAutoRecognition(seq, photoId, thumbnailUrl);
                 }
             }
 
@@ -605,6 +746,7 @@ public class CameraCaptureViewModel extends BaseViewModel {
                 if (captureSequence.get() == seq) {
                     latestPhotoId.postValue(photoId);
                     processingTimedOut.postValue(true);
+                    recognitionWaitState.postValue(RecognitionWaitState.SLOW_NETWORK);
                     captureState.postValue(CaptureState.PROCESSING);
                 }
             }
@@ -613,6 +755,8 @@ public class CameraCaptureViewModel extends BaseViewModel {
             public void onQueuedOffline(@NonNull String localId) {
                 if (captureSequence.get() == seq) {
                     activeLocalId = localId;
+                    cancelSlowNetworkTimer();
+                    recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
                     processingTimedOut.postValue(false);
                     captureState.postValue(CaptureState.QUEUED_OFFLINE);
                     initialCapturePath = null;
@@ -630,6 +774,8 @@ public class CameraCaptureViewModel extends BaseViewModel {
             public void onError(@NonNull String errorCode) {
                 if (captureSequence.get() == seq) {
                     activePollingPhotoId.set(null);
+                    cancelSlowNetworkTimer();
+                    recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
                     processingTimedOut.postValue(false);
                     statusErrorCode.postValue(errorCode);
                     captureState.postValue(CaptureState.FAILED);
@@ -638,8 +784,120 @@ public class CameraCaptureViewModel extends BaseViewModel {
         };
     }
 
+    /** Automatically recognizes each newly captured photo and unlocks recognized landmarks. */
+    private void triggerAutoRecognition(final long seq, @NonNull String photoId, @Nullable String thumbnailUrl) {
+        if (!autoRecognizedPhotoIds.add(photoId)) {
+            cancelSlowNetworkTimer();
+            recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
+            return;
+        }
+        aiRepository.recognizeLandmark(photoId, new AiRepository.CallbackResult<RecognitionResultDto>() {
+            @Override
+            public void onSuccess(@NonNull RecognitionResultDto result) {
+                if (captureSequence.get() != seq) {
+                    return;
+                }
+                if (!result.isRecognized()
+                        || result.getLandmarkId() == null
+                        || result.getLandmarkId().trim().isEmpty()) {
+                    cancelSlowNetworkTimer();
+                    recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
+                    recognitionUnknownNotice.postValue(new ConsumableEvent<>(true));
+                    return;
+                }
+                final String landmarkId = result.getLandmarkId().trim();
+                final float confidence = (float) result.getConfidence();
+                final String visitId = activeVisitId;
+                if (visitId != null && !visitId.trim().isEmpty() && result.getId() != null) {
+                    aiRepository.unlockVisitLandmark(visitId, landmarkId, result.getId(),
+                            new AiRepository.CallbackResult<UnlockLandmarkResponseDto>() {
+                                @Override
+                                public void onSuccess(@NonNull UnlockLandmarkResponseDto data) {
+                                    if (captureSequence.get() != seq) {
+                                        return;
+                                    }
+                                    LandmarkDetailDto lm = data.getLandmark();
+                                    String lmName = lm != null && lm.getName() != null ? lm.getName() : "";
+                                    String destId = lm != null && lm.getDestinationId() != null
+                                            ? lm.getDestinationId() : activeDestinationId;
+                                    String artwork = data.getStampCollected() != null
+                                            ? data.getStampCollected().getArtworkUrl() : null;
+                                    boolean newlyUnlocked = data.getStampCollected() != null;
+                                    if (lmName.isEmpty()) {
+                                        fetchDetailAndEmitUnlock(seq, landmarkId, destId, artwork,
+                                                confidence, thumbnailUrl, newlyUnlocked);
+                                    } else {
+                                        cancelSlowNetworkTimer();
+                                        recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
+                                        autoUnlockNavigation.postValue(new ConsumableEvent<>(
+                                                new LandmarkUnlockCelebration(
+                                                        landmarkId, lmName, destId, activeDestinationName,
+                                                        artwork, confidence, thumbnailUrl, newlyUnlocked)));
+                                    }
+                                }
+
+                                @Override
+                                public void onError(@NonNull AiRepository.AiError error) {
+                                    // Still show celebration + info even if visit unlock failed (e.g. different destination).
+                                    fetchDetailAndEmitUnlock(seq, landmarkId, activeDestinationId, null,
+                                            confidence, thumbnailUrl, false);
+                                }
+                            });
+                } else {
+                    fetchDetailAndEmitUnlock(seq, landmarkId, activeDestinationId, null,
+                            confidence, thumbnailUrl, false);
+                }
+            }
+
+            @Override
+            public void onError(@NonNull AiRepository.AiError error) {
+                if (captureSequence.get() == seq) {
+                    cancelSlowNetworkTimer();
+                    recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
+                    recognitionUnknownNotice.postValue(new ConsumableEvent<>(true));
+                }
+            }
+        });
+    }
+
+    private void fetchDetailAndEmitUnlock(
+            final long seq,
+            @NonNull String landmarkId,
+            @Nullable String fallbackDestId,
+            @Nullable String stampArtworkUrl,
+            float confidence,
+            @Nullable String photoUri,
+            boolean newlyUnlocked) {
+        aiRepository.getLandmarkDetail(landmarkId, new AiRepository.CallbackResult<LandmarkDetailDto>() {
+            @Override
+            public void onSuccess(@NonNull LandmarkDetailDto detail) {
+                if (captureSequence.get() != seq) {
+                    return;
+                }
+                cancelSlowNetworkTimer();
+                recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
+                String name = detail.getName() != null && !detail.getName().isEmpty()
+                        ? detail.getName() : landmarkId;
+                String destId = detail.getDestinationId() != null ? detail.getDestinationId() : fallbackDestId;
+                autoUnlockNavigation.postValue(new ConsumableEvent<>(new LandmarkUnlockCelebration(
+                        landmarkId, name, destId, activeDestinationName,
+                        stampArtworkUrl, confidence, photoUri, newlyUnlocked)));
+            }
+
+            @Override
+            public void onError(@NonNull AiRepository.AiError error) {
+                if (captureSequence.get() == seq) {
+                    cancelSlowNetworkTimer();
+                    recognitionWaitState.postValue(RecognitionWaitState.HIDDEN);
+                    recognitionUnknownNotice.postValue(new ConsumableEvent<>(true));
+                }
+            }
+        });
+    }
+
     @Override
     protected void onCleared() {
+        cancelSlowNetworkTimer();
         super.onCleared();
         cameraMediaRepository.shutdown();
     }

@@ -26,12 +26,13 @@
             android:textAppearance="?attr/textAppearanceHeadlineMedium"
             android:textColor="@color/on_surface" />
 
-        <ImageButton
+        <ImageView
             android:id="@+id/btn_explore_account"
             android:layout_width="@dimen/touch_min"
             android:layout_height="@dimen/touch_min"
-            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="false"
             android:contentDescription="@string/explore_account_action"
+            android:focusable="false"
             android:padding="@dimen/space_4"
             android:scaleType="centerInside"
             android:src="@drawable/ic_account_circle"

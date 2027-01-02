@@ -23,8 +23,6 @@ public class VisitViewModel extends BaseViewModel {
 
     /** One-shot navigation requests for the parent fragment. */
     public static final String NAV_HOME = "HOME";
-    /** Prefix of the navigation request sent after a successful end: "ENDED:" + visit id (P31 shows the summary). */
-    public static final String NAV_ENDED_PREFIX = "ENDED:";
 
     private final VisitRepository repository;
     private final MutableLiveData<VisitDetailDto> visit = new MutableLiveData<>();
@@ -158,7 +156,7 @@ public class VisitViewModel extends BaseViewModel {
             @Override
             public void onSuccess(@Nullable EndVisitResponseDto value) {
                 isLoading.setValue(false);
-                navigation.setValue(new ConsumableEvent<>(NAV_ENDED_PREFIX + current.getId()));
+                navigation.setValue(new ConsumableEvent<>(NAV_HOME));
             }
 
             @Override

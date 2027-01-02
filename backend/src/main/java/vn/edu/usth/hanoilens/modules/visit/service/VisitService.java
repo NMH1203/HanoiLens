@@ -20,6 +20,7 @@ import vn.edu.usth.hanoilens.modules.identity.UserView;
 import vn.edu.usth.hanoilens.modules.visit.RecognitionLookup;
 import vn.edu.usth.hanoilens.modules.visit.RecognitionLookup.RecognitionRef;
 import vn.edu.usth.hanoilens.modules.visit.VisitEnded;
+import vn.edu.usth.hanoilens.modules.visit.VisitPhotoCountLookup;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.DestinationBrief;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndVisitRequest;
 import vn.edu.usth.hanoilens.modules.visit.dto.VisitDtos.EndVisitResponse;
@@ -63,18 +64,20 @@ public class VisitService {
     private final DestinationApi destinations;
     private final StampCatalogueApi stamps;
     private final RecognitionLookup recognitions;
+    private final VisitPhotoCountLookup photoCounts;
     private final IdentityApi identities;
     private final ApplicationEventPublisher events;
 
     VisitService(VisitRepository visits, VisitQueryRepository queries, VisitJdbcRepository jdbc,
             DestinationApi destinations, StampCatalogueApi stamps, RecognitionLookup recognitions,
-            IdentityApi identities, ApplicationEventPublisher events) {
+            VisitPhotoCountLookup photoCounts, IdentityApi identities, ApplicationEventPublisher events) {
         this.visits = visits;
         this.queries = queries;
         this.jdbc = jdbc;
         this.destinations = destinations;
         this.stamps = stamps;
         this.recognitions = recognitions;
+        this.photoCounts = photoCounts;
         this.identities = identities;
         this.events = events;
     }
@@ -94,7 +97,7 @@ public class VisitService {
         destinations.consumeArrivalCheck(userId, request.destinationId(), request.arrivalCheckId(), visit.getId());
         // The heritage stamp is collected when the visit is created (ADR 011); null if the user already owns it.
         StampRef collected = collect(userId, visit.getId(), stamps.heritageStamp(request.destinationId()));
-        return StartVisitResponse.of(view(visit, 0, lookupDestinations(List.of(visit))), collected);
+        return StartVisitResponse.of(view(visit, 0, 0, lookupDestinations(List.of(visit))), collected);
     }
 
     /** Collects a catalogue stamp for the user; returns it only when it was newly collected. */
@@ -145,8 +148,11 @@ public class VisitService {
         List<Visit> page = hasMore ? rows.subList(0, limit) : rows;
 
         Map<UUID, DestinationRef> refs = lookupDestinations(page);
-        Map<UUID, Integer> counts = jdbc.countVisitedLandmarks(page.stream().map(Visit::getId).toList());
-        List<VisitView> views = page.stream().map(j -> view(j, counts.getOrDefault(j.getId(), 0), refs)).toList();
+        List<UUID> pageIds = page.stream().map(Visit::getId).toList();
+        Map<UUID, Integer> counts = jdbc.countVisitedLandmarks(pageIds);
+        Map<UUID, Integer> readyPhotos = photoCounts.countReadyPhotosByVisitIds(pageIds);
+        List<VisitView> views = page.stream().map(j -> view(j, counts.getOrDefault(j.getId(), 0),
+                readyPhotos.getOrDefault(j.getId(), 0), refs)).toList();
         Visit last = page.isEmpty() ? null : page.get(page.size() - 1);
         return PagedResponse.of(views,
                 hasMore && last != null ? Cursors.encodeKeyset(last.getStartedAt(), last.getId()) : null);
@@ -157,9 +163,11 @@ public class VisitService {
         Visit j = owned(userId, visitId);
         List<VisitedLandmark> landmarks = jdbc.findLandmarkVisits(j.getId()).stream()
                 .map(v -> new VisitedLandmark(v.landmarkId(), v.recognitionId(), v.visitedAt())).toList();
-        VisitView v = view(j, landmarks.size(), lookupDestinations(List.of(j)));
+        int readyPhotos = photoCounts.countReadyPhotos(j.getId());
+        VisitView v = view(j, landmarks.size(), readyPhotos, lookupDestinations(List.of(j)));
         return new VisitDetail(v.id(), v.destination(), v.status(), v.startedAt(), v.pausedAt(), v.endedAt(),
-                v.unlockedLandmarkCount(), v.locationPrecision(), v.createdAt(), v.updatedAt(), landmarks);
+                v.unlockedLandmarkCount(), v.photoCount(), v.locationPrecision(), v.createdAt(), v.updatedAt(),
+                landmarks);
     }
 
     // ---- transitions -------------------------------------------------------------------------------
@@ -264,7 +272,8 @@ public class VisitService {
     }
 
     private VisitView toView(Visit j) {
-        return view(j, jdbc.findVisitedLandmarkIds(j.getId()).size(), lookupDestinations(List.of(j)));
+        return view(j, jdbc.findVisitedLandmarkIds(j.getId()).size(),
+                photoCounts.countReadyPhotos(j.getId()), lookupDestinations(List.of(j)));
     }
 
     private Map<UUID, DestinationRef> lookupDestinations(List<Visit> page) {
@@ -273,10 +282,10 @@ public class VisitService {
                 .stream().collect(Collectors.toMap(DestinationRef::id, d -> d, (a, b) -> a, HashMap::new));
     }
 
-    private static VisitView view(Visit j, int visitedLandmarkCount, Map<UUID, DestinationRef> refs) {
+    private static VisitView view(Visit j, int visitedLandmarkCount, int photoCount, Map<UUID, DestinationRef> refs) {
         DestinationRef ref = refs.get(j.getDestinationId());
         return new VisitView(j.getId(), new DestinationBrief(j.getDestinationId(), ref == null ? null : ref.name()),
-                j.getStatus(), j.getStartedAt(), j.getPausedAt(), j.getEndedAt(), visitedLandmarkCount,
+                j.getStatus(), j.getStartedAt(), j.getPausedAt(), j.getEndedAt(), visitedLandmarkCount, photoCount,
                 LocationPrecision.valueOf(j.getLocationPrecision()), j.getStartedAt(), j.getUpdatedAt());
     }
 }

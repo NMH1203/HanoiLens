@@ -1,57 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@color/surface"
-    android:orientation="vertical"
-    android:paddingStart="@dimen/screen_margin"
-    android:paddingTop="@dimen/space_5"
-    android:paddingEnd="@dimen/screen_margin">
+    android:orientation="vertical">
 
-    <TextView
-        android:id="@+id/tv_journal_title"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/jr_title"
-        android:textAppearance="?attr/textAppearanceHeadlineMedium"
-        android:textColor="@color/on_surface" />
-
-    <TextView
-        android:id="@+id/tv_journal_banner"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_2"
-        android:text="@string/jr_banner"
-        android:textColor="@color/on_surface_variant" />
-
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/btn_journal_stamps"
-        style="@style/Widget.Material3.Button.OutlinedButton"
-        android:layout_width="match_parent"
-        android:layout_height="@dimen/button_height_l"
-        android:layout_marginTop="@dimen/space_4"
-        android:text="@string/jr_stamps_button" />
-
+    <!-- Root top bar (Figma v3 P32 2113:480) -->
     <LinearLayout
-        android:id="@+id/group_journal_albums"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_5"
-        android:orientation="vertical"
-        android:visibility="gone">
+        android:layout_height="@dimen/top_bar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/screen_margin"
+        android:paddingEnd="@dimen/space_3">
 
         <TextView
-            android:layout_width="match_parent"
+            android:id="@+id/tv_journal_title"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:text="@string/jr_albums_title"
-            android:textAppearance="?attr/textAppearanceTitleMedium"
+            android:layout_weight="1"
+            android:text="@string/journal_title"
+            android:textAppearance="?attr/textAppearanceHeadlineMedium"
             android:textColor="@color/on_surface" />
 
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rv_journal_albums"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="@dimen/space_2" />
+        <ImageView
+            android:id="@+id/btn_journal_profile"
+            android:layout_width="@dimen/touch_min"
+            android:layout_height="@dimen/touch_min"
+            android:clickable="false"
+            android:contentDescription="@string/explore_account_action"
+            android:focusable="false"
+            android:padding="@dimen/space_4"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_account_circle"
+            app:tint="@color/on_surface" />
     </LinearLayout>
 
     <ProgressBar
@@ -59,52 +42,181 @@
         style="?android:attr/progressBarStyleHorizontal"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_3"
-        android:contentDescription="@string/jr_loading"
+        android:layout_marginStart="@dimen/screen_margin"
+        android:layout_marginEnd="@dimen/screen_margin"
+        android:contentDescription="@string/journal_loading"
         android:indeterminate="true"
         android:visibility="gone" />
 
-    <LinearLayout
-        android:id="@+id/group_journal_error"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_3"
-        android:background="@color/error_container"
-        android:orientation="vertical"
-        android:padding="@dimen/space_4"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/tv_journal_error"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:textColor="@color/on_error_container" />
-
-        <com.google.android.material.button.MaterialButton
-            android:id="@+id/btn_journal_retry"
-            style="@style/Widget.Material3.Button.OutlinedButton"
-            android:layout_width="wrap_content"
-            android:layout_height="@dimen/button_height_m"
-            android:layout_marginTop="@dimen/space_3"
-            android:text="@string/jr_retry" />
-    </LinearLayout>
-
-    <TextView
-        android:id="@+id/tv_journal_empty"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="@dimen/space_7"
-        android:gravity="center"
-        android:text="@string/jr_empty"
-        android:textColor="@color/on_surface_variant"
-        android:visibility="gone" />
-
-    <androidx.recyclerview.widget.RecyclerView
-        android:id="@+id/rv_journal_trips"
+    <androidx.core.widget.NestedScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_marginTop="@dimen/space_4"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:paddingBottom="112dp" />
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingStart="@dimen/screen_margin"
+            android:paddingTop="@dimen/space_2"
+            android:paddingEnd="@dimen/screen_margin"
+            android:paddingBottom="104dp">
+
+            <!-- Error card -->
+            <com.google.android.material.card.MaterialCardView
+                android:id="@+id/card_journal_error"
+                style="@style/Widget.HanoiLens.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_4"
+                android:visibility="gone"
+                app:cardBackgroundColor="@color/error_container"
+                app:cardCornerRadius="@dimen/radius_lg">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:padding="@dimen/space_5">
+
+                    <TextView
+                        android:id="@+id/tv_journal_error"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:textAppearance="?attr/textAppearanceBodyMedium"
+                        android:textColor="@color/on_error_container" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_journal_retry"
+                        style="@style/Widget.HanoiLens.Button.Outlined"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="@dimen/space_3"
+                        android:text="@string/action_retry" />
+                </LinearLayout>
+            </com.google.android.material.card.MaterialCardView>
+
+            <!-- Album section (Album tự động + Album của tôi + Tạo album) -->
+            <LinearLayout
+                android:id="@+id/section_journal_albums"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_2"
+                android:orientation="vertical">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/journal_auto_albums_heading"
+                        android:textAppearance="?attr/textAppearanceTitleLarge"
+                        android:textColor="@color/on_surface" />
+
+                    <TextView
+                        android:id="@+id/btn_journal_create_album"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:minHeight="@dimen/touch_min"
+                        android:text="@string/journal_create_album"
+                        android:textAppearance="?attr/textAppearanceLabelLarge"
+                        android:textColor="@color/primary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/container_journal_albums"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_2"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/tv_journal_albums_empty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_2"
+                    android:text="@string/journal_albums_empty"
+                    android:textAppearance="?attr/textAppearanceBodySmall"
+                    android:textColor="@color/on_surface_variant"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Visits section (Chuyến khám phá) -->
+            <LinearLayout
+                android:id="@+id/section_journal_visits"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_5"
+                android:orientation="vertical">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/journal_visits_heading"
+                    android:textAppearance="?attr/textAppearanceTitleLarge"
+                    android:textColor="@color/on_surface" />
+
+                <LinearLayout
+                    android:id="@+id/container_journal_visits"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_3"
+                    android:orientation="vertical" />
+            </LinearLayout>
+
+            <!-- Empty state E4 -->
+            <LinearLayout
+                android:id="@+id/layout_journal_empty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/space_8"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="@dimen/space_5"
+                android:visibility="gone">
+
+                <ImageView
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
+                    android:alpha="0.55"
+                    android:contentDescription="@null"
+                    android:src="@drawable/ic_nav_album"
+                    app:tint="@color/on_surface_variant" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_4"
+                    android:gravity="center"
+                    android:text="@string/journal_empty_title"
+                    android:textAppearance="?attr/textAppearanceTitleMedium"
+                    android:textColor="@color/on_surface" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_2"
+                    android:gravity="center"
+                    android:text="@string/journal_empty_body"
+                    android:textAppearance="?attr/textAppearanceBodyMedium"
+                    android:textColor="@color/on_surface_variant" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btn_journal_explore"
+                    style="@style/Widget.HanoiLens.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/space_5"
+                    android:text="@string/journal_empty_cta" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
 </LinearLayout>

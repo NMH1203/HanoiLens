@@ -47,7 +47,16 @@ public class EventRepository {
 
     /** One page of upcoming and ongoing events (server default window: the next 30 days). */
     public void getEvents(@Nullable String cursor, int limit, final Result<Page> result) {
-        api.getEvents(cursor, limit, null, null, null, null, null, null)
+        getEvents(cursor, limit, null, result);
+    }
+
+    /** Searches upcoming and ongoing events by title, venue, or description (diacritic-insensitive). */
+    public void searchEvents(@Nullable String search, int limit, final Result<Page> result) {
+        getEvents(null, limit, search, result);
+    }
+
+    private void getEvents(@Nullable String cursor, int limit, @Nullable String search, final Result<Page> result) {
+        api.getEvents(cursor, limit, null, null, null, null, null, search)
                 .enqueue(new Callback<ApiResponse<List<EventDto>>>() {
                     @Override
                     public void onResponse(Call<ApiResponse<List<EventDto>>> call,
