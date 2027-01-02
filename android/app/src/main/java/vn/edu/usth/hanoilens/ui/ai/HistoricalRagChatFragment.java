@@ -51,14 +51,26 @@ public class HistoricalRagChatFragment extends BaseFragment<FragmentHistoricalRa
     private boolean fromLandmarkInfo;
 
     private String currentDestinationName = "";
+    @Nullable private String pendingInitialLandmarkId;
+    @Nullable private String pendingInitialLandmarkName;
     private List<LandmarkDto> allLandmarks = new ArrayList<>();
     private Set<String> unlockedLandmarkIds;
 
     @NonNull
     public static HistoricalRagChatFragment newEmbeddedInstance() {
+        return newEmbeddedInstance(null, null);
+    }
+
+    @NonNull
+    public static HistoricalRagChatFragment newEmbeddedInstance(
+            @Nullable String focusLandmarkId, @Nullable String focusLandmarkName) {
         HistoricalRagChatFragment fragment = new HistoricalRagChatFragment();
         Bundle args = new Bundle();
         args.putBoolean(ARG_EMBEDDED_IN_TAB, true);
+        if (focusLandmarkId != null && !focusLandmarkId.trim().isEmpty()) {
+            args.putString(ARG_LANDMARK_ID, focusLandmarkId.trim());
+            args.putString(ARG_LANDMARK_NAME, focusLandmarkName == null ? "" : focusLandmarkName.trim());
+        }
         fragment.setArguments(args);
         return fragment;
     }
@@ -83,6 +95,8 @@ public class HistoricalRagChatFragment extends BaseFragment<FragmentHistoricalRa
         observeChatState();
 
         if (embeddedInTab) {
+            pendingInitialLandmarkId = args.getString(ARG_LANDMARK_ID, null);
+            pendingInitialLandmarkName = args.getString(ARG_LANDMARK_NAME, null);
             bindOnSiteParentVisit();
         } else {
             String destinationId = args.getString(ARG_DESTINATION_ID, "");
@@ -182,11 +196,19 @@ public class HistoricalRagChatFragment extends BaseFragment<FragmentHistoricalRa
         getBinding().cardEmptyUnlocked.setVisibility(
                 unlockedCount == 0 ? View.VISIBLE : View.GONE);
 
+        String focusId = chatViewModel.getFocusedLandmarkId();
+        String focusName = chatViewModel.getFocusedLandmarkName();
+        if (pendingInitialLandmarkId != null && !pendingInitialLandmarkId.isEmpty()) {
+            focusId = pendingInitialLandmarkId;
+            focusName = pendingInitialLandmarkName;
+            pendingInitialLandmarkId = null;
+            pendingInitialLandmarkName = null;
+        }
         chatViewModel.configureScope(
                 destId,
                 currentDestinationName,
-                chatViewModel.getFocusedLandmarkId(),
-                null);
+                focusId,
+                focusName);
         renderOnSiteUnlockedChips();
     }
 

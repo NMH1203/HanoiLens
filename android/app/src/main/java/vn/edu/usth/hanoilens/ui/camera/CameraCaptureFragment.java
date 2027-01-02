@@ -1,11 +1,16 @@
 package vn.edu.usth.hanoilens.ui.camera;
 
+import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.Toast;
+import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -25,6 +30,7 @@ import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.navigation.NavController;
 import androidx.navigation.fragment.NavHostFragment;
+import com.bumptech.glide.Glide;
 import com.google.common.util.concurrent.ListenableFuture;
 import java.io.File;
 import java.util.concurrent.ExecutorService;
@@ -41,6 +47,7 @@ import vn.edu.usth.hanoilens.ui.visit.UnlockedHeritageFragment;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.CaptureState;
 import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.LandmarkUnlockCelebration;
+import vn.edu.usth.hanoilens.viewmodel.CameraCaptureViewModel.RecognitionWaitState;
 import vn.edu.usth.hanoilens.viewmodel.VisitViewModel;
 
 /**
@@ -55,15 +62,28 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     private static final int COLOR_ZOOM_SELECTED_TEXT = Color.parseColor("#1F1B17");
     private static final int COLOR_ZOOM_UNSELECTED_TEXT = Color.WHITE;
+    private static final int COLOR_LIVE_DOT_NORMAL = Color.parseColor("#FF9E70");
+    private static final int COLOR_LIVE_DOT_SLOW = Color.parseColor("#D98A21");
 
     private CameraCaptureViewModel cameraViewModel;
     private ExecutorService cameraExecutor;
     @Nullable private ProcessCameraProvider cameraProvider;
     @Nullable private Camera boundCamera;
     @Nullable private ImageCapture imageCapture;
+    @Nullable private ObjectAnimator liveDotAnimator;
+    @Nullable private String loadedPreviewSource;
 
     private boolean hostedInExploreTab = false;
     private boolean permissionDialogShownOnce = false;
+
+    private final OnBackPressedCallback cancelWaitBackCallback = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            if (cameraViewModel != null) {
+                cameraViewModel.cancelRecognitionWait();
+            }
+        }
+    };
 
     private final ActivityResultLauncher<String> cameraPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -96,6 +116,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
         applyWindowInsets();
         bindClickListeners();
         observeViewModel();
+        requireActivity().getOnBackPressedDispatcher()
+                .addCallback(getViewLifecycleOwner(), cancelWaitBackCallback);
 
         if (hostedInExploreTab) {
             VisitViewModel visitVm = new ViewModelProvider(parent).get(VisitViewModel.class);
@@ -128,6 +150,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
 
     @Override
     public void onDestroyView() {
+        stopScannerAnimations();
+        loadedPreviewSource = null;
         if (cameraProvider != null) {
             cameraProvider.unbindAll();
             cameraProvider = null;
@@ -144,6 +168,8 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
     private void applyWindowInsets() {
         final float density = getResources().getDisplayMetrics().density;
         final int baseTopMargin = (int) (16 * density);
+        final int baseRecTopMargin = (int) (14 * density);
+        final int baseRecSheetBottomPadding = (int) (18 * density);
         // Floating pill bottom nav is 72dp tall + 20dp bottom margin (+ shadow), so leave 124dp clearance
         // when shown on the standalone Camera tab; inside HeritageExploreFragment, tab_heritage sits below us.
         final int baseBottomPadding = (int) ((hostedInExploreTab ? 24 : 124) * density);
@@ -165,6 +191,11 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                         (ViewGroup.MarginLayoutParams) getBinding().layoutCameraTopPill.getLayoutParams();
                 topLp.topMargin = baseTopMargin + sysBars.top;
                 getBinding().layoutCameraTopPill.setLayoutParams(topLp);
+
+                ViewGroup.MarginLayoutParams recTopLp =
+                        (ViewGroup.MarginLayoutParams) getBinding().layoutRecTopBar.getLayoutParams();
+                recTopLp.topMargin = baseRecTopMargin + sysBars.top;
+                getBinding().layoutRecTopBar.setLayoutParams(recTopLp);
             }
             View bottomControls = getBinding().layoutCameraControls;
             int extraBottom = hostedInExploreTab ? 0 : sysBars.bottom;
@@ -173,6 +204,13 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                     bottomControls.getPaddingTop(),
                     bottomControls.getPaddingRight(),
                     baseBottomPadding + extraBottom);
+
+            View recSheet = getBinding().layoutRecSheet;
+            recSheet.setPadding(
+                    recSheet.getPaddingLeft(),
+                    recSheet.getPaddingTop(),
+                    recSheet.getPaddingRight(),
+                    baseRecSheetBottomPadding + extraBottom);
             return windowInsets;
         });
         ViewCompat.requestApplyInsets(getBinding().rootCameraCapture);
@@ -197,6 +235,12 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
                 cameraViewModel.retryQueuedOfflineUploads();
             }
         });
+
+        View.OnClickListener cancelWaitListener = v -> cameraViewModel.cancelRecognitionWait();
+        getBinding().btnRecClose.setOnClickListener(cancelWaitListener);
+        getBinding().btnRecCancelRetake.setOnClickListener(cancelWaitListener);
+        getBinding().btnRecContinueShooting.setOnClickListener(cancelWaitListener);
+        getBinding().btnRecCancelText.setOnClickListener(cancelWaitListener);
     }
 
     private void observeViewModel() {
@@ -240,6 +284,25 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             }
             renderZoomPills(ratio);
             applyZoomToCamera(ratio);
+        });
+
+        cameraViewModel.getRecognitionWaitState().observe(getViewLifecycleOwner(), this::renderRecognitionWaitOverlay);
+        cameraViewModel.getPhotoSavedDuringWait().observe(getViewLifecycleOwner(), saved ->
+                renderRecognitionWaitOverlay(cameraViewModel.getRecognitionWaitState().getValue()));
+        cameraViewModel.getCapturedPreviewPath().observe(getViewLifecycleOwner(), path ->
+                bindRecognitionPreviewPhoto(path, cameraViewModel.getLatestThumbnailUrl().getValue()));
+        cameraViewModel.getLatestThumbnailUrl().observe(getViewLifecycleOwner(), thumbUrl -> {
+            if (getBinding().imgRecPreview.getDrawable() == null) {
+                bindRecognitionPreviewPhoto(cameraViewModel.getCapturedPreviewPath().getValue(), thumbUrl);
+            }
+        });
+        cameraViewModel.getRecognitionUnknownNotice().observe(getViewLifecycleOwner(), event -> {
+            if (event == null || getView() == null || !isAdded()) {
+                return;
+            }
+            if (Boolean.TRUE.equals(event.getContentIfNotHandled())) {
+                Toast.makeText(requireContext(), R.string.ai_wait_unknown_toast, Toast.LENGTH_SHORT).show();
+            }
         });
 
         cameraViewModel.getAutoUnlockNavigation().observe(getViewLifecycleOwner(), event -> {
@@ -501,6 +564,147 @@ public class CameraCaptureFragment extends BaseFragment<FragmentCameraCaptureBin
             return;
         }
         getBinding().layoutCameraEmptyState.setVisibility(View.GONE);
+    }
+
+    private void renderRecognitionWaitOverlay(@Nullable RecognitionWaitState waitState) {
+        if (getView() == null || !isAdded()) {
+            return;
+        }
+        RecognitionWaitState state = waitState == null ? RecognitionWaitState.HIDDEN : waitState;
+        boolean visible = state != RecognitionWaitState.HIDDEN;
+        cancelWaitBackCallback.setEnabled(visible);
+
+        View overlay = getBinding().layoutCameraRecognizing;
+        if (!visible) {
+            stopScannerAnimations();
+            overlay.setVisibility(View.GONE);
+            getBinding().layoutCameraControls.setVisibility(View.VISIBLE);
+            return;
+        }
+
+        // Hide live shutter/zoom controls so they never ghost through during the fade-in.
+        getBinding().layoutCameraControls.setVisibility(View.INVISIBLE);
+        if (overlay.getVisibility() != View.VISIBLE) {
+            overlay.setAlpha(0f);
+            overlay.setVisibility(View.VISIBLE);
+            overlay.animate().alpha(1f).setDuration(180L).start();
+            startScannerAnimations();
+        }
+
+        bindRecognitionPreviewPhoto(
+                cameraViewModel.getCapturedPreviewPath().getValue(),
+                cameraViewModel.getLatestThumbnailUrl().getValue());
+
+        String visitName = cameraViewModel.getActiveDestinationName();
+        if (visitName != null && !visitName.trim().isEmpty()) {
+            getBinding().tvRecVisitName.setText(visitName.trim());
+            getBinding().pillRecVisitContext.setVisibility(View.VISIBLE);
+        } else {
+            getBinding().pillRecVisitContext.setVisibility(View.GONE);
+        }
+
+        boolean isSlow = state == RecognitionWaitState.SLOW_NETWORK;
+        boolean photoSaved = state == RecognitionWaitState.ANALYZING_AI
+                || Boolean.TRUE.equals(cameraViewModel.getPhotoSavedDuringWait().getValue());
+
+        int accentColor = ContextCompat.getColor(requireContext(),
+                isSlow ? R.color.warning : R.color.primary);
+        int containerColor = ContextCompat.getColor(requireContext(),
+                isSlow ? R.color.warning_container : R.color.primary_container);
+
+        // Top-right live pill
+        getBinding().tvRecLivePill.setText(isSlow ? R.string.ai_wait_slow_pill : R.string.ai_wait_live_pill);
+        getBinding().viewRecLiveDot.setBackgroundTintList(
+                ColorStateList.valueOf(isSlow ? COLOR_LIVE_DOT_SLOW : COLOR_LIVE_DOT_NORMAL));
+
+        // Sheet header: spinner badge, eyebrow, serif title, linear progress
+        getBinding().layoutRecSpinnerBadge.setBackgroundResource(
+                isSlow ? R.drawable.bg_rec_spinner_badge_slow : R.drawable.bg_rec_spinner_badge);
+        getBinding().progressRecRing.setIndicatorColor(accentColor);
+        getBinding().ivRecBadgeIcon.setImageResource(isSlow ? R.drawable.ic_schedule : R.drawable.ic_ai_sparkle);
+        getBinding().ivRecBadgeIcon.setImageTintList(ColorStateList.valueOf(accentColor));
+        getBinding().tvRecEyebrow.setText(isSlow ? R.string.ai_wait_eyebrow_slow : R.string.ai_wait_eyebrow);
+        getBinding().tvRecEyebrow.setTextColor(accentColor);
+        getBinding().tvRecHeadline.setText(isSlow ? R.string.ai_wait_title_slow : R.string.ai_wait_title);
+        getBinding().progressRecLinear.setIndicatorColor(accentColor);
+        getBinding().progressRecLinear.setTrackColor(containerColor);
+
+        if (isSlow) {
+            getBinding().layoutRecNormalBlock.setVisibility(View.GONE);
+            getBinding().layoutRecSlowBlock.setVisibility(View.VISIBLE);
+            getBinding().tvRecSlowNotice.setText(photoSaved
+                    ? R.string.ai_wait_slow_notice_saved
+                    : R.string.ai_wait_slow_notice_uploading);
+        } else {
+            getBinding().layoutRecNormalBlock.setVisibility(View.VISIBLE);
+            getBinding().layoutRecSlowBlock.setVisibility(View.GONE);
+
+            // Step 1: photo save status
+            if (photoSaved) {
+                getBinding().badgeRecStep1.setBackgroundResource(R.drawable.bg_rec_step_done);
+                getBinding().ivRecStep1Check.setVisibility(View.VISIBLE);
+                getBinding().tvRecStep1.setText(R.string.ai_wait_step_saved);
+                getBinding().badgeRecStep2.setBackgroundResource(R.drawable.bg_rec_step_active);
+                getBinding().tvRecStep2.setText(R.string.ai_wait_step_matching_active);
+                getBinding().tvRecStep2.setTextColor(
+                        ContextCompat.getColor(requireContext(), R.color.on_surface));
+            } else {
+                getBinding().badgeRecStep1.setBackgroundResource(R.drawable.bg_rec_step_active);
+                getBinding().ivRecStep1Check.setVisibility(View.GONE);
+                getBinding().tvRecStep1.setText(R.string.ai_wait_step_saving);
+                getBinding().badgeRecStep2.setBackgroundResource(R.drawable.bg_rec_step_pending);
+                getBinding().tvRecStep2.setText(R.string.ai_wait_step_matching_pending);
+                getBinding().tvRecStep2.setTextColor(
+                        ContextCompat.getColor(requireContext(), R.color.on_surface_variant));
+            }
+        }
+    }
+
+    private void bindRecognitionPreviewPhoto(@Nullable String localPath, @Nullable String thumbnailUrl) {
+        if (getView() == null || !isAdded()) {
+            return;
+        }
+        if (localPath != null && !localPath.trim().isEmpty()) {
+            File file = new File(localPath);
+            if (file.exists() && file.length() > 0) {
+                if (!localPath.equals(loadedPreviewSource)) {
+                    loadedPreviewSource = localPath;
+                    Glide.with(this)
+                            .load(file)
+                            .centerCrop()
+                            .into(getBinding().imgRecPreview);
+                }
+                return;
+            }
+        }
+        if (thumbnailUrl != null && !thumbnailUrl.trim().isEmpty()
+                && !thumbnailUrl.equals(loadedPreviewSource)) {
+            loadedPreviewSource = thumbnailUrl;
+            Glide.with(this)
+                    .load(thumbnailUrl)
+                    .centerCrop()
+                    .into(getBinding().imgRecPreview);
+        }
+    }
+
+    private void startScannerAnimations() {
+        stopScannerAnimations();
+        if (getView() == null) {
+            return;
+        }
+        liveDotAnimator = ObjectAnimator.ofFloat(
+                getBinding().viewRecLiveDot, View.ALPHA, 1f, 0.25f);
+        liveDotAnimator.setDuration(750L);
+        liveDotAnimator.setRepeatCount(ValueAnimator.INFINITE);
+        liveDotAnimator.setRepeatMode(ValueAnimator.REVERSE);
+        liveDotAnimator.start();
+    }
+
+    private void stopScannerAnimations() {
+        if (liveDotAnimator != null) {
+            liveDotAnimator.cancel();
+            liveDotAnimator = null;
+        }
     }
 
     private void renderPermissionRequiredOverlay() {

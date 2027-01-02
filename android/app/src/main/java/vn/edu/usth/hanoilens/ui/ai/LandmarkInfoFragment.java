@@ -11,6 +11,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.navigation.NavBackStackEntry;
+import androidx.navigation.NavController;
+import androidx.navigation.NavOptions;
 import androidx.navigation.fragment.NavHostFragment;
 import com.bumptech.glide.Glide;
 import java.util.List;
@@ -18,6 +21,7 @@ import vn.edu.usth.hanoilens.R;
 import vn.edu.usth.hanoilens.data.model.LandmarkDetailDto;
 import vn.edu.usth.hanoilens.databinding.FragmentLandmarkInfoBinding;
 import vn.edu.usth.hanoilens.ui.base.BaseFragment;
+import vn.edu.usth.hanoilens.ui.explore.HeritageExploreFragment;
 import vn.edu.usth.hanoilens.util.LandmarkKnowledgeCatalog;
 import vn.edu.usth.hanoilens.util.LandmarkPhotoResolver;
 import vn.edu.usth.hanoilens.util.StampArtworkResolver;
@@ -283,14 +287,31 @@ public class LandmarkInfoFragment extends BaseFragment<FragmentLandmarkInfoBindi
     }
 
     private void openFocusedAiChat() {
-        Bundle args = new Bundle();
-        args.putString(HistoricalRagChatFragment.ARG_DESTINATION_ID, destinationId);
-        args.putString(HistoricalRagChatFragment.ARG_DESTINATION_NAME,
-                destinationName.isEmpty() ? landmarkName : destinationName);
-        args.putString(HistoricalRagChatFragment.ARG_LANDMARK_ID, landmarkId);
-        args.putString(HistoricalRagChatFragment.ARG_LANDMARK_NAME, landmarkName);
-        args.putBoolean(HistoricalRagChatFragment.ARG_FROM_LANDMARK_INFO, true);
-        NavHostFragment.findNavController(this)
-                .navigate(R.id.action_landmark_info_to_ai_chat, args);
+        NavController navController = NavHostFragment.findNavController(this);
+        try {
+            // Return directly into the existing P25 embedded AI tab on HeritageExploreFragment.
+            NavBackStackEntry exploreEntry = navController.getBackStackEntry(R.id.nav_heritage_explore);
+            exploreEntry.getSavedStateHandle().set(
+                    HeritageExploreFragment.KEY_PENDING_TAB, HeritageExploreFragment.TAB_AI);
+            if (!landmarkId.isEmpty()) {
+                exploreEntry.getSavedStateHandle().set(
+                        HeritageExploreFragment.KEY_PENDING_FOCUS_LANDMARK_ID, landmarkId);
+                exploreEntry.getSavedStateHandle().set(
+                        HeritageExploreFragment.KEY_PENDING_FOCUS_LANDMARK_NAME, landmarkName);
+            }
+            navController.popBackStack(R.id.nav_heritage_explore, false);
+        } catch (IllegalArgumentException notOnBackStack) {
+            // Fallback when P24 was opened without HeritageExploreFragment underneath.
+            Bundle args = new Bundle();
+            args.putInt(HeritageExploreFragment.ARG_INITIAL_TAB, HeritageExploreFragment.TAB_AI);
+            if (!landmarkId.isEmpty()) {
+                args.putString(HeritageExploreFragment.ARG_FOCUS_LANDMARK_ID, landmarkId);
+                args.putString(HeritageExploreFragment.ARG_FOCUS_LANDMARK_NAME, landmarkName);
+            }
+            NavOptions options = new NavOptions.Builder()
+                    .setPopUpTo(R.id.nav_landmark_info, true)
+                    .build();
+            navController.navigate(R.id.nav_heritage_explore, args, options);
+        }
     }
 }

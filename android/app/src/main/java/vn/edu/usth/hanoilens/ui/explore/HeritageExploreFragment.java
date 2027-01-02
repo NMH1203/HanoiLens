@@ -15,7 +15,9 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.widget.ImageViewCompat;
 import androidx.fragment.app.Fragment;
+import androidx.lifecycle.SavedStateHandle;
 import androidx.lifecycle.ViewModelProvider;
+import androidx.navigation.NavBackStackEntry;
 import androidx.navigation.fragment.NavHostFragment;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import vn.edu.usth.hanoilens.R;
@@ -36,6 +38,12 @@ import vn.edu.usth.hanoilens.viewmodel.VisitViewModel;
 public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExploreBinding> {
 
     private static final String STATE_TAB = "tab";
+    public static final String ARG_INITIAL_TAB = "initialTab";
+    public static final String ARG_FOCUS_LANDMARK_ID = "focusLandmarkId";
+    public static final String ARG_FOCUS_LANDMARK_NAME = "focusLandmarkName";
+    public static final String KEY_PENDING_TAB = "pendingTab";
+    public static final String KEY_PENDING_FOCUS_LANDMARK_ID = "pendingFocusLandmarkId";
+    public static final String KEY_PENDING_FOCUS_LANDMARK_NAME = "pendingFocusLandmarkName";
     public static final int TAB_INFO = 0;
     public static final int TAB_MAP = 1;
     public static final int TAB_CAMERA = 2;
@@ -61,6 +69,8 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
     private VisitViewModel viewModel;
     private ItemBottomNavBinding[] navItems;
     private int selectedTab = TAB_MAP;       // a resumed or newly unlocked visit lands on the visit map (flow rule)
+    @Nullable private String pendingAiFocusLandmarkId;
+    @Nullable private String pendingAiFocusLandmarkName;
 
     @Override
     protected FragmentHeritageExploreBinding inflateBinding(@NonNull LayoutInflater inflater, @Nullable ViewGroup container) {
@@ -73,6 +83,35 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
         viewModel = new ViewModelProvider(this).get(VisitViewModel.class);
         if (savedInstanceState != null) {
             selectedTab = savedInstanceState.getInt(STATE_TAB, TAB_MAP);
+        } else {
+            Bundle args = getArguments();
+            if (args != null) {
+                int initialTab = args.getInt(ARG_INITIAL_TAB, -1);
+                if (initialTab >= 0 && initialTab < TAB_TITLES.length) {
+                    selectedTab = initialTab;
+                }
+                String focusId = args.getString(ARG_FOCUS_LANDMARK_ID, null);
+                if (focusId != null && !focusId.trim().isEmpty()) {
+                    pendingAiFocusLandmarkId = focusId.trim();
+                    pendingAiFocusLandmarkName = args.getString(ARG_FOCUS_LANDMARK_NAME, "");
+                }
+            }
+        }
+
+        // Consume one-shot tab/landmark focus handed back from P24 LandmarkInfoFragment.
+        NavBackStackEntry currentEntry = NavHostFragment.findNavController(this).getCurrentBackStackEntry();
+        if (currentEntry != null) {
+            SavedStateHandle handle = currentEntry.getSavedStateHandle();
+            Integer pendingTab = handle.remove(KEY_PENDING_TAB);
+            if (pendingTab != null && pendingTab >= 0 && pendingTab < TAB_TITLES.length) {
+                selectedTab = pendingTab;
+            }
+            String focusId = handle.remove(KEY_PENDING_FOCUS_LANDMARK_ID);
+            String focusName = handle.remove(KEY_PENDING_FOCUS_LANDMARK_NAME);
+            if (focusId != null && !focusId.trim().isEmpty()) {
+                pendingAiFocusLandmarkId = focusId.trim();
+                pendingAiFocusLandmarkName = focusName == null ? "" : focusName.trim();
+            }
         }
 
         // Keep the floating pill bar above the system navigation bar, matching MainActivity.
@@ -167,7 +206,10 @@ public class HeritageExploreFragment extends BaseFragment<FragmentHeritageExplor
                 fragment = new HeritageLandmarksFragment();
                 break;
             default:
-                fragment = HistoricalRagChatFragment.newEmbeddedInstance();
+                fragment = HistoricalRagChatFragment.newEmbeddedInstance(
+                        pendingAiFocusLandmarkId, pendingAiFocusLandmarkName);
+                pendingAiFocusLandmarkId = null;
+                pendingAiFocusLandmarkName = null;
                 break;
         }
         getChildFragmentManager().beginTransaction()
